@@ -87,18 +87,19 @@ export interface TailoringRecord {
 export type OrderStatus = 
   | 'BORRADOR' 
   | 'CONFIRMADA' 
+  | 'EN_ALQUILER' 
   | 'EN_ALQUILAR' 
   | 'DEVUELTO_PENDIENTE_TINTORERIA' 
   | 'COMPLETADA' 
   | 'CANCELADA';
 
-export type OrderType = 'ALQUILAR' | 'VENTA' | 'MIXTO';
+export type OrderType = 'ALQUILER' | 'ALQUILAR' | 'VENTA' | 'MIXTO';
 
 export interface OrderItem {
   garmentId: number;
   garmentName: string;
   garmentSku: string;
-  tipoItem: 'ALQUILAR' | 'VENTA';
+  tipoItem: 'ALQUILER' | 'ALQUILAR' | 'VENTA';
   precioAplicado: number;
   garantiaAplicada: number;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut } from 'lucide-react';
+import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, Menu, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useTheme } from 'next-themes';
 
@@ -23,6 +23,8 @@ interface NavbarProps {
   userSession?: AuthSession | null;
   onOpenLogin?: () => void;
   onLogout?: () => void;
+  isMobileMenuOpen?: boolean;
+  onToggleMobileMenu?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ 
@@ -33,7 +35,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCart,
   userSession,
   onOpenLogin,
-  onLogout
+  onLogout,
+  isMobileMenuOpen,
+  onToggleMobileMenu
 }) => {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -51,6 +55,22 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="w-full px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
         {/* Left: Brand / Logo */}
         <div className="flex items-center gap-3.5">
+          {/* Mobile Navigation Toggle Button */}
+          {onToggleMobileMenu && (
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={onToggleMobileMenu}
+              className="md:hidden h-9 w-9 flex items-center justify-center border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-gold)] transition-colors"
+              aria-label="Alternar menú de salones"
+              title="Abrir menú de salones"
+            >
+              {isMobileMenuOpen ? (
+                <X className="w-4 h-4 text-[var(--accent-gold)]" />
+              ) : (
+                <Menu className="w-4 h-4 text-[var(--accent-gold)]" />
+              )}
+            </motion.button>
+          )}
           <div className="w-9 h-9 border border-[var(--accent-gold)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--accent-gold)] font-cinzel text-base tracking-widest shrink-0 font-bold">
             IG
           </div>

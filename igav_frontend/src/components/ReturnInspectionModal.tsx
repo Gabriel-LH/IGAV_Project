@@ -33,6 +33,18 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
   selectedOrderId,
   onReturnProcessed
 }) => {
+    React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isOpen, onClose]);
   const activeOrders = orders.filter(o => o.estado === 'EN_ALQUILAR' || o.estado === 'BORRADOR');
   
   const [orderId, setOrderId] = useState<number>(

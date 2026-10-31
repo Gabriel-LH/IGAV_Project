@@ -43,9 +43,9 @@
   --shadow-lg: 0 24px 48px -12px rgba(26, 24, 23, 0.09);
   --shadow-editorial: 0 20px 40px -15px rgba(26, 24, 23, 0.05);
 
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: 'Cinzel', serif;
+  --font-serif: var(--font-cormorant-var), 'Cormorant Garamond', Georgia, serif;
+  --font-sans: var(--font-jakarta-var), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: var(--font-cinzel-var), 'Cinzel', serif;
 }
 
 [data-theme="dark"] {
@@ -198,4 +198,65 @@ body {
   height: 1px;
   background-color: var(--border-subtle);
   width: 100%;
+}
+
+/* Micro-interacciones & Refinamiento de Botones */
+button:not(:disabled):active {
+  transform: scale(0.98);
+  transition: transform 100ms ease-out;
+}
+
+/* Reglas de Impresión y Generación de Contratos Notariales PDF */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm 12mm 15mm 12mm;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+    font-size: 10pt !important;
+    overflow: visible !important;
+  }
+
+  /* Ocultar elementos no imprimibles */
+  header, 
+  aside, 
+  nav, 
+  .no-print,
+  button,
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+
+  /* Contenedor del Modal en Modo Impresión */
+  .fixed.inset-0 {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .printable-contract-stage {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    background-color: #ffffff !important;
+    color: #111111 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    page-break-inside: avoid;
+  }
+
+  .printable-contract-stage * {
+    color: #111111 !important;
+    border-color: #bbbbbb !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
 }

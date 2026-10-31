@@ -1,7 +1,23 @@
 import { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, GarmentStatus, TailoringStatus } from './types';
 export type { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, GarmentStatus, TailoringStatus } from './types';
 
-const API_BASE = 'http://localhost:8080/api/v1';
+const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) 
+  ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1` 
+  : 'http://localhost:8080/api/v1';
+
+export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extraHeaders
+  };
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('igav_token');
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+  }
+  return headers;
+}
 
 export const mockTailoringRecords: TailoringRecord[] = [
   {
@@ -315,7 +331,7 @@ export const mockOrders: Order[] = [
 
 export async function fetchGarmentsByStore(storeId: number = 1): Promise<Garment[]> {
   try {
-    const res = await fetch(`${API_BASE}/garments/store/${storeId}`);
+    const res = await fetch(`${API_BASE}/garments/store/${storeId}`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
@@ -407,7 +423,7 @@ function normalizeUser(u: any): User {
 
 export async function fetchCustomers(): Promise<Customer[]> {
   try {
-    const res = await fetch(`${API_BASE}/customers`);
+    const res = await fetch(`${API_BASE}/customers`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
@@ -422,7 +438,7 @@ export async function fetchCustomers(): Promise<Customer[]> {
 
 export async function fetchStores(): Promise<Store[]> {
   try {
-    const res = await fetch(`${API_BASE}/stores`);
+    const res = await fetch(`${API_BASE}/stores`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
@@ -437,7 +453,7 @@ export async function fetchStores(): Promise<Store[]> {
 
 export async function fetchUsers(): Promise<User[]> {
   try {
-    const res = await fetch(`${API_BASE}/users`);
+    const res = await fetch(`${API_BASE}/users`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
@@ -452,7 +468,7 @@ export async function fetchUsers(): Promise<User[]> {
 
 export async function fetchTailoringRecords(): Promise<TailoringRecord[]> {
   try {
-    const res = await fetch(`${API_BASE}/tailoring`);
+    const res = await fetch(`${API_BASE}/tailoring`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
@@ -467,7 +483,7 @@ export async function processReturn(request: ReturnOrderRequest): Promise<any> {
   try {
     const res = await fetch(`${API_BASE}/orders/return`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(request)
     });
     if (res.ok) {
@@ -486,7 +502,7 @@ export async function createUserApi(user: Omit<User, 'id'>): Promise<User> {
   try {
     const res = await fetch(`${API_BASE}/users`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
         username: user.username,
         nombres: user.nombreCompleto.split(' ')[0] || user.nombreCompleto,
@@ -526,7 +542,7 @@ export async function createCustomerApi(cust: Omit<Customer, 'id' | 'totalAlquil
     const cleanTel = (cust.telefono || '+51999888777').replace(/[\s\-()]/g, '');
     const res = await fetch(`${API_BASE}/customers`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
         nombres: cust.nombres || cust.nombreCompleto.split(' ')[0] || cust.nombreCompleto,
         apellidos: cust.apellidos || cust.nombreCompleto.split(' ').slice(1).join(' ') || 'Cliente',
@@ -558,7 +574,7 @@ export async function createStoreApi(store: Omit<Store, 'id'>): Promise<Store> {
   try {
     const res = await fetch(`${API_BASE}/stores`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
         nombreComercial: store.nombre,
         razonSocial: `${store.nombre} S.A.C.`,
@@ -581,7 +597,7 @@ export async function createStoreApi(store: Omit<Store, 'id'>): Promise<Store> {
 
 export async function fetchOrders(): Promise<Order[]> {
   try {
-    const res = await fetch(`${API_BASE}/orders`);
+    const res = await fetch(`${API_BASE}/orders`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -634,7 +650,7 @@ export async function createOrderApi(order: Order): Promise<Order> {
 
   const res = await fetch(`${API_BASE}/orders`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders(),
     body: JSON.stringify({
       storeId: order.storeId || 1,
       customerId: order.customerId || 1,
@@ -678,4 +694,55 @@ export async function createOrderApi(order: Order): Promise<Order> {
     const msg = errData?.message || `Error del servidor HTTP ${res.status} al registrar orden`;
     throw new Error(msg);
   }
+}
+
+/**
+ * Descarga el reporte ejecutivo de contratos de alquiler en formato Microsoft Excel (.xlsx)
+ * generado directamente en el backend mediante Apache POI.
+ */
+export async function downloadRentalsExcelReport(): Promise<void> {
+  const url = `${API_BASE}/reports/rentals/excel`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: getAuthHeaders()
+  });
+
+  if (!res.ok) {
+    throw new Error(`Error HTTP ${res.status} al descargar reporte Excel de alquileres`);
+  }
+
+  const blob = await res.blob();
+  const downloadUrl = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = downloadUrl;
+  a.download = `reporte_alquileres_igav_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(downloadUrl);
+}
+
+/**
+ * Descarga el reporte de inventario de vestidos en formato Microsoft Excel (.xlsx).
+ */
+export async function downloadInventoryExcelReport(): Promise<void> {
+  const url = `${API_BASE}/reports/inventory/excel`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: getAuthHeaders()
+  });
+
+  if (!res.ok) {
+    throw new Error(`Error HTTP ${res.status} al descargar reporte Excel de inventario`);
+  }
+
+  const blob = await res.blob();
+  const downloadUrl = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = downloadUrl;
+  a.download = `reporte_inventario_igav_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(downloadUrl);
 }

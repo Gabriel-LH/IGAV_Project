@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { 
+import {
+  X,
   LayoutDashboard, 
   Shirt, 
   CalendarCheck, 
@@ -14,7 +15,7 @@ import {
   Scissors,
   Crown
 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 
 export type TabType = 'dashboard' | 'garments' | 'customers' | 'orders' | 'tailoring' | 'laundry' | 'alerts' | 'stores' | 'users';
 
@@ -27,6 +28,8 @@ interface SidebarProps {
   userCount: number;
   tailoringCount: number;
   userRole?: string;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export const roleAccessMap: Record<string, TabType[]> = {
@@ -46,7 +49,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   customerCount,
   userCount,
   tailoringCount,
-  userRole = 'SUPER_ADMIN'
+  userRole = 'SUPER_ADMIN',
+  isMobileOpen = false,
+  onCloseMobile
 }) => {
   const allMenuItems = [
     {
@@ -116,72 +121,180 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const menuItems = allMenuItems.filter(item => allowed.includes(item.id));
 
   return (
-    <aside className="w-64 shrink-0 bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between hidden md:flex min-h-[calc(100vh-65px)] transition-colors duration-300">
-      <div className="space-y-6">
-        {/* Role Badge Indicator */}
-        <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {normalizedRole.includes('ADMIN') ? (
-              <Crown className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
-            ) : normalizedRole.includes('TINTORERIA') ? (
-              <Clock className="w-3.5 h-3.5 text-[var(--accent-burgundy)]" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
-            )}
-            <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              {normalizedRole.replace('_', ' ')}
+    <>
+      {/* 1. Desktop Sidebar */}
+      <aside className="w-64 shrink-0 bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between hidden md:flex sticky top-[57px] sm:top-[61px] h-[calc(100vh-57px)] sm:h-[calc(100vh-61px)] self-start overflow-y-auto z-30 transition-colors duration-300">
+        <div className="space-y-6">
+          {/* Role Badge Indicator */}
+          <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              {normalizedRole.includes('ADMIN') ? (
+                <Crown className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
+              ) : normalizedRole.includes('TINTORERIA') ? (
+                <Clock className="w-3.5 h-3.5 text-[var(--accent-burgundy)]" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
+              )}
+              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                {normalizedRole.replace('_', ' ')}
+              </span>
+            </div>
+            <span className="text-[9px] font-mono px-1.5 py-0.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+              Activo
             </span>
           </div>
-          <span className="text-[9px] font-mono px-1.5 py-0.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-            Activo
-          </span>
+
+          <div>
+            <p className="px-3 text-[9px] font-mono font-medium text-[var(--text-tertiary)] uppercase tracking-[0.24em] mb-2.5">
+              Salones de Gestión
+            </p>
+            <nav className="space-y-1">
+              {menuItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <motion.button
+                    key={item.id}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setActiveTab(item.id)}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-mono transition-all duration-200 border ${
+                      isActive
+                        ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-gold)] font-medium shadow-sm'
+                        : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--accent-gold)]' : 'text-[var(--text-tertiary)]'}`} />
+                      <span className="font-sans-editorial text-xs">{item.label}</span>
+                    </div>
+
+                    {item.badge !== null && (
+                      <span className={`px-1.5 py-0.2 text-[9px] font-mono border ${item.badgeColor}`}>
+                        {item.badge}
+                      </span>
+                    )}
+                  </motion.button>
+                );
+              })}
+            </nav>
+          </div>
         </div>
 
-        <div>
-          <p className="px-3 text-[9px] font-mono font-medium text-[var(--text-tertiary)] uppercase tracking-[0.24em] mb-2.5">
-            Salones de Gestión
+        {/* Footer Branding */}
+        <div className="pt-4 border-t border-[var(--border-subtle)] space-y-1">
+          <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
+            Maison I.G.A.V. — París & Lima
           </p>
-          <nav className="space-y-1">
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <motion.button
-                  key={item.id}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-xs font-mono transition-all duration-200 border ${
-                    isActive
-                      ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-gold)] font-medium shadow-sm'
-                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--accent-gold)]' : 'text-[var(--text-tertiary)]'}`} />
-                    <span className="font-sans-editorial text-xs">{item.label}</span>
-                  </div>
-
-                  {item.badge !== null && (
-                    <span className={`px-1.5 py-0.2 text-[9px] font-mono border ${item.badgeColor}`}>
-                      {item.badge}
-                    </span>
-                  )}
-                </motion.button>
-              );
-            })}
-          </nav>
+          <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
+            Custodia y Arquitectura Textil
+          </p>
         </div>
-      </div>
+      </aside>
 
-      {/* Footer Branding */}
-      <div className="pt-4 border-t border-[var(--border-subtle)] space-y-1">
-        <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
-          Maison I.G.A.V. — París & Lima
-        </p>
-        <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
-          Custodia y Arquitectura Textil
-        </p>
-      </div>
-    </aside>
+      {/* 2. Mobile Responsive Navigation Drawer */}
+      <AnimatePresence>
+        {isMobileOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={onCloseMobile}
+              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            />
+
+            {/* Sliding Drawer Content */}
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+              className="relative w-72 max-w-[85vw] bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-5 flex flex-col justify-between h-full z-10 shadow-2xl overflow-y-auto"
+            >
+              <div className="space-y-6">
+                {/* Header with Close */}
+                <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+                  <div>
+                    <h2 className="font-cinzel text-sm font-bold tracking-wider text-[var(--text-primary)]">
+                      I.G.A.V. <span className="font-serif-editorial italic text-[var(--accent-gold)]">Atelier</span>
+                    </h2>
+                    <p className="text-[9px] font-mono text-[var(--text-secondary)]">Salones Privados</p>
+                  </div>
+                  <button
+                    onClick={onCloseMobile}
+                    className="p-1.5 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-gold)]"
+                    aria-label="Cerrar Menú"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Role Badge Indicator */}
+                <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Crown className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
+                    <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      {normalizedRole.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                    Activo
+                  </span>
+                </div>
+
+                <div>
+                  <p className="px-1 text-[9px] font-mono font-medium text-[var(--text-tertiary)] uppercase tracking-[0.24em] mb-2.5">
+                    Navegación de Salones
+                  </p>
+                  <nav className="space-y-1.5">
+                    {menuItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      return (
+                        <motion.button
+                          key={item.id}
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => {
+                            setActiveTab(item.id);
+                            onCloseMobile?.();
+                          }}
+                          className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-mono transition-all duration-200 border ${
+                            isActive
+                              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--accent-gold)]/60 border-l-4 border-l-[var(--accent-gold)] font-medium shadow-sm'
+                              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--accent-gold)]' : 'text-[var(--text-tertiary)]'}`} />
+                            <span className="font-sans-editorial text-xs tracking-wide">{item.label}</span>
+                          </div>
+
+                          {item.badge !== null && (
+                            <span className={`px-2 py-0.5 text-[9px] font-mono border ${item.badgeColor}`}>
+                              {item.badge}
+                            </span>
+                          )}
+                        </motion.button>
+                      );
+                    })}
+                  </nav>
+                </div>
+              </div>
+
+              {/* Footer Mobile Branding */}
+              <div className="pt-4 border-t border-[var(--border-subtle)] space-y-1">
+                <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
+                  Maison I.G.A.V. — París & Lima
+                </p>
+                <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
+                  Custodia y Arquitectura Textil
+                </p>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
   );
 };

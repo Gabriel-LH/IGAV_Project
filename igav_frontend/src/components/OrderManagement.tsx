@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, Customer } from '../lib/types';
+import { downloadRentalsExcelReport } from '../lib/api';
 import { toast } from 'sonner';
 
 interface OrderManagementProps {
@@ -58,6 +59,21 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   );
   const [fechaEntrega, setFechaEntrega] = useState('2026-10-16');
   const [fechaDevolucion, setFechaDevolucion] = useState('2026-10-19');
+
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const handleExportExcel = async () => {
+    try {
+      setIsExportingExcel(true);
+      toast.info('Generando consolidado en Excel con Apache POI...');
+      await downloadRentalsExcelReport();
+      toast.success('Reporte Excel descargado exitosamente.');
+    } catch (err: any) {
+      toast.error('Error al exportar a Excel: ' + (err?.message || 'Error'));
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
 
   // Bespoke Fitting / Sastrería Fina state
   const [bustoCm, setBustoCm] = useState(88);

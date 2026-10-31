@@ -108,7 +108,8 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   const handleSendViaBot = async () => {
     setIsSendingBot(true);
     try {
-      const response = await fetch('http://localhost:5001/api/wsp/send-alert', {
+      const wspBase = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_WSP_URL) || 'http://localhost:5001';
+      const response = await fetch(`${wspBase}/api/wsp/send-alert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

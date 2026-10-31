@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { Sidebar, TabType, roleAccessMap } from '@/components/Sidebar';
 import { DashboardOverview } from '@/components/DashboardOverview';
@@ -22,7 +22,7 @@ import {
   fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders,
   createUserApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi 
 } from '@/lib/api';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 
 const initialGarmentsMock: Garment[] = [
@@ -279,21 +279,54 @@ export default function AppHome() {
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
   const [selectedOrderForPdf, setSelectedOrderForPdf] = useState<Order | null>(null);
   const [selectedOrderForWhatsApp, setSelectedOrderForWhatsApp] = useState<Order | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
 
+  // Carga asíncrona de datos desde el backend / mocks
+  const loadBackendData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const gData = await fetchGarmentsByStore(activeStoreId);
+      const cData = await fetchCustomers();
+      const sData = await fetchStores();
+      const uData = await fetchUsers();
+      const oData = await fetchOrders();
+
+      if (Array.isArray(gData) && gData.length > 0) setGarments(gData);
+      if (Array.isArray(cData) && cData.length > 0) setCustomers(cData);
+      if (Array.isArray(sData) && sData.length > 0) setStores(sData);
+      if (Array.isArray(uData) && uData.length > 0) setUsers(uData);
+      if (Array.isArray(oData) && oData.length > 0) setOrders(oData);
+
+      toast.success('Sincronización completa con el servicio API');
+    } catch {
+      console.log('Modo offline / datos locales cargados');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeStoreId]);
+
+  // Restauración de sesión no-bloqueante compatible con React 19 Compiler
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedUser = localStorage.getItem('igav_user');
       const savedToken = localStorage.getItem('igav_token');
       if (savedUser && savedToken) {
         try {
-          setUserSession(JSON.parse(savedUser));
+          const parsed = JSON.parse(savedUser);
+          React.startTransition(() => {
+            setUserSession(parsed);
+            setIsCheckingAuth(false);
+          });
+          return;
         } catch (e) {
           console.error('Error parseando sesión guardada', e);
           localStorage.removeItem('igav_token');
           localStorage.removeItem('igav_user');
         }
       }
-      setIsCheckingAuth(false);
+      React.startTransition(() => {
+        setIsCheckingAuth(false);
+      });
     }
   }, []);
 
@@ -327,30 +360,7 @@ export default function AppHome() {
 
   useEffect(() => {
     loadBackendData();
-  }, [activeStoreId]);
-
-  const loadBackendData = async () => {
-    setIsLoading(true);
-    try {
-      const gData = await fetchGarmentsByStore(activeStoreId);
-      const cData = await fetchCustomers();
-      const sData = await fetchStores();
-      const uData = await fetchUsers();
-      const oData = await fetchOrders();
-
-      if (Array.isArray(gData) && gData.length > 0) setGarments(gData);
-      if (Array.isArray(cData) && cData.length > 0) setCustomers(cData);
-      if (Array.isArray(sData) && sData.length > 0) setStores(sData);
-      if (Array.isArray(uData) && uData.length > 0) setUsers(uData);
-      if (Array.isArray(oData) && oData.length > 0) setOrders(oData);
-
-      toast.success('Sincronización completa con MySQL & Spring Boot API');
-    } catch (err) {
-      console.log('Modo offline / datos locales cargados');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  }, [loadBackendData]);
 
   const handleAddGarment = (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
     const created: Garment = {
@@ -545,7 +555,7 @@ export default function AppHome() {
   if (!userSession) {
     return (
       <>
-        <Toaster position="bottom-right" theme="dark" richColors />
+        
         <LoginScreen onLoginSuccess={handleLoginSuccess} />
       </>
     );
@@ -553,7 +563,7 @@ export default function AppHome() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col transition-colors duration-300">
-      <Toaster position="bottom-right" theme="dark" richColors />
+      
 
       <Navbar
         currentStore={currentStore.nombre}
@@ -563,18 +573,25 @@ export default function AppHome() {
         onOpenCart={() => setIsCartOpen(true)}
         userSession={userSession}
         onLogout={handleLogout}
+        isMobileMenuOpen={isMobileMenuOpen}
+        onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
       />
 
-      <div className="flex-1 flex w-full">
+      <div className="flex-1 flex w-full items-start">
         <Sidebar
           activeTab={activeTab}
-          setActiveTab={setActiveTab}
+          setActiveTab={(tab) => {
+            setActiveTab(tab);
+            setIsMobileMenuOpen(false);
+          }}
           rotationAlertCount={rotationAlertCount}
           laundryCount={laundryCount}
           customerCount={customers.length}
           userCount={users.length}
           tailoringCount={tailoringRecords.filter(t => t.estado !== 'ENTALLADO_LISTO_ENTREGA').length}
           userRole={currentRole}
+          isMobileOpen={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0 w-full">

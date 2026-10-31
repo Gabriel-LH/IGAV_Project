@@ -35,6 +35,19 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
   onSendWhatsApp
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isOpen, onClose]);
+
 
   if (!isOpen || !order) return null;
 
@@ -110,7 +123,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
           {/* DOCUMENTO IMPRIMIBLE (Formato A4 Oficial) */}
           <div 
             ref={printAreaRef}
-            className="p-8 md:p-12 bg-white text-stone-900 font-sans print:p-0 print:m-0"
+            className="p-8 md:p-12 bg-white text-stone-900 font-sans print:p-0 print:m-0 printable-contract-stage"
             id="printable-contract"
           >
             {/* Encabezado Membretado */}

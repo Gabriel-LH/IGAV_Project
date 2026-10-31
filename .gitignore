@@ -1,0 +1,23 @@
+﻿# WhatsApp service temporary session and auth
+wsp_service/.wsp_auth/
+wsp_service/node_modules/
+wsp_service/*.log
+
+# Logs
+logs/
+*.log
+
+# Frontend build artifacts
+igav_frontend/.next/
+igav_frontend/out/
+igav_frontend/node_modules/
+igav_frontend/.turbo/
+
+# Java / Maven artifacts
+igav_project/target/
+igav_project/logs/
+
+# IDE and OS
+.DS_Store
+Thumbs.db
+*.tmp
