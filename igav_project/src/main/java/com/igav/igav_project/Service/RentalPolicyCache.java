@@ -18,6 +18,7 @@ import java.util.Optional;
  * @version 1.0.0
  */
 @Component
+@SuppressWarnings("null")
 public class RentalPolicyCache {
 
     private static final Logger log = LoggerFactory.getLogger(RentalPolicyCache.class);

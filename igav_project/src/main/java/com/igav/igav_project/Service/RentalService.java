@@ -49,6 +49,7 @@ import java.util.List;
  * @author IGAV Development Team
  */
 @Service
+@SuppressWarnings("null")
 public class RentalService {
 
     private static final Logger log = LoggerFactory.getLogger(RentalService.class);
@@ -60,9 +61,7 @@ public class RentalService {
 
     private final RentalDAO rentalDAO;
     private final InventoryDAO inventoryDAO;
-    private final RentalRepository rentalRepository;
     private final ReservationRepository reservationRepository;
-    private final InventoryRepository inventoryRepository;
     private final RentalPolicyService rentalPolicyService;
     private final RentalResponseMapper responseMapper;
 
@@ -77,9 +76,7 @@ public class RentalService {
             RentalResponseMapper responseMapper) {
         this.rentalDAO = rentalDAO;
         this.inventoryDAO = inventoryDAO;
-        this.rentalRepository = rentalRepository;
         this.reservationRepository = reservationRepository;
-        this.inventoryRepository = inventoryRepository;
         this.rentalPolicyService = rentalPolicyService;
         this.responseMapper = responseMapper;
     }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
  * Previene inyecciones (SQLi, XSS, CSV/Excel Formula Injection CWE-1236).
  */
 @Component
+@SuppressWarnings("null")
 public class SecuritySanitizer {
 
     private static final CharMatcher SAFE_CHARS =

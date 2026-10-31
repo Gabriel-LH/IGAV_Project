@@ -5,7 +5,6 @@ import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalStatus;
 import com.igav.igav_project.Model.Entity.Commerce.Reservation.ReservationStatus;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
