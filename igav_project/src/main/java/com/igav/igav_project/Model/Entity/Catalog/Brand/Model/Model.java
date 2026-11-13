@@ -8,9 +8,15 @@ import com.igav.igav_project.Model.Entity.Catalog.Product.Product;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 
 import jakarta.persistence.*;
+import lombok.*;
 
 @Entity 
 @Table (name = "models")
+@NoArgsConstructor 
+@AllArgsConstructor 
+@Getter 
+@Setter 
+@Builder 
 public class Model {
 
     @Id 
@@ -24,7 +30,7 @@ public class Model {
     @JoinColumn (name = "brand_id", nullable = false)
     private Brand brand;
 
-        @Column (name = "name", nullable = false, length = 20)
+    @Column (name = "name", nullable = false, length = 20)
     private String name;
 
     @Column (name = "slug", nullable = false)

@@ -39,8 +39,8 @@ public class Rental {
     private Operation operation;
 
     @ManyToOne (fetch = FetchType.LAZY)
-    @JoinColumn (name = "reservation_id", nullable = false)
-    private Reservation reservation; 
+    @JoinColumn (name = "reservation_id", nullable = true)
+    private Reservation reservation;
 
     @ManyToOne (fetch = FetchType.LAZY)
     @JoinColumn (name = "client_id", nullable = false)

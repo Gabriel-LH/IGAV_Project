@@ -35,5 +35,22 @@ public interface InventoryRepository extends JpaRepository<InventoryItem, Long> 
     List<InventoryItem> findByBranchId(Long branchId);
 
     List<InventoryItem> findByBranchIdAndInventoryStatus(Long branchId, InventoryStatus inventoryStatus);
+
+    /**
+     * Busca prendas aplicando filtros opcionales de sucursal, estado y uso para alquiler.
+     *
+     * @param branchId  ID de la sucursal, null para todas.
+     * @param status    Estado de inventario, null para todos.
+     * @param isForRent true para solo alquilerables, false para excluirlos, null para todos.
+     * @return Lista de prendas que cumplen los filtros.
+     */
+    @Query("SELECT item FROM InventoryItem item " +
+           "WHERE (:branchId IS NULL OR item.branch.id = :branchId) " +
+           "AND (:status IS NULL OR item.inventoryStatus = :status) " +
+           "AND (:isForRent IS NULL OR item.isForRent = :isForRent)")
+    List<InventoryItem> search(
+            @Param("branchId") Long branchId,
+            @Param("status") InventoryStatus status,
+            @Param("isForRent") Boolean isForRent);
 }
 

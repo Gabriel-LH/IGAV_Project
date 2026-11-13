@@ -2,6 +2,7 @@ package com.igav.igav_project.Controller;
 
 import com.igav.igav_project.DTO.CreateBranchDTO;
 import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
+import com.igav.igav_project.Model.Entity.Organization.Branch.BranchStatus;
 import com.igav.igav_project.Model.Shared.ValueObjects.Address;
 import com.igav.igav_project.Model.Shared.ValueObjects.Email;
 import com.igav.igav_project.Model.Shared.ValueObjects.Telefono;
@@ -81,7 +82,7 @@ public class BranchController {
                 .email(new Email(request.email()))
                 .telefono(new Telefono(request.telefono()))
                 .isPrimary(request.primary())
-                .status(com.igav.igav_project.Model.Entity.Organization.Branch.BranchStatus.ACTIVO)
+                .status(BranchStatus.ACTIVO)
                 .auditMetadata(AuditMetadata.create("SYSTEM"))
                 .build();
 

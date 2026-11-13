@@ -7,9 +7,15 @@ import com.igav.igav_project.Model.Entity.Organization.Tenant.Tenant;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 
 import jakarta.persistence.*;
+import lombok.*;
 
 @Entity 
 @Table (name = "brands")
+@NoArgsConstructor 
+@AllArgsConstructor 
+@Getter 
+@Setter 
+@Builder 
 public class Brand {
 
     @Id 

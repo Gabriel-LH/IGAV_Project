@@ -1,6 +1,8 @@
 package com.igav.igav_project.Service;
 
 import com.igav.igav_project.DTO.CreateRentalRequestDTO;
+import com.igav.igav_project.DTO.GuaranteeRequestDTO;
+import com.igav.igav_project.DTO.RentalItemRequestDTO;
 import com.igav.igav_project.DTO.RentalReturnItemRequestDTO;
 import com.igav.igav_project.DTO.RentalReturnRequestDTO;
 import com.igav.igav_project.Exception.DateCollisionException;
@@ -35,11 +37,14 @@ import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.Moneda;
 import com.igav.igav_project.Model.Shared.ValueObjects.NombrePersona;
 import com.igav.igav_project.Model.Shared.ValueObjects.TipoMoneda;
+import com.igav.igav_project.Repository.BranchRepository;
+import com.igav.igav_project.Repository.ClientRepository;
 import com.igav.igav_project.Repository.InventoryRepository;
 import com.igav.igav_project.Repository.RentalRepository;
 import com.igav.igav_project.Repository.ReservationRepository;
 import com.igav.igav_project.Repository.RentalReturnInspectionRepository;
 import com.igav.igav_project.Repository.TenantPolicyRepository;
+import com.igav.igav_project.Repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -71,6 +76,14 @@ class RentalServiceTest {
     @Mock
     private InventoryRepository inventoryRepository;
     @Mock
+    private ClientRepository clientRepository;
+    @Mock
+    private BranchRepository branchRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private OperationService operationService;
+    @Mock
     private TenantPolicyRepository tenantPolicyRepository;
         @Mock
         private RentalReturnInspectionRepository returnInspectionRepository;
@@ -83,7 +96,9 @@ class RentalServiceTest {
         RentalPolicyService policyService = new RentalPolicyService(tenantPolicyRepository);
         RentalResponseMapper responseMapper = new RentalResponseMapper();
         rentalService = new RentalService(
-                rentalRepository, reservationRepository, inventoryRepository, policyService, responseMapper);
+                rentalRepository, reservationRepository, inventoryRepository,
+                clientRepository, branchRepository, userRepository,
+                policyService, responseMapper, operationService);
         rentalReturnService = new RentalReturnService(
                 rentalRepository, inventoryRepository, returnInspectionRepository, policyService, responseMapper);
     }
@@ -114,7 +129,8 @@ class RentalServiceTest {
                 .thenReturn(false);
 
         assertThrows(DateCollisionException.class,
-                () -> rentalService.createRental(new CreateRentalRequestDTO(7L, start, "prueba", "tester")));
+                () -> rentalService.createRental(new CreateRentalRequestDTO(
+                        7L, null, null, null, start, null, null, "prueba", "tester", null, null)));
         verify(rentalRepository, never()).save(any());
     }
 
@@ -176,12 +192,74 @@ class RentalServiceTest {
                         return rental;
                 });
 
-                var response = rentalService.createRental(new CreateRentalRequestDTO(7L, start, "prueba", "tester"));
+                var response = rentalService.createRental(new CreateRentalRequestDTO(
+                        7L, null, null, null, start, null, null, "prueba", "tester", null, null));
 
                 assertEquals(RentalStatus.ALQUILADO, response.status());
                 assertEquals(new BigDecimal("100.00"), response.subtotal());
                 assertEquals(InventoryStatus.Alquilado, inventoryItem.getInventoryStatus());
                 verify(reservationRepository).save(reservation);
+                verify(inventoryRepository).save(inventoryItem);
+        }
+
+    @Test
+        @SuppressWarnings("null")
+        void createDirectRentalMarksInventoryAsRentedWithoutReservation() {
+                LocalDateTime out = LocalDateTime.now();
+                LocalDateTime expectedReturn = out.plusDays(2);
+                Tenant tenant = org.mockito.Mockito.mock(Tenant.class);
+                when(tenant.getId()).thenReturn(3L);
+                Client client = org.mockito.Mockito.mock(Client.class);
+                when(client.getId()).thenReturn(4L);
+                when(client.getNombrePersona()).thenReturn(NombrePersona.natural("Ana", "Pérez"));
+                Branch branch = org.mockito.Mockito.mock(Branch.class);
+                when(branch.getId()).thenReturn(5L);
+                when(branch.getTenant()).thenReturn(tenant);
+                com.igav.igav_project.Model.Entity.User.User user =
+                        org.mockito.Mockito.mock(com.igav.igav_project.Model.Entity.User.User.class);
+                Operation operation = org.mockito.Mockito.mock(Operation.class);
+                when(operation.getOperationType()).thenReturn(OperationType.ALQUILER);
+                Product product = org.mockito.Mockito.mock(Product.class);
+                when(product.getNombre()).thenReturn("Vestido de gala");
+                ProductVariant variant = org.mockito.Mockito.mock(ProductVariant.class);
+                when(variant.getProduct()).thenReturn(product);
+                when(variant.getVariantCode()).thenReturn("VEST-M");
+                when(variant.getPriceRent()).thenReturn(new BigDecimal("100.00"));
+                InventoryItem inventoryItem = InventoryItem.builder()
+                                .id(12L)
+                                .tenant(tenant)
+                                .serialCode("VEST-012")
+                                .productVariant(variant)
+                                .isForRent(true)
+                                .inventoryCondition(InventoryCondition.Usado)
+                                .inventoryStatus(InventoryStatus.Disponible)
+                                .build();
+                when(clientRepository.findById(4L)).thenReturn(Optional.of(client));
+                when(branchRepository.findById(5L)).thenReturn(Optional.of(branch));
+                when(userRepository.findById(6L)).thenReturn(Optional.of(user));
+                when(inventoryRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(inventoryItem));
+                when(rentalRepository.existsOverlappingRental(any(), any(), any(), any())).thenReturn(false);
+                when(rentalRepository.existsOverlappingConfirmedReservation(any(), any(), any(), any(), any()))
+                                .thenReturn(false);
+                when(operationService.create(any(), any(), any(), any(), any(), any(), any(), any(),
+                                any(), any(), any(), any())).thenReturn(operation);
+                when(rentalRepository.save(any())).thenAnswer(invocation -> {
+                        Rental rental = invocation.getArgument(0);
+                        rental.setId(9L);
+                        return rental;
+                });
+
+                var response = rentalService.createRental(new CreateRentalRequestDTO(
+                        null, 4L, 5L, 6L, out, expectedReturn, null, null, "tester",
+                        List.of(new RentalItemRequestDTO(12L, null, null, null)),
+                        List.of(new GuaranteeRequestDTO("Dni", "12345678", "DNI del cliente"))));
+
+                assertEquals(RentalStatus.ALQUILADO, response.status());
+                assertEquals(new BigDecimal("100.00"), response.subtotal());
+                assertEquals(InventoryStatus.Alquilado, inventoryItem.getInventoryStatus());
+                verify(operationService).create(any(), any(), any(), any(), any(), any(), any(), any(),
+                        any(), any(), any(), any());
+                verify(reservationRepository, never()).save(any());
                 verify(inventoryRepository).save(inventoryItem);
         }
 

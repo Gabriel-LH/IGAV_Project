@@ -1,15 +1,22 @@
 package com.igav.igav_project.Service;
 
 import com.igav.igav_project.DTO.CreateRentalRequestDTO;
+import com.igav.igav_project.DTO.GuaranteeRequestDTO;
+import com.igav.igav_project.DTO.RentalItemRequestDTO;
 import com.igav.igav_project.DTO.RentalResponseDTO;
 import com.igav.igav_project.Exception.DateCollisionException;
 import com.igav.igav_project.Exception.InvalidOrderStateException;
 import com.igav.igav_project.Exception.ResourceNotFoundException;
+import com.igav.igav_project.Model.Entity.Catalog.Product.ProductVariant.ProductVariant;
+import com.igav.igav_project.Model.Entity.Client.Client;
 import com.igav.igav_project.Model.Entity.Commerce.Guarantee.Guarantee;
 import com.igav.igav_project.Model.Entity.Commerce.Guarantee.GuaranteeStatus;
+import com.igav.igav_project.Model.Entity.Commerce.Guarantee.GuaranteeType;
+import com.igav.igav_project.Model.Entity.Commerce.Operation.CustomerMode;
 import com.igav.igav_project.Model.Entity.Commerce.Operation.Operation;
 import com.igav.igav_project.Model.Entity.Commerce.Operation.OperationStatus;
 import com.igav.igav_project.Model.Entity.Commerce.Operation.OperationType;
+import com.igav.igav_project.Model.Entity.Commerce.Operation.PaymentStatus;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.Rental;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalItem;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalItemStatus;
@@ -20,19 +27,29 @@ import com.igav.igav_project.Model.Entity.Commerce.Reservation.ReservationStatus
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryCondition;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryItem;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryStatus;
+import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
+import com.igav.igav_project.Model.Entity.Organization.Tenant.Tenant;
+import com.igav.igav_project.Model.Entity.User.User;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.Moneda;
+import com.igav.igav_project.Model.Shared.ValueObjects.TipoMoneda;
+import com.igav.igav_project.Repository.BranchRepository;
+import com.igav.igav_project.Repository.ClientRepository;
 import com.igav.igav_project.Repository.InventoryRepository;
 import com.igav.igav_project.Repository.RentalRepository;
 import com.igav.igav_project.Repository.ReservationRepository;
+import com.igav.igav_project.Repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class RentalService {
@@ -45,27 +62,53 @@ public class RentalService {
     private final RentalRepository rentalRepository;
     private final ReservationRepository reservationRepository;
     private final InventoryRepository inventoryRepository;
+    private final ClientRepository clientRepository;
+    private final BranchRepository branchRepository;
+    private final UserRepository userRepository;
     private final RentalPolicyService rentalPolicyService;
     private final RentalResponseMapper responseMapper;
+    private final OperationService operationService;
 
     public RentalService(
             RentalRepository rentalRepository,
             ReservationRepository reservationRepository,
             InventoryRepository inventoryRepository,
+            ClientRepository clientRepository,
+            BranchRepository branchRepository,
+            UserRepository userRepository,
             RentalPolicyService rentalPolicyService,
-            RentalResponseMapper responseMapper) {
+            RentalResponseMapper responseMapper,
+            OperationService operationService) {
         this.rentalRepository = rentalRepository;
         this.reservationRepository = reservationRepository;
         this.inventoryRepository = inventoryRepository;
+        this.clientRepository = clientRepository;
+        this.branchRepository = branchRepository;
+        this.userRepository = userRepository;
         this.rentalPolicyService = rentalPolicyService;
         this.responseMapper = responseMapper;
+        this.operationService = operationService;
     }
 
+    /**
+     * Crea un alquiler. Si la solicitud incluye {@code reservationId} convierte una
+     * reserva confirmada; en caso contrario crea un alquiler directo.
+     *
+     * @param request Datos de la solicitud de alquiler.
+     * @return DTO del alquiler creado.
+     */
     @Transactional
     public RentalResponseDTO createRental(CreateRentalRequestDTO request) {
-        if (request == null || request.reservationId() == null) {
-            throw new IllegalArgumentException("El ID de la reserva es obligatorio.");
+        if (request == null) {
+            throw new IllegalArgumentException("La solicitud de alquiler es obligatoria.");
         }
+        if (request.reservationId() != null) {
+            return createRentalFromReservation(request);
+        }
+        return createDirectRental(request);
+    }
+
+    private RentalResponseDTO createRentalFromReservation(CreateRentalRequestDTO request) {
         Reservation reservation = reservationRepository.findByIdForUpdate(request.reservationId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Reserva no encontrada con ID: " + request.reservationId()));
@@ -133,6 +176,101 @@ public class RentalService {
         return responseMapper.toResponse(rentalRepository.save(rental));
     }
 
+    /**
+     * Crea un alquiler directo (walk-in) sin reserva previa: genera la Operación,
+     * el Rental y sus ítems, valida colisiones y aplica las garantías indicadas.
+     */
+    private RentalResponseDTO createDirectRental(CreateRentalRequestDTO request) {
+        if (request.clientId() == null || request.branchId() == null || request.userId() == null) {
+            throw new IllegalArgumentException(
+                    "Cliente, sucursal y usuario responsable son obligatorios para un alquiler directo.");
+        }
+        if (request.items() == null || request.items().isEmpty()) {
+            throw new IllegalArgumentException("El alquiler requiere al menos una prenda.");
+        }
+
+        Client client = clientRepository.findById(request.clientId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Cliente no encontrado con ID: " + request.clientId()));
+        Branch branch = branchRepository.findById(request.branchId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Sucursal no encontrada con ID: " + request.branchId()));
+        User user = userRepository.findById(request.userId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Usuario no encontrado con ID: " + request.userId()));
+        Tenant tenant = branch.getTenant();
+
+        LocalDateTime outDate = request.fechaEntrega() != null ? request.fechaEntrega() : LocalDateTime.now();
+        LocalDateTime expectedReturnDate = request.fechaDevolucion();
+        if (expectedReturnDate == null || !expectedReturnDate.isAfter(outDate)) {
+            throw new IllegalArgumentException(
+                    "La fecha de devolución prevista debe ser posterior a la fecha de entrega.");
+        }
+        TipoMoneda currency = parseCurrency(request.moneda());
+
+        List<InventoryItem> lockedItems = new ArrayList<>();
+        List<BigDecimal> prices = new ArrayList<>();
+        Set<Long> seenItems = new HashSet<>();
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (RentalItemRequestDTO itemRequest : request.items()) {
+            InventoryItem lockedItem = resolveInventoryItem(
+                    itemRequest != null ? itemRequest.inventoryItemId() : null,
+                    itemRequest != null ? itemRequest.serialCode() : null);
+            if (!seenItems.add(lockedItem.getId())) {
+                throw new IllegalArgumentException("La prenda " + lockedItem.getSerialCode()
+                        + " está repetida en la solicitud.");
+            }
+            validateItemForRental(lockedItem, outDate, expectedReturnDate, null);
+            BigDecimal price = resolveDirectItemPrice(itemRequest, lockedItem);
+            lockedItems.add(lockedItem);
+            prices.add(price);
+            subtotal = subtotal.add(price);
+        }
+
+        Moneda total = new Moneda(subtotal, currency);
+        Operation operation = operationService.create(
+                OperationType.ALQUILER,
+                OperationStatus.EN_PROGRESO,
+                CustomerMode.CLIENTEREGISTRADO,
+                PaymentStatus.PENDIENTE,
+                tenant,
+                branch,
+                user,
+                client,
+                total,
+                Moneda.zero(currency),
+                total,
+                request.createdBy());
+
+        Rental rental = Rental.builder()
+                .tenant(tenant)
+                .operation(operation)
+                .client(client)
+                .branch(branch)
+                .outDate(outDate)
+                .expectedReturnDate(expectedReturnDate)
+                .status(RentalStatus.ALQUILADO)
+                .notes(request.observaciones())
+                .subTotal(total)
+                .totalDiscount(Moneda.zero(currency))
+                .auditMetadata(AuditMetadata.create(request.createdBy()))
+                .build();
+
+        for (int i = 0; i < lockedItems.size(); i++) {
+            RentalItemRequestDTO itemRequest = request.items().get(i);
+            rental.getRentalItems().add(buildDirectRentalItem(
+                    lockedItems.get(i), prices.get(i), itemRequest, rental, operation, request.createdBy()));
+        }
+        attachDirectGuarantees(request, rental, operation, tenant, branch, request.createdBy());
+
+        if (rentalPolicyService.getPolicy(tenant).requireGuarantee()
+                && !rentalPolicyService.hasApplicableGuarantee(rental)) {
+            throw new InvalidOrderStateException("La política del tenant requiere una garantía para iniciar el alquiler.");
+        }
+
+        return responseMapper.toResponse(rentalRepository.save(rental));
+    }
+
     @Transactional(readOnly = true)
     public List<RentalResponseDTO> getAllRentals() {
         return rentalRepository.findAll().stream().map(responseMapper::toResponse).toList();
@@ -154,40 +292,8 @@ public class RentalService {
         if (!reservedItem.isSerial() || inventoryItem == null) {
             throw new IllegalArgumentException("El alquiler requiere una unidad serializada por prenda.");
         }
-        InventoryItem lockedItem = inventoryRepository.findByIdForUpdate(inventoryItem.getId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Prenda de inventario no encontrada: " + inventoryItem.getId()));
-        if (!lockedItem.isForRent()) {
-            throw new IllegalArgumentException("La prenda " + lockedItem.getSerialCode()
-                    + " no está habilitada para alquiler.");
-        }
-        if (lockedItem.getInventoryCondition() == InventoryCondition.Dañado
-                || lockedItem.getInventoryCondition() == InventoryCondition.Obsoleto) {
-            throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
-                    + " está dañada u obsoleta y no puede alquilarse.");
-        }
-        if (lockedItem.getInventoryStatus() == InventoryStatus.EnLavanderia) {
-            if (lockedItem.getAvailableAt() == null || lockedItem.getAvailableAt().isAfter(outDate)) {
-                throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
-                        + " seguirá en lavandería al iniciar el alquiler.");
-            }
-            lockedItem.setInventoryStatus(InventoryStatus.Disponible);
-            lockedItem.setAvailableAt(null);
-        } else if (lockedItem.getInventoryStatus() != InventoryStatus.Disponible
-                && lockedItem.getInventoryStatus() != InventoryStatus.Reservado) {
-            throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
-                    + " no está disponible; estado actual: " + lockedItem.getInventoryStatus());
-        }
-
-        boolean rentalCollision = rentalRepository.existsOverlappingRental(
-                lockedItem.getId(), outDate, expectedReturnDate, BLOCKING_RENTAL_STATUSES);
-        boolean reservationCollision = rentalRepository.existsOverlappingConfirmedReservation(
-                lockedItem.getId(), reservation.getId(), toDate(outDate), toDate(expectedReturnDate),
-                ReservationStatus.CONFIRMADO);
-        if (rentalCollision || reservationCollision) {
-            throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
-                    + " ya está reservada o alquilada durante ese periodo.");
-        }
+        InventoryItem lockedItem = resolveInventoryItem(inventoryItem.getId(), null);
+        validateItemForRental(lockedItem, outDate, expectedReturnDate, reservation.getId());
 
         Moneda price = reservedItem.getPriceAtMoment();
         Moneda listPrice = reservedItem.getListPrice() != null ? reservedItem.getListPrice() : price;
@@ -220,6 +326,153 @@ public class RentalService {
         return rentalItem;
     }
 
+    private RentalItem buildDirectRentalItem(
+            InventoryItem lockedItem,
+            BigDecimal price,
+            RentalItemRequestDTO itemRequest,
+            Rental rental,
+            Operation operation,
+            String createdBy) {
+        ProductVariant variant = lockedItem.getProductVariant();
+        RentalItem rentalItem = RentalItem.builder()
+                .tenantId(lockedItem.getTenant().getId())
+                .rental(rental)
+                .operation(operation)
+                .product(variant.getProduct())
+                .productVariant(variant)
+                .inventoryItem(lockedItem)
+                .priceAtMoment(price)
+                .quantity(BigDecimal.ONE)
+                .conditionOut(lockedItem.getInventoryCondition().name())
+                .isDamage(false)
+                .discountAmount(BigDecimal.ZERO)
+                .productName(variant.getProduct().getNombre())
+                .variantCode(variant.getVariantCode())
+                .serialCode(lockedItem.getSerialCode())
+                .isSerial(true)
+                .listPrice(price)
+                .status(RentalItemStatus.Alquilado)
+                .notes(itemRequest != null ? itemRequest.notes() : null)
+                .auditMetadata(AuditMetadata.create(createdBy))
+                .build();
+        lockedItem.setInventoryStatus(InventoryStatus.Alquilado);
+        lockedItem.setAvailableAt(null);
+        inventoryRepository.save(lockedItem);
+        return rentalItem;
+    }
+
+    private InventoryItem resolveInventoryItem(Long inventoryItemId, String serialCode) {
+        if (inventoryItemId != null) {
+            return inventoryRepository.findByIdForUpdate(inventoryItemId)
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Prenda de inventario no encontrada: " + inventoryItemId));
+        }
+        if (serialCode != null && !serialCode.isBlank()) {
+            InventoryItem item = inventoryRepository.findBySerialCode(serialCode.trim())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Prenda no encontrada con serie: " + serialCode));
+            return inventoryRepository.findByIdForUpdate(item.getId()).orElse(item);
+        }
+        throw new IllegalArgumentException("Cada prenda debe indicar inventoryItemId o serialCode.");
+    }
+
+    /**
+     * Valida que la prenda pueda entregarse en el periodo indicado: estado,
+     * condición, lavandería y colisiones con alquileres y reservas.
+     *
+     * @param excludedReservationId reserva a excluir de la validación de colisión
+     *                              (la reserva que se está convirtiendo), o null.
+     */
+    private void validateItemForRental(
+            InventoryItem lockedItem,
+            LocalDateTime outDate,
+            LocalDateTime expectedReturnDate,
+            Long excludedReservationId) {
+        if (!lockedItem.isForRent()) {
+            throw new IllegalArgumentException("La prenda " + lockedItem.getSerialCode()
+                    + " no está habilitada para alquiler.");
+        }
+        if (lockedItem.getInventoryCondition() == InventoryCondition.Dañado
+                || lockedItem.getInventoryCondition() == InventoryCondition.Obsoleto) {
+            throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
+                    + " está dañada u obsoleta y no puede alquilarse.");
+        }
+        if (lockedItem.getInventoryStatus() == InventoryStatus.EnLavanderia) {
+            if (lockedItem.getAvailableAt() == null || lockedItem.getAvailableAt().isAfter(outDate)) {
+                throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
+                        + " seguirá en lavandería al iniciar el alquiler.");
+            }
+            lockedItem.setInventoryStatus(InventoryStatus.Disponible);
+            lockedItem.setAvailableAt(null);
+        } else if (lockedItem.getInventoryStatus() != InventoryStatus.Disponible
+                && lockedItem.getInventoryStatus() != InventoryStatus.Reservado) {
+            throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
+                    + " no está disponible; estado actual: " + lockedItem.getInventoryStatus());
+        }
+
+        boolean rentalCollision = rentalRepository.existsOverlappingRental(
+                lockedItem.getId(), outDate, expectedReturnDate, BLOCKING_RENTAL_STATUSES);
+        boolean reservationCollision = rentalRepository.existsOverlappingConfirmedReservation(
+                lockedItem.getId(), excludedReservationId, toDate(outDate), toDate(expectedReturnDate),
+                ReservationStatus.CONFIRMADO);
+        if (rentalCollision || reservationCollision) {
+            throw new DateCollisionException("La prenda " + lockedItem.getSerialCode()
+                    + " ya está reservada o alquilada durante ese periodo.");
+        }
+    }
+
+    private BigDecimal resolveDirectItemPrice(RentalItemRequestDTO itemRequest, InventoryItem lockedItem) {
+        BigDecimal price = itemRequest != null && itemRequest.price() != null
+                ? itemRequest.price()
+                : lockedItem.getProductVariant().getPriceRent();
+        if (price == null || price.signum() <= 0) {
+            throw new IllegalArgumentException("La prenda " + lockedItem.getSerialCode()
+                    + " no tiene precio de alquiler; indique uno en la solicitud.");
+        }
+        return price;
+    }
+
+    private void attachDirectGuarantees(
+            CreateRentalRequestDTO request,
+            Rental rental,
+            Operation operation,
+            Tenant tenant,
+            Branch branch,
+            String receivedBy) {
+        if (request.guarantees() == null) {
+            return;
+        }
+        for (GuaranteeRequestDTO guaranteeRequest : request.guarantees()) {
+            if (guaranteeRequest == null || guaranteeRequest.type() == null
+                    || guaranteeRequest.type().isBlank()
+                    || guaranteeRequest.value() == null || guaranteeRequest.value().isBlank()) {
+                throw new IllegalArgumentException("Cada garantía requiere tipo y valor.");
+            }
+            GuaranteeType guaranteeType;
+            try {
+                guaranteeType = GuaranteeType.valueOf(guaranteeRequest.type().trim());
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException(
+                        "Tipo de garantía no válido: " + guaranteeRequest.type());
+            }
+            Guarantee guarantee = Guarantee.builder()
+                    .tenant(tenant)
+                    .operation(operation)
+                    .branch(branch)
+                    .rental(rental)
+                    .guaranteeType(guaranteeType)
+                    .value(guaranteeRequest.value().trim())
+                    .description(guaranteeRequest.description() != null
+                            ? guaranteeRequest.description()
+                            : "")
+                    .guaranteeStatus(GuaranteeStatus.Custodia)
+                    .receivedById(receivedBy)
+                    .auditMetadata(AuditMetadata.create(receivedBy))
+                    .build();
+            rental.getGuarantees().add(guarantee);
+        }
+    }
+
     private void attachGuarantees(Operation operation, Rental rental, String receivedBy) {
         if (operation == null) {
             return;
@@ -231,6 +484,17 @@ public class RentalService {
             }
             guarantee.setReceivedById(receivedBy);
             rental.getGuarantees().add(guarantee);
+        }
+    }
+
+    private TipoMoneda parseCurrency(String moneda) {
+        if (moneda == null || moneda.isBlank()) {
+            return TipoMoneda.PEN;
+        }
+        try {
+            return TipoMoneda.fromCodigo(moneda.trim());
+        } catch (IllegalStateException exception) {
+            throw new IllegalArgumentException("Código de moneda no válido: " + moneda);
         }
     }
 
