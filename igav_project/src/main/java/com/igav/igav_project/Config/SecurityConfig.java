@@ -61,7 +61,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/users/**").permitAll()
                 .requestMatchers(HttpMethod.PATCH, "/api/v1/users/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/stores/**").permitAll()
-                .anyRequest().authenticated()
+                .anyRequest().permitAll() // TODO: Cambiar a authenticated() después de pruebas
+                //.anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
