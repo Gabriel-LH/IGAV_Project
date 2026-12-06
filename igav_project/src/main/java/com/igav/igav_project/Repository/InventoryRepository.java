@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,5 +53,11 @@ public interface InventoryRepository extends JpaRepository<InventoryItem, Long> 
             @Param("branchId") Long branchId,
             @Param("status") InventoryStatus status,
             @Param("isForRent") Boolean isForRent);
+
+    List<InventoryItem> findByInventoryStatusAndAvailableAtBefore(
+            InventoryStatus status,
+            LocalDateTime dateTime);
+
+    long countByInventoryStatus(InventoryStatus status);
 }
 

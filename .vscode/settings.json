@@ -1,11 +1,7 @@
 {
-<<<<<<< Updated upstream
   "java.project.referencedLibraries": [
     "lib/**/*.jar"
   ],
+  "java.compile.nullAnalysis.mode": "disabled",
   "java.configuration.updateBuildConfiguration": "automatic"
-=======
-    "java.compile.nullAnalysis.mode": "automatic",
-    "java.configuration.updateBuildConfiguration": "automatic"
->>>>>>> Stashed changes
 }

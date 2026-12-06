@@ -22,6 +22,7 @@ import {
   fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders,
   createUserApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi 
 } from '@/lib/api';
+import { formatSize } from '@/lib/formatters';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 
@@ -29,9 +30,9 @@ const initialGarmentsMock: Garment[] = [
   {
     id: 101,
     codigoUnico: 'VEST-GAL-001',
-    nombre: 'Vestido de Gala Haute Couture Marfil',
+    nombre: 'Vestido de Gala Marfil',
     talla: 'S',
-    color: 'Marfil / Champagne',
+    color: 'Marfil',
     precioAlquiler: 380.0,
     precioVenta: 2400.0,
     depositoGarantia: 200.0,
@@ -41,14 +42,14 @@ const initialGarmentsMock: Garment[] = [
     maxUsosRecomendados: 10,
     horasTintoreriaBloqueo: 24,
     imageUrl: 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=600',
-    descripcion: 'Vestido de seda natural con pedreria cosida a mano y corte sirena.'
+    descripcion: 'Vestido de seda natural con pedrería cosida a mano y corte sirena.'
   },
   {
     id: 102,
     codigoUnico: 'SLIP-NOV-002',
-    nombre: 'Esmoquin Black Tie Italiano Royale',
+    nombre: 'Esmoquin Clásico Italiano',
     talla: 'M',
-    color: 'Negro Obsidian',
+    color: 'Negro Azabache',
     precioAlquiler: 320.0,
     precioVenta: 1950.0,
     depositoGarantia: 180.0,
@@ -58,7 +59,7 @@ const initialGarmentsMock: Garment[] = [
     maxUsosRecomendados: 12,
     horasTintoreriaBloqueo: 48,
     imageUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?q=80&w=600',
-    descripcion: 'Lana super 120s con solapa en raso de seda negra.'
+    descripcion: 'Tela fina de lana con solapa de raso negro.'
   },
   {
     id: 103,
@@ -75,24 +76,24 @@ const initialGarmentsMock: Garment[] = [
     maxUsosRecomendados: 10,
     horasTintoreriaBloqueo: 48,
     imageUrl: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?q=80&w=600',
-    descripcion: 'Bordado en hilo de plata con escote de corazon y cola imperial.'
+    descripcion: 'Bordado con hilo plateado, escote corazón y cola larga.'
   },
   {
     id: 104,
     codigoUnico: 'SMOK-LUX-004',
-    nombre: 'Saco Blazer Terciopelo Burdeos',
+    nombre: 'Saco de Terciopelo Vino',
     talla: 'L',
-    color: 'Vino Burdeos',
+    color: 'Vino',
     precioAlquiler: 290.0,
     precioVenta: 1600.0,
     depositoGarantia: 150.0,
     estado: 'DISPONIBLE',
-    categoryName: 'Sacos y Blazers',
+    categoryName: 'Sacos y Trajes',
     usosAcumulados: 2,
     maxUsosRecomendados: 15,
     horasTintoreriaBloqueo: 24,
     imageUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=600',
-    descripcion: 'Terciopelo de algodon premium con botones de gala forrados.'
+    descripcion: 'Terciopelo de algodón de alta calidad con botones forrados.'
   }
 ];
 
@@ -151,7 +152,7 @@ const initialOrdersMock: Order[] = [
     items: [
       {
         garmentId: 101,
-        garmentName: 'Vestido de Gala Haute Couture Marfil',
+        garmentName: 'Vestido de Gala Marfil',
         garmentSku: 'VEST-GAL-001',
         tipoItem: 'ALQUILAR',
         precioAplicado: 380.0,
@@ -174,7 +175,7 @@ const initialStoresMock: Store[] = [
   {
     id: 2,
     codigoTenant: 'TENANT-MIRAFLORES',
-    nombre: 'Boutique Novias Miraflores',
+    nombre: 'Tienda Miraflores',
     direccion: 'Av. Larco 1120, Miraflores',
     telefono: '+51 1 445-3322',
     ciudad: 'Lima',
@@ -186,7 +187,7 @@ const initialUsersMock: User[] = [
   {
     id: 1,
     username: 'admin.gala',
-    nombreCompleto: 'Tech Lead Administrador',
+    nombreCompleto: 'Administrador General',
     email: 'admin@igav.pe',
     rol: 'ADMIN_SAAS',
     activo: true,
@@ -196,12 +197,12 @@ const initialUsersMock: User[] = [
   {
     id: 2,
     username: 'vendedor.novias',
-    nombreCompleto: 'Sofia Loren (Asesora)',
+    nombreCompleto: 'Sofía Mendoza (Asesora)',
     email: 'sofia@igav.pe',
     rol: 'VENDEDOR',
     activo: true,
     storeId: 2,
-    storeNombre: 'Boutique Novias Miraflores'
+    storeNombre: 'Tienda Miraflores'
   }
 ];
 
@@ -210,22 +211,22 @@ const initialTailoringRecordsMock: TailoringRecord[] = [
     id: 1,
     orderCodigo: 'CTR-2026-0089',
     clienteNombre: 'Valentina De La Torre',
-    prendaNombre: 'Vestido de Gala Haute Couture Marfil',
+    prendaNombre: 'Vestido de Gala Marfil',
     prendaSku: 'VEST-GAL-001',
-    sastreAsignado: 'Maestra Elena Sastrería',
+    sastreAsignado: 'Maestra Elena (Sastrería)',
     bastaPantalonCm: 0,
     cinturaCm: -2,
     talleSacoCm: 0,
     largoMangaCm: 0,
     hombroCm: 0,
-    instruccionesSastre: 'Entallar cintura 2cm para ajuste de gala perfecto.',
+    instruccionesSastre: 'Ajustar cintura 2 cm para mejor entalle.',
     fechaPrueba: '2026-09-27',
     estado: 'EN_TALLER_COSTURA'
   }
 ];
 
 export default function AppHome() {
-  const { theme, setTheme } = useTheme();
+  const { setTheme } = useTheme();
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -235,7 +236,7 @@ export default function AppHome() {
         setTheme(themeParam);
       }
     }
-  }, []);
+  }, [setTheme]);
   const [activeTab, setActiveTabState] = useState<TabType>('dashboard');
 
   const setActiveTab = (tab: TabType) => {
@@ -269,6 +270,7 @@ export default function AppHome() {
   const [activeStoreId, setActiveStoreId] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isOpenNewOrderModal, setIsOpenNewOrderModal] = useState<boolean>(false);
+  const [preselectedCustomerId, setPreselectedCustomerId] = useState<number | undefined>(undefined);
   const [isOpenReturnModal, setIsOpenReturnModal] = useState<boolean>(false);
   const [selectedReturnOrderId, setSelectedReturnOrderId] = useState<number | undefined>(undefined);
   const [cart, setCart] = useState<Garment[]>([]);
@@ -297,9 +299,9 @@ export default function AppHome() {
       if (Array.isArray(uData) && uData.length > 0) setUsers(uData);
       if (Array.isArray(oData) && oData.length > 0) setOrders(oData);
 
-      toast.success('Sincronización completa con el servicio API');
+      toast.success('Datos actualizados correctamente');
     } catch {
-      console.log('Modo offline / datos locales cargados');
+      console.log('Modo local / datos locales cargados');
     } finally {
       setIsLoading(false);
     }
@@ -352,14 +354,21 @@ export default function AppHome() {
 
   useEffect(() => {
     if (userSession && !allowedTabs.includes(activeTab)) {
-      setActiveTab(allowedTabs[0]);
+      const fallbackTab = allowedTabs[0];
+      const timer = window.setTimeout(() => {
+        setActiveTab(fallbackTab);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [userSession, activeTab, allowedTabs]);
 
   const currentStore = stores.find((s) => s.id === activeStoreId) || stores[0];
 
   useEffect(() => {
-    loadBackendData();
+    const timer = window.setTimeout(() => {
+      void loadBackendData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadBackendData]);
 
   const handleAddGarment = (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
@@ -375,19 +384,19 @@ export default function AppHome() {
   const handleAddCustomer = async (newC: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>) => {
     const saved = await createCustomerApi(newC);
     setCustomers((prev) => [saved, ...prev]);
-    toast.success(`Cliente "${saved.nombreCompleto}" sincronizado en MySQL.`);
+    toast.success(`Cliente "${saved.nombreCompleto}" guardado correctamente.`);
   };
 
   const handleAddStore = async (newS: Omit<Store, 'id'>) => {
     const saved = await createStoreApi(newS);
     setStores((prev) => [...prev, saved]);
-    toast.success(`Sede "${saved.nombre}" sincronizada en MySQL.`);
+    toast.success(`Sede "${saved.nombre}" guardada correctamente.`);
   };
 
   const handleAddUser = async (newU: Omit<User, 'id'>) => {
     const saved = await createUserApi(newU);
     setUsers((prev) => [saved, ...prev]);
-    toast.success(`Usuario "${saved.username}" sincronizado en MySQL.`);
+    toast.success(`Usuario "${saved.username}" guardado correctamente.`);
   };
 
   const handleAddTailoringRecord = (newT: Omit<TailoringRecord, 'id'>) => {
@@ -406,7 +415,7 @@ export default function AppHome() {
     setUsers((prev) =>
       prev.map((u) => (u.id === userId ? { ...u, activo: !u.activo } : u))
     );
-    toast.info('Estado de usuario actualizado en MySQL.');
+    toast.info('Estado de usuario actualizado correctamente.');
   };
 
   const handleAddOrder = async (newOrder: Order) => {
@@ -433,9 +442,10 @@ export default function AppHome() {
           )
         );
       }
-      toast.success(`Reserva ${saved.codigoContrato} guardada exitosamente en MySQL.`);
-    } catch (err: any) {
-      toast.error(err.message || 'Error al persistir la orden en la base de datos.');
+      toast.success(`Reserva ${saved.codigoContrato} guardada correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Error al registrar la reserva en el sistema.';
+      toast.error(message);
     }
   };
 
@@ -504,7 +514,7 @@ export default function AppHome() {
     }
     setCart(prev => [...prev, garment]);
     toast.success(`"${garment.nombre}" agregada al carrito de alquileres.`, {
-      description: `Talla ${garment.talla} • Alquiler S/ ${garment.precioAlquiler.toFixed(2)}`
+      description: `Talla ${formatSize(garment.talla)} • Alquiler S/ ${garment.precioAlquiler.toFixed(2)}`
     });
   };
 
@@ -532,7 +542,8 @@ export default function AppHome() {
     setIsOpenReturnModal(true);
   };
 
-  const handleSelectCustomerForOrder = (customer: Customer) => {
+  const handleOpenNewOrder = (customerId?: number) => {
+    setPreselectedCustomerId(customerId);
     setActiveTab('orders');
     setIsOpenNewOrderModal(true);
   };
@@ -548,7 +559,7 @@ export default function AppHome() {
       <div className="min-h-screen bg-[var(--bg-main)] flex flex-col items-center justify-center text-[var(--text-primary)]">
         <div className="w-10 h-10 border border-[var(--border-subtle)] border-t-[var(--accent-gold)] rounded-full animate-spin mb-4" />
         <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[var(--text-secondary)]">
-          Verificando Credenciales de Atelier I.G.A.V....
+          Verificando sesión en I.G.A.V....
         </p>
       </div>
     );
@@ -602,7 +613,7 @@ export default function AppHome() {
               garments={garments}
               orders={orders}
               onNavigate={(tab) => setActiveTab(tab)}
-              onOpenNewOrder={() => setIsOpenNewOrderModal(true)}
+              onOpenNewOrder={() => handleOpenNewOrder()}
               onOpenReturnModal={openReturnForOrder}
             />
           )}
@@ -625,8 +636,8 @@ export default function AppHome() {
               customers={customers}
               onAddCustomer={handleAddCustomer}
               onSelectCustomerForOrder={(customer) => {
-                setIsOpenNewOrderModal(true);
-                toast.info(`Iniciando nuevo contrato para cliente ${customer.nombreCompleto}.`);
+                handleOpenNewOrder(customer.id);
+                toast.info(`Iniciando nueva reserva para ${customer.nombreCompleto}.`);
               }}
             />
           )}
@@ -636,8 +647,12 @@ export default function AppHome() {
               orders={orders}
               garments={garments}
               customers={customers}
+              initialCustomerId={preselectedCustomerId}
               isOpenNewModal={isOpenNewOrderModal}
-              setIsOpenNewModal={setIsOpenNewOrderModal}
+              setIsOpenNewModal={(open) => {
+                setIsOpenNewOrderModal(open);
+                if (!open) setPreselectedCustomerId(undefined);
+              }}
               onAddOrder={handleAddOrder}
               onDownloadPdf={(order) => setSelectedOrderForPdf(order)}
               onSendWhatsApp={(order) => setSelectedOrderForWhatsApp(order)}
@@ -694,17 +709,17 @@ export default function AppHome() {
                 </svg>
               </div>
               <span className="text-[9px] font-mono uppercase tracking-[0.24em] text-[var(--accent-burgundy)] mb-1">
-                Restricción de Salón (RBAC)
+                Acceso Restringido
               </span>
               <h3 className="font-serif-editorial text-2xl text-[var(--text-primary)]">Acceso No Autorizado</h3>
               <p className="text-xs text-[var(--text-secondary)] max-w-md mt-2 leading-relaxed">
-                Su credencial actual (<span className="text-[var(--accent-gold-text)] font-mono font-semibold">{currentRole}</span>) no cuenta con privilegios asignados para este salón.
+                Su perfil actual no cuenta con permisos asignados para esta sección.
               </p>
               <button
                 onClick={() => setActiveTab(allowedTabs[0])}
                 className="mt-6 px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-mono font-semibold text-xs tracking-wider uppercase"
               >
-                Volver a mi Salón Principal
+                Volver al Panel Principal
               </button>
             </div>
           )}

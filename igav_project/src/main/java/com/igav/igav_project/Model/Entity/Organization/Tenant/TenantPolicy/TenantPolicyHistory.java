@@ -28,6 +28,9 @@ public class TenantPolicyHistory {
     private InventoryPolicy InventoryPolicy;
     @Embedded
     private FinancialsPolicy FinancialsPolicy;
+    protected TenantPolicyHistory() {
+    }
+
     public TenantPolicyHistory(Long id, String tenantPolicyId, int version, boolean isActive,
             AuditMetadata auditMetadata,
             SalesPolicy salesPolicy,

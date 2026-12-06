@@ -16,6 +16,7 @@ public class PlanLimit {
     @ManyToOne (fetch = FetchType.LAZY)
     private Plan Plan;
 
+    @Enumerated(EnumType.STRING)
     @Column (name = "limit_key", nullable = false, length = 100)
     private PlanLimitKey PlanLimitKey;
 

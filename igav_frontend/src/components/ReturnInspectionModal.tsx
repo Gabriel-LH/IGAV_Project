@@ -8,6 +8,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { Order, ReturnOrderRequest } from '../lib/types';
 import { processReturn } from '../lib/api';
+import { isActiveRentalOrder } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface ReturnInspectionModalProps {
@@ -38,17 +39,12 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
     };
   }, [isOpen, onClose]);
 
-  const activeOrders = orders.filter(o => o.estado === 'EN_ALQUILAR' || o.estado === 'BORRADOR');
+  const activeOrders = orders.filter(o => isActiveRentalOrder(o.estado) || o.estado === 'BORRADOR');
 
-  const [orderId, setOrderId] = useState<number>(
-    selectedOrderId || activeOrders[0]?.id || orders[0]?.id || 101
-  );
-
-  useEffect(() => {
-    if (selectedOrderId) {
-      setOrderId(selectedOrderId);
-    }
-  }, [selectedOrderId]);
+  const [selectedOverride, setSelectedOverride] = useState<{ propId?: number; value: number } | null>(null);
+  const orderId = selectedOverride !== null && selectedOverride.propId === selectedOrderId
+    ? selectedOverride.value
+    : (selectedOrderId || activeOrders[0]?.id || orders[0]?.id || 101);
 
   // Incidents state
   const [hasStain, setHasStain] = useState(false);
@@ -95,21 +91,21 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
       orderId: currentOrder.id,
       montoPenalizacionMora: hasDelay ? delayPenalty : 0,
       incidencias,
-      updatedBy: 'Atelier de Recepción'
+      updatedBy: 'Recepción'
     };
 
     try {
       await processReturn(payload);
     } catch {
-      console.warn('API error en return. Aplicando fallback de estado local.');
+      console.warn('API error en return. Aplicando actualización local.');
     }
 
     const laundryHours = (hasStain || hasDamage) ? 48 : 24;
 
     onReturnProcessed(currentOrder.id, totalDeductions, laundryHours);
 
-    toast.success(`Recepción de ${currentOrder.codigoContrato} certificada.`, {
-      description: `Fianza reintegrada al huésped: S/ ${netRefund.toFixed(2)}. Pieza en reposo textil (${laundryHours}h).`
+    toast.success(`Devolución de ${currentOrder.codigoContrato} registrada.`, {
+      description: `Garantía a devolver: S/ ${netRefund.toFixed(2)}. Prenda en lavandería (${laundryHours}h).`
     });
     onClose();
   };
@@ -129,10 +125,10 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
             <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
               <div className="space-y-1">
                 <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
-                  Custodia & Estado Textil
+                  Devolución de Prendas
                 </span>
                 <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                  Protocolo de Retorno & Evaluación de Fibras
+                  Registrar Devolución y Revisión
                 </h3>
               </div>
               <button
@@ -148,16 +144,16 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
               {/* Order Selection */}
               <div className="space-y-1.5">
                 <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                  Contrato de Gala
+                  Contrato de Alquiler
                 </label>
                 <select
                   value={orderId}
-                  onChange={(e) => setOrderId(Number(e.target.value))}
+                  onChange={(e) => setSelectedOverride({ propId: selectedOrderId, value: Number(e.target.value) })}
                   className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                 >
                   {orders.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.codigoContrato} — {o.clienteNombreCompleto} (Fianza: S/ {o.montoGarantiaTotal?.toFixed(2)})
+                      {o.codigoContrato} — {o.clienteNombreCompleto} (Garantía: S/ {o.montoGarantiaTotal?.toFixed(2)})
                     </option>
                   ))}
                 </select>
@@ -170,11 +166,11 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                       {currentOrder.clienteNombreCompleto}
                     </span>
                     <span className="font-mono text-[10px] text-[var(--accent-gold-text)] font-semibold tracking-wider">
-                      Fianza Inicial: S/ {initialDeposit.toFixed(2)}
+                      Garantía Inicial: S/ {initialDeposit.toFixed(2)}
                     </span>
                   </div>
                   <p className="text-[11px] font-sans-editorial text-[var(--text-secondary)]">
-                    Prenda: {(currentOrder.items || []).map(i => i.garmentName).join(', ') || 'Pieza de Gala'}
+                    Prenda: {(currentOrder.items || []).map(i => i.garmentName).join(', ') || 'Prenda de Gala'}
                   </p>
                 </div>
               )}
@@ -182,7 +178,7 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
               {/* Inspection Checkpoints */}
               <div className="space-y-3">
                 <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-tertiary)] block">
-                  Evaluación Técnica de la Pieza
+                  Revisión del Estado de la Prenda
                 </span>
 
                 {/* Stain Treatment */}
@@ -197,12 +193,12 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                     <div className="flex-1 space-y-1">
                       <div className="flex justify-between items-center gap-2">
                         <span className="font-sans-editorial font-medium text-[var(--text-primary)]">
-                          Tratamiento Especial por Mancha en Seda o Brocado
+                          Mancha que requiere lavado especial
                         </span>
                         <span className="font-mono text-[var(--accent-burgundy)] font-semibold shrink-0">- S/ {stainDeduction.toFixed(2)}</span>
                       </div>
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                        Requiere tratamiento ultrasónico de desmanchado y vaporizado profundo en tintorería especializada.
+                        Requiere desmanchado especial y planchado en tintorería.
                       </p>
                     </div>
                   </label>
@@ -220,12 +216,12 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                     <div className="flex-1 space-y-1">
                       <div className="flex justify-between items-center gap-2">
                         <span className="font-sans-editorial font-medium text-[var(--text-primary)]">
-                          Restauración Textil por Desgarro o Desprendimiento de Pedrería
+                          Daño en costura o pedrería
                         </span>
                         <span className="font-mono text-[var(--accent-burgundy)] font-semibold shrink-0">- S/ {damageDeduction.toFixed(2)}</span>
                       </div>
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                        Pase directo al taller de alta costura para zurcido invisible o re-bordado manual de canutillos.
+                        Se envía al taller de sastrería para reparación de costuras o bordados.
                       </p>
                     </div>
                   </label>
@@ -243,36 +239,36 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                     <div className="flex-1 space-y-1">
                       <div className="flex justify-between items-center gap-2">
                         <span className="font-sans-editorial font-medium text-[var(--text-primary)]">
-                          Compensación por Entrega Fuera de Plazo
+                          Entrega con retraso
                         </span>
                         <span className="font-mono text-[var(--accent-gold-text)] font-semibold shrink-0">- S/ {delayPenalty.toFixed(2)}</span>
                       </div>
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                        Compensación por retención adicional que afecte el calendario de reservas del atelier.
+                        Penalidad por devolver la prenda fuera de la fecha acordada.
                       </p>
                     </div>
                   </label>
                 </div>
               </div>
 
-              {/* Liquidación de Fianza */}
+              {/* Liquidación de Garantía */}
               <div className="p-4 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2">
                 <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-tertiary)] block">
-                  Liquidación de Fianza en Custodia
+                  Resumen de Devolución de Garantía
                 </span>
                 <div className="flex justify-between text-xs text-[var(--text-secondary)]">
-                  <span>Depósito inicial recibido:</span>
+                  <span>Garantía inicial recibida:</span>
                   <span className="font-mono">S/ {initialDeposit.toFixed(2)}</span>
                 </div>
                 {totalDeductions > 0 && (
                   <div className="flex justify-between text-xs text-[var(--accent-burgundy)] font-medium">
-                    <span>Total restauraciones y demoras:</span>
+                    <span>Total descuentos por reparación o retraso:</span>
                     <span className="font-mono">- S/ {totalDeductions.toFixed(2)}</span>
                   </div>
                 )}
                 <div className="pt-2 border-t border-[var(--border-subtle)] flex justify-between items-center">
                   <span className="font-serif-editorial text-base text-[var(--text-primary)] font-medium">
-                    Monto Neto a Reintegrar al Huésped:
+                    Monto a Devolver al Cliente:
                   </span>
                   <span className="font-serif-editorial text-xl font-semibold text-[var(--accent-sage)]">
                     S/ {netRefund.toFixed(2)}
@@ -294,7 +290,7 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                   className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Certificar Recepción & Reintegrar Fianza</span>
+                  <span>Confirmar Devolución</span>
                 </button>
               </div>
             </form>

@@ -48,7 +48,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
 
     onAddRecord({
       orderCodigo: selectedOrderCodigo,
-      clienteNombre: order?.clienteNombreCompleto || 'Huésped Distinguido',
+      clienteNombre: order?.clienteNombreCompleto || 'Cliente',
       prendaNombre: order?.items?.[0]?.garmentName || 'Prenda de Gala',
       prendaSku: order?.items?.[0]?.garmentSku || 'SKU-GAL-001',
       sastreAsignado,
@@ -74,14 +74,14 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
             <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
-              Atelier de Couture & Bespoke
+              Sastrería y Entallado
             </span>
           </div>
           <h2 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
-            Taller & Entalle Fino
+            Sastrería y Ajustes a Medida
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-xl">
-            Ajustes milimétricos de bastas, silueta, talle y mangas bajo la supervisión de los maestros sastres del atelier.
+            Ajustes precisos de bastas, silueta, talle y mangas realizados por nuestros sastres antes de cada evento.
           </p>
         </div>
 
@@ -90,7 +90,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
           className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Nueva Ficha de Entallado</span>
+          <span>Nueva Ficha de Ajuste</span>
         </button>
       </div>
 
@@ -177,7 +177,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
                   onClick={() => {
                     const next = rec.estado === 'PENDIENTE_MEDICION' ? 'EN_TALLER_COSTURA' : 'ENTALLADO_LISTO_ENTREGA';
                     onUpdateStatus(rec.id, next);
-                    toast.success(`Estado actualizado a: ${next === 'EN_TALLER_COSTURA' ? 'En Costura' : 'Entalle Listo para Velada'}`);
+                    toast.success(`Estado actualizado a: ${next === 'EN_TALLER_COSTURA' ? 'En Costura' : 'Ajuste Listo para Entrega'}`);
                   }}
                   className="px-3 py-1.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] text-xs font-mono font-medium uppercase tracking-wider flex items-center gap-1.5"
                 >
@@ -207,7 +207,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
                     Ficha Técnica de Sastrería
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                    Nueva Ficha de Entallado Bespoke
+                    Nueva Ficha de Sastrería
                   </h3>
                 </div>
                 <button
@@ -222,7 +222,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                    Contrato de Velada Asociado
+                    Reserva o Contrato Asociado
                   </label>
                   <select
                     value={selectedOrderCodigo}

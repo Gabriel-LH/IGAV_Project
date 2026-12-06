@@ -60,8 +60,10 @@ public class Tenant {
 
     @Column (name = "owner_id", nullable = false, length = 100)
     public String ownerId;
+    @Builder.Default
     @Column (name = "metadata", nullable = true, columnDefinition = "TEXT")
     public String metadata = "{}";
+    @Builder.Default
     @Column (name = "tenant_config", nullable = true, columnDefinition = "TEXT")
     public String tenantConfig = "{}";
     @Embedded
@@ -90,30 +92,43 @@ public class Tenant {
     private List<Brand> brands;
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AttributeType> attributeTypes;
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InventoryItem> inventoryItems = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Sale> sales = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Payment> payments = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<PaymentMethod> paymentMethods = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CashSession> cashSessions = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<InventoryMovement>inventoryMovements = new ArrayList<>();
+    private List<InventoryMovement> inventoryMovements = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductVariantStock> productVariantStocks = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Transfer> transfers = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<StockAdjustment> stockAdjustments = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Employee> employees = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<UserTenantMemberShip> userTenantMemberShips = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Role> roles = new ArrayList<>();
+    @Builder.Default
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Permission> permissions = new ArrayList<>();
 

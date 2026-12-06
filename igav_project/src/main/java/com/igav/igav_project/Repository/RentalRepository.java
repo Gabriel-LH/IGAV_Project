@@ -70,5 +70,11 @@ public interface RentalRepository extends JpaRepository<Rental, Long> {
                 @Param("fechaDevolucion") Date fechaDevolucion,
                 @Param("status") ReservationStatus status
             );
+
+    List<Rental> findByStatusAndExpectedReturnDateBeforeAndIsDeletedFalse(
+            RentalStatus status,
+            LocalDateTime dateTime);
+
+    long countByStatusAndIsDeletedFalse(RentalStatus status);
 }
 

@@ -62,37 +62,37 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
     if (!order) return '';
     switch (selectedType) {
       case 'EVENT_REMINDER':
-        return `✨ *I.G.A.V. Atelier — Recordatorio de Retiro en Salón* ✨\n\n` +
-               `Estimada/o *${clientName}*,\n\n` +
-               `Le recordamos cordialmente que su creación de alta costura (*${garmentName}*) ` +
-               `bajo el contrato *${order.codigoContrato}* se encuentra vaporizada, entallada y lista para retiro ` +
+        return `✨ *I.G.A.V. Gala — Recordatorio de Retiro en Tienda* ✨\n\n` +
+               `Estimado/a *${clientName}*,\n\n` +
+               `Le recordamos cordialmente que su prenda de gala (*${garmentName}*) ` +
+               `correspondiente al contrato *${order.codigoContrato}* se encuentra lavada, planchada y lista para recoger ` +
                `este *${eventDate}*.\n\n` +
-               `📍 *Salón:* ${storeName}\n` +
+               `📍 *Sede:* ${storeName}\n` +
                `📄 *Requisito:* Presentar documento de identidad en recepción.\n\n` +
-               `_Será un honor acompañarle en su velada._\n` +
-               `*Maison I.G.A.V. Haute Couture*`;
+               `_Será un gusto atenderle para su evento._\n` +
+               `*I.G.A.V. Gala — Alquiler de Trajes y Vestidos*`;
 
       case 'RETURN_ALERT':
-        return `⚠️ *I.G.A.V. Atelier — Recordatorio de Retorno de Custodia* ⚠️\n\n` +
-               `Estimada/o *${clientName}*,\n\n` +
-               `Esperamos que haya disfrutado de una velada inolvidable. Le recordamos que la fecha pactada ` +
-               `para el retorno de (*${garmentName}*) correspondiente al contrato *${order.codigoContrato}* ` +
+        return `⚠️ *I.G.A.V. Gala — Recordatorio de Devolución* ⚠️\n\n` +
+               `Estimado/a *${clientName}*,\n\n` +
+               `Esperamos que haya disfrutado de su evento. Le recordamos que la fecha acordada ` +
+               `para devolver (*${garmentName}*) del contrato *${order.codigoContrato}* ` +
                `es *${returnDate}*.\n\n` +
-               `💰 *Fianza en Custodia:* S/. ${depositAmount.toFixed(2)}\n` +
-               `🔒 *Reintegro Inmediato:* Tras la recepción en nuestro salón, se procederá a la liberación íntegra de su fianza.\n\n` +
-               `⏰ *Nota:* Entregas posteriores generan un cargo de S/. 50.00 por día calendario (Cláusula 2).\n\n` +
-               `📍 *Punto de Recepción:* ${storeName}\n` +
-               `*Maison I.G.A.V. Concierge*`;
+               `💰 *Garantía Retenida:* S/. ${depositAmount.toFixed(2)}\n` +
+               `🔒 *Devolución Inmediata:* Tras revisar la prenda en tienda, le devolveremos su garantía completa.\n\n` +
+               `⏰ *Nota:* Las entregas con retraso generan un cargo de S/. 50.00 por día calendario (Cláusula 2).\n\n` +
+               `📍 *Punto de Entrega:* ${storeName}\n` +
+               `*Atención al Cliente — I.G.A.V. Gala*`;
 
       case 'CONTRACT_CONFIRMATION':
-        return `🎩 *I.G.A.V. Atelier — Confirmación de Contrato de Custodia* 📜\n\n` +
-               `Estimada/o *${clientName}*,\n\n` +
-               `Su contrato oficial *${order.codigoContrato}* ha sido registrado satisfactoriamente.\n\n` +
-               `👗 *Selección:* ${garmentName}\n` +
+        return `🎩 *I.G.A.V. Gala — Confirmación de Contrato de Alquiler* 📜\n\n` +
+               `Estimado/a *${clientName}*,\n\n` +
+               `Su contrato *${order.codigoContrato}* ha sido registrado correctamente.\n\n` +
+               `👗 *Prenda:* ${garmentName}\n` +
                `📅 *Entrega:* ${eventDate}\n` +
-               `📅 *Retorno:* ${returnDate}\n` +
-               `🛡️ *Fianza en Resguardo:* S/. ${depositAmount.toFixed(2)}\n\n` +
-               `_Gracias por confiar en la distinción textil de Maison I.G.A.V._`;
+               `📅 *Devolución:* ${returnDate}\n` +
+               `🛡️ *Garantía en Resguardo:* S/. ${depositAmount.toFixed(2)}\n\n` +
+               `_Gracias por elegir I.G.A.V. Gala._`;
     }
   };
 
@@ -158,22 +158,22 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   const templates: { id: NotificationType; title: string; subtitle: string; icon: React.ElementType; accentClass: string }[] = [
     {
       id: 'RETURN_ALERT',
-      title: 'Retorno (24h)',
-      subtitle: 'Prevenir cargo por mora',
+      title: 'Devolución (24h)',
+      subtitle: 'Evitar cargo por retraso',
       icon: AlertTriangle,
       accentClass: 'text-[var(--accent-burgundy)]'
     },
     {
       id: 'EVENT_REMINDER',
-      title: 'Retiro de Gala',
-      subtitle: 'Pieza entallada y lista',
+      title: 'Retiro de Prenda',
+      subtitle: 'Prenda ajustada y lista',
       icon: Calendar,
       accentClass: 'text-[var(--accent-gold-text)]'
     },
     {
       id: 'CONTRACT_CONFIRMATION',
-      title: 'Emisión Oficial',
-      subtitle: 'Constancia de fianza',
+      title: 'Confirmación',
+      subtitle: 'Constancia de garantía',
       icon: ShieldCheck,
       accentClass: 'text-[var(--accent-sage)]'
     }
@@ -199,14 +199,14 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)]">
-                      Concierge Digital (wsp-js)
+                      Mensajería WhatsApp
                     </span>
                     <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/30">
-                      Auto Bot + Direct
+                      Envío Directo
                     </span>
                   </div>
                   <h3 className="text-lg font-serif-editorial font-medium text-[var(--text-primary)] leading-tight mt-0.5">
-                    Comunicación con <span className="italic text-[var(--accent-gold-text)]">{clientName}</span>{' '}
+                    Mensaje para <span className="italic text-[var(--accent-gold-text)]">{clientName}</span>{' '}
                     <span className="text-xs font-mono text-[var(--text-secondary)]">({clientPhone})</span>
                   </h3>
                 </div>
@@ -225,7 +225,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
               {/* Selector de Plantilla */}
               <div>
                 <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-[0.18em] mb-2.5">
-                  Seleccione el Protocolo de Comunicación
+                  Seleccione el Tipo de Mensaje
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {templates.map((tpl) => {
@@ -283,15 +283,15 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
                   <Bot className="w-4 h-4 text-[var(--accent-sage)] shrink-0" />
                   <div>
                     <span className="font-mono font-semibold text-[11px] text-[var(--text-primary)]">
-                      Microservicio Concierge wsp-js (whatsapp-web.js)
+                      Servicio de Mensajería WhatsApp
                     </span>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Endpoint: <code className="font-mono text-[var(--accent-gold-text)]">http://localhost:5001</code> | Script: <code className="font-mono text-[var(--text-primary)]">start_wsp.bat</code>
+                      Conexión local: <code className="font-mono text-[var(--accent-gold-text)]">http://localhost:5001</code> | Script: <code className="font-mono text-[var(--text-primary)]">start_wsp.bat</code>
                     </p>
                   </div>
                 </div>
                 <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/30">
-                  Canal Operativo
+                  Canal Activo
                 </span>
               </div>
 
@@ -321,7 +321,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
                   className="flex items-center gap-2 px-5 py-2 bg-[var(--accent-sage-solid)] hover:opacity-95 text-[var(--text-on-solid)] text-xs font-mono uppercase tracking-wider font-semibold shadow-[var(--shadow-sm)] disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSendingBot ? 'Despachando...' : 'Despachar con Bot'}</span>
+                  <span>{isSendingBot ? 'Enviando...' : 'Enviar Automático'}</span>
                 </button>
               </div>
             </div>

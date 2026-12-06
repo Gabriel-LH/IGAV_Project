@@ -26,6 +26,9 @@ public class TenantConfig {
     private AuditMetadata auditMetadata;
 
 
+    protected TenantConfig() {
+    }
+
     public TenantConfig(Long id, TenantConfigData tenantConfigData,
             AuditMetadata auditMetadata1) {
         this.id = id;

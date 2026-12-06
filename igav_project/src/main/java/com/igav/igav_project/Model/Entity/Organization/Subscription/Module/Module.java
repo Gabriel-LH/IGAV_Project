@@ -27,6 +27,9 @@ public class Module {
     @Embedded 
     private AuditMetadata AuditMetadata;
 
+    protected Module() {
+    }
+
     public Module(Long id, String nombre, String slug, String descripcion, boolean isActive,
             com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata auditMetadata) {
         this.id = id;

@@ -23,10 +23,7 @@ public class Role {
     @JoinColumn(name = "tenant_id", nullable = false)
     private Tenant tenant;
 
-    @Embedded
-    @AttributeOverrides({
-        @AttributeOverride(name = "value", column = @Column(name = "nombre", length = 100, nullable = false))
-    })
+    @Column(name = "nombre", length = 100, nullable = false)
     private String nombre;
 
     @Column(name = "descripcion", columnDefinition = "TEXT")

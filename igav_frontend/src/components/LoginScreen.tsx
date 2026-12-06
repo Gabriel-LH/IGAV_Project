@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import {
   User as UserIcon,
   KeyRound,
@@ -29,15 +29,11 @@ interface LoginScreenProps {
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [username, setUsername] = useState('admin.saas@igav.pe');
   const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const handleQuickFill = (user: string, pass: string, roleName: string) => {
     setUsername(user);
@@ -75,24 +71,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         localStorage.setItem('igav_token', session.token);
         localStorage.setItem('igav_user', JSON.stringify(session));
         onLoginSuccess(session);
-        toast.success(`Bienvenido/a al Salón Privado, ${session.nombreCompleto}`, {
-          description: `Acceso concedido — ${session.rol}`
+        toast.success(`Bienvenido/a, ${session.nombreCompleto}`, {
+          description: `Sesión iniciada correctamente`
         });
         return;
       } else {
         const errData = await response.json().catch(() => ({}));
-        toast.error(errData.message || 'Credenciales no reconocidas en el archivo.');
+        toast.error(errData.message || 'Usuario o contraseña incorrectos.');
       }
     } catch {
-      console.warn('API error en login. Aplicando fallback de sesión demostrativa.');
+      console.warn('API error en login. Aplicando sesión de demostración local.');
       const fallbackSession: AuthSession = {
         token: 'demo-token-luxury',
         email: username,
         nombreCompleto: username.includes('admin')
-          ? 'Directora de Atelier'
+          ? 'Administrador General'
           : username.includes('tintoreria')
-          ? 'Conservador de Fibras'
-          : 'Asesora de Gala',
+          ? 'Encargado de Lavandería'
+          : 'Asesor de Ventas',
         rol: username.includes('admin')
           ? 'SUPER_ADMIN'
           : username.includes('tintoreria')
@@ -104,7 +100,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       localStorage.setItem('igav_token', fallbackSession.token);
       localStorage.setItem('igav_user', JSON.stringify(fallbackSession));
       onLoginSuccess(fallbackSession);
-      toast.success('Acceso al Salón Privado concedido');
+      toast.success('Sesión iniciada correctamente');
     } finally {
       setIsLoading(false);
     }
@@ -119,17 +115,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             type="button"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             className="h-9 px-3 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] shadow-[var(--shadow-sm)] flex items-center gap-2 text-[11px] font-mono text-[var(--text-primary)]"
-            title={theme === 'dark' ? 'Cambiar a Atelier Día' : 'Cambiar a Soirée Noche'}
+            title={theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
           >
             {theme === 'dark' ? (
               <>
                 <Sun className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                <span>Atelier Día</span>
+                <span>Modo Claro</span>
               </>
             ) : (
               <>
                 <Moon className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                <span>Soirée Noche</span>
+                <span>Modo Oscuro</span>
               </>
             )}
           </button>
@@ -154,13 +150,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
           <div className="space-y-1">
             <span className="text-[9px] font-mono tracking-[0.28em] uppercase text-[var(--accent-gold-text)] block">
-              Maison I.G.A.V. Paris & Lima
+              I.G.A.V. — Lima, Perú
             </span>
             <h1 className="font-serif-editorial text-3xl sm:text-4xl text-[var(--text-primary)] font-light tracking-tight">
-              Salón Privado & <span className="italic text-[var(--accent-gold-text)]">Atelier</span>
+              Sistema de <span className="italic text-[var(--accent-gold-text)]">Alquiler</span>
             </h1>
             <p className="text-xs text-[var(--text-secondary)] font-sans-editorial">
-              Plataforma de alta costura, custodia textil y gestión de veladas
+              Gestión integral de vestidos de gala, ternos, sastrería y lavandería
             </p>
           </div>
         </div>
@@ -170,7 +166,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                Identificador / Correo de Atelier
+                Usuario o Correo Electrónico
               </label>
               <div className="relative">
                 <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -187,7 +183,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
             <div className="space-y-1.5">
               <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                Clave de Seguridad
+                Contraseña
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -216,7 +212,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               className="w-full py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 mt-2 shadow-[var(--shadow-sm)] disabled:opacity-50"
             >
               <LogIn className="w-4 h-4" />
-              <span>{isLoading ? 'Verificando...' : 'Ingresar al Salón Privado'}</span>
+              <span>{isLoading ? 'Verificando...' : 'Iniciar Sesión'}</span>
             </button>
           </form>
 
@@ -228,24 +224,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123', 'Directora')}
+                onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123', 'Administrador')}
                 className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
               >
-                Directora
+                Administrador
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickFill('vendedora@igav.pe', 'admin123', 'Asesora')}
+                onClick={() => handleQuickFill('vendedora@igav.pe', 'admin123', 'Asesor')}
                 className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
               >
-                Asesora
+                Asesor
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickFill('tintoreria@igav.pe', 'admin123', 'Tintorería')}
+                onClick={() => handleQuickFill('tintoreria@igav.pe', 'admin123', 'Lavandería')}
                 className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
               >
-                Cuidado
+                Lavandería
               </button>
             </div>
           </div>
@@ -253,7 +249,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
         {/* Footer */}
         <p className="text-center text-[10px] font-mono tracking-[0.2em] uppercase text-[var(--text-tertiary)]">
-          Confidencialidad & Custodia Textil — Maison I.G.A.V.
+          Control Seguro de Alquileres — I.G.A.V.
         </p>
       </motion.div>
     </div>

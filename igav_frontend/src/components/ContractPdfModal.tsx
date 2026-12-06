@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Order, Customer, Store } from '@/lib/types';
+import { formatOrderStatus } from '@/lib/formatters';
 import { toast } from 'sonner';
 
 interface ContractPdfModalProps {
@@ -77,10 +78,10 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                 </div>
                 <div>
                   <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] block">
-                    Documento Notarial de Custodia
+                    Comprobante Oficial de Alquiler
                   </span>
                   <h3 className="text-lg font-serif-editorial font-medium text-[var(--text-primary)] leading-tight">
-                    Contrato Oficial & Recibo de Garantía —{' '}
+                    Contrato y Recibo de Garantía —{' '}
                     <span className="font-mono text-xs text-[var(--accent-gold-text)] not-italic">{order.codigoContrato}</span>
                   </h3>
                 </div>
@@ -94,7 +95,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                     title="Enviar por WhatsApp"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Concierge WhatsApp</span>
+                    <span>Enviar por WhatsApp</span>
                   </button>
                 )}
 
@@ -130,22 +131,22 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                       IG
                     </div>
                     <span className="font-cinzel text-xl font-bold tracking-[0.14em] text-[var(--paper-ink)]">
-                      I.G.A.V. ATELIER & GALA
+                      I.G.A.V. GALA & SASTRE
                     </span>
                   </div>
                   <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--paper-muted)] font-semibold mt-1.5">
-                    Haute Couture & Formalwear Custody Archive
+                    Alquiler de Trajes, Vestidos de Gala y Sastrería
                   </p>
                   <div className="text-xs text-[var(--paper-muted)] mt-2.5 space-y-0.5">
-                    <p><strong>Razón Social:</strong> IGAV Gala Luxury S.A.C. | RUC: {storeRuc}</p>
+                    <p><strong>Razón Social:</strong> IGAV Gala S.A.C. | RUC: {storeRuc}</p>
                     <p><strong>Sede Emisora:</strong> {storeName} — {storeAddress}</p>
-                    <p><strong>Central Telefónica:</strong> {storePhone} | concierge@igav-gala.pe</p>
+                    <p><strong>Central Telefónica:</strong> {storePhone} | contacto@igav.pe</p>
                   </div>
                 </div>
 
                 <div className="text-right border border-[var(--paper-ink)] p-4 bg-[var(--paper-surface)] shrink-0">
                   <span className="text-[10px] font-mono font-bold tracking-[0.18em] uppercase text-[var(--paper-muted)] block">
-                    CONTRATO DE CUSTODIA
+                    CONTRATO DE ALQUILER
                   </span>
                   <span className="font-mono text-xl font-bold text-[var(--paper-ink)] block mt-1">
                     {order.codigoContrato}
@@ -160,7 +161,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 p-4 bg-[var(--paper-surface)] mb-8 border border-[var(--paper-border)] text-xs">
                 <div>
                   <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px] mb-2 border-b border-[var(--paper-border)] pb-1">
-                    1. Titular Arrendatario
+                    1. Datos del Cliente
                   </h4>
                   <div className="space-y-1 text-[var(--paper-ink)]">
                     <p><strong>Nombre Completo:</strong> {clientName}</p>
@@ -172,13 +173,13 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
 
                 <div>
                   <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px] mb-2 border-b border-[var(--paper-border)] pb-1">
-                    2. Agenda Pactada de Custodia
+                    2. Fechas Acordadas de Alquiler
                   </h4>
                   <div className="space-y-1 text-[var(--paper-ink)]">
                     <p><strong>Fecha de Entrega/Retiro:</strong> {order.fechaEntregaAcordada || '2026-09-28'}</p>
                     <p><strong>Fecha Límite Devolución:</strong> <span className="font-bold underline">{order.fechaDevolucionAcordada || '2026-10-01'}</span></p>
-                    <p><strong>Estado del Contrato:</strong> {order.estado}</p>
-                    <p><strong>Modalidad:</strong> {order.tipo}</p>
+                    <p><strong>Estado del Contrato:</strong> {formatOrderStatus(order.estado)}</p>
+                    <p><strong>Modalidad:</strong> {order.tipo === 'VENTA' ? 'Venta' : order.tipo === 'MIXTO' ? 'Alquiler y Venta' : 'Alquiler'}</p>
                   </div>
                 </div>
               </div>
@@ -186,16 +187,16 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               {/* Tabla Detallada de Prendas */}
               <div className="mb-8">
                 <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[11px] mb-3">
-                  3. Piezas de Alta Costura Bajo Custodia
+                  3. Prendas de Gala Alquiladas
                 </h4>
                 <table className="w-full text-xs text-left border-collapse border border-[var(--paper-border)]">
                   <thead>
                     <tr className="bg-[var(--paper-ink)] text-[var(--paper-bg)] font-mono uppercase text-[10px] tracking-wider">
-                      <th className="py-2.5 px-3">Código SKU</th>
-                      <th className="py-2.5 px-3">Denominación de la Pieza</th>
+                      <th className="py-2.5 px-3">Código</th>
+                      <th className="py-2.5 px-3">Nombre de la Prenda</th>
                       <th className="py-2.5 px-3">Modalidad</th>
-                      <th className="py-2.5 px-3 text-right">Custodia Gala</th>
-                      <th className="py-2.5 px-3 text-right">Fianza Retorno</th>
+                      <th className="py-2.5 px-3 text-right">Alquiler</th>
+                      <th className="py-2.5 px-3 text-right">Garantía</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--paper-border)]">
@@ -204,7 +205,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                         <td className="py-3 px-3 font-mono font-bold text-[var(--paper-ink)]">{item.garmentSku}</td>
                         <td className="py-3 px-3">
                           <span className="font-semibold text-[var(--paper-ink)] block">{item.garmentName}</span>
-                          <span className="text-[11px] text-[var(--paper-muted)]">Entalle temporal de atelier y vaporizado incluidos</span>
+                          <span className="text-[11px] text-[var(--paper-muted)]">Ajuste temporal de bastas y lavado a vapor incluidos</span>
                         </td>
                         <td className="py-3 px-3 font-mono text-[11px]">{item.tipoItem}</td>
                         <td className="py-3 px-3 text-right font-mono font-semibold">S/. {item.precioAplicado.toFixed(2)}</td>
@@ -225,15 +226,15 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                     <span className="font-mono font-semibold">S/. {order.subtotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-[var(--paper-ink)] font-semibold border-t border-[var(--paper-border)] pt-2">
-                    <span>Fianza en Custodia (Reembolsable):</span>
+                    <span>Garantía Reembolsable:</span>
                     <span className="font-mono">S/. {order.montoGarantiaTotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-[var(--paper-ink)] font-bold text-sm border-t-2 border-[var(--paper-ink)] pt-2">
-                    <span>Total Liquidado en Salón:</span>
+                    <span>Total Pagado en Tienda:</span>
                     <span className="font-mono">S/. {order.montoTotal.toFixed(2)}</span>
                   </div>
                   <p className="text-[10px] text-[var(--paper-muted)] italic text-right mt-1">
-                    * La fianza será reintegrada íntegramente tras la verificación técnica pos-velada.
+                    * La garantía se devolverá completa luego de revisar el estado de la prenda al regresarla.
                   </p>
                 </div>
               </div>
@@ -241,19 +242,19 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               {/* Cláusulas Legales del Arrendamiento */}
               <div className="border border-[var(--paper-border)] p-4 bg-[var(--paper-surface)] text-[10px] text-[var(--paper-muted)] mb-10 space-y-1.5 leading-relaxed">
                 <p className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px]">
-                  Términos y Cláusulas de Conservación Patrimonial:
+                  Términos y Condiciones del Alquiler:
                 </p>
                 <p>
                   <strong>1. Devolución y Horario:</strong> Las piezas deben ser restituidas en la sede emisora a más tardar el <strong>{order.fechaDevolucionAcordada || 'la fecha acordada'}</strong> antes de las 19:00 hrs.
                 </p>
                 <p>
-                  <strong>2. Compensación por Mora:</strong> Todo retraso en la devolución devengará una compensación automática de <strong>S/. 50.00 por día calendario</strong>, descontada directamente del depósito en custodia (RF-08).
+                  <strong>2. Compensación por Mora:</strong> Todo retraso en la devolución devengará una compensación automática de <strong>S/. 50.00 por día calendario</strong>, descontada directamente del depósito en garantía (RF-08).
                 </p>
                 <p>
-                  <strong>3. Inspección Textil y Restauración:</strong> Al retorno físico, el especialista verificará sedas, forros y pedrería. En caso de manchas profundas o daños estructurales se aplicará el tarifario artesanal de restauración (RF-13).
+                  <strong>3. Revisión de Prendas y Reparación:</strong> Al devolver la prenda, el personal revisará telas, forros y pedrería. En caso de manchas difíciles o daños se aplicará el tarifario de reparación o lavado especial (RF-13).
                 </p>
                 <p>
-                  <strong>4. Reposo y Tintorería Especializada:</strong> El huésped no debe lavar la pieza por cuenta propia. Toda creación ingresa a vaporizado y sanitización profesional durante 24 a 48 horas (RF-05).
+                  <strong>4. Lavado y Cuidado Especializado:</strong> El cliente no debe lavar la prenda por su cuenta. Toda prenda pasa por lavado y vaporizado profesional durante 24 a 48 horas (RF-05).
                 </p>
               </div>
 
@@ -261,14 +262,14 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               <div className="grid grid-cols-2 gap-12 pt-8 border-t border-[var(--paper-border)] text-center text-xs">
                 <div>
                   <div className="border-b border-[var(--paper-ink)] pb-12 mb-2" />
-                  <p className="font-bold text-[var(--paper-ink)]">MAISON I.G.A.V. S.A.C.</p>
-                  <p className="text-[var(--paper-muted)] text-[11px]">Firma Autorizada y Sello de Salón</p>
+                  <p className="font-bold text-[var(--paper-ink)]">I.G.A.V. GALA S.A.C.</p>
+                  <p className="text-[var(--paper-muted)] text-[11px]">Firma Autorizada y Sello de Tienda</p>
                 </div>
 
                 <div>
                   <div className="border-b border-[var(--paper-ink)] pb-12 mb-2" />
                   <p className="font-bold text-[var(--paper-ink)]">{clientName}</p>
-                  <p className="text-[var(--paper-muted)] text-[11px]">Titular de Custodia — Doc: {clientDoc}</p>
+                  <p className="text-[var(--paper-muted)] text-[11px]">Cliente Titular — Doc: {clientDoc}</p>
                 </div>
               </div>
             </div>

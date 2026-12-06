@@ -63,7 +63,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   const handleSubmitNewCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!numeroDocumento || !nombres || !apellidos) {
-      toast.error('Complete el número de documento y nombres del huésped.');
+      toast.error('Complete el número de documento y nombres del cliente.');
       return;
     }
 
@@ -73,14 +73,14 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       nombres,
       apellidos,
       nombreCompleto: `${nombres} ${apellidos}`,
-      email: email || `${nombres.toLowerCase().replace(/\s+/g, '')}@maison.com`,
+      email: email || `${nombres.toLowerCase().replace(/\s+/g, '')}@igav.pe`,
       telefono: telefono || '+51 900 000 000',
       direccion: direccion || 'Lima, Perú',
       categoriaCliente
     });
 
     setIsModalOpen(false);
-    toast.success(`Huésped "${nombres} ${apellidos}" incorporado al Directorio.`);
+    toast.success(`Cliente "${nombres} ${apellidos}" registrado en el directorio.`);
 
     setNumeroDocumento('');
     setNombres('');
@@ -98,14 +98,14 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
             <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
-              Directorio de Huéspedes
+              Directorio de Clientes
             </span>
           </div>
           <h2 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
-            Círculo de Gala & Clientes Distinguidos
+            Clientes y Categorías
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-xl">
-            Registro confidencial de huéspedes, historial de veladas, categorización de cortesía y fichas de entallado.
+            Registro de clientes, historial de alquileres, categorización de atención y fichas de medidas.
           </p>
         </div>
 
@@ -114,7 +114,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Registrar Nuevo Huésped</span>
+          <span>Registrar Nuevo Cliente</span>
         </button>
       </div>
 
@@ -122,31 +122,31 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="editorial-card p-5">
           <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-            Huéspedes en Registro
+            Clientes en Registro
           </span>
           <h3 className="font-serif-editorial text-3xl text-[var(--text-primary)] font-light mt-1">
             {customers.length}
           </h3>
           <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial mt-1">
-            Directorio activo del atelier
+            Directorio activo de la tienda
           </p>
         </div>
 
         <div className="editorial-card p-5">
           <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-            Círculo de Honor VIP
+            Clientes VIP y Frecuentes
           </span>
           <h3 className="font-serif-editorial text-3xl text-[var(--accent-gold-text)] font-light mt-1">
             {customers.filter(c => c.categoriaCliente === 'VIP' || c.categoriaCliente === 'FRECUENTE').length}
           </h3>
           <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial mt-1">
-            Atención prioritaria y entalle exclusivo
+            Atención prioritaria y ajustes incluidos
           </p>
         </div>
 
         <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-5 hover:border-[var(--accent-sage)] transition-colors">
           <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-            Con Veladas Realizadas
+            Con Alquileres Realizados
           </span>
           <h3 className="font-serif-editorial text-3xl text-[var(--accent-sage)] font-light mt-1">
             {customers.filter(c => c.totalAlquileres > 0).length}
@@ -174,7 +174,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
           {[
             { id: 'ALL', label: 'Todos' },
-            { id: 'VIP', label: 'Círculo VIP' },
+            { id: 'VIP', label: 'Clientes VIP' },
             { id: 'FRECUENTE', label: 'Frecuentes' },
             { id: 'REGULAR', label: 'Regulares' }
           ].map((tab) => (
@@ -230,7 +230,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
                       : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                   }`}>
-                    {customer.categoriaCliente === 'VIP' ? 'Círculo VIP' : customer.categoriaCliente === 'FRECUENTE' ? 'Frecuente' : 'Huésped'}
+                    {customer.categoriaCliente === 'VIP' ? 'Cliente VIP' : customer.categoriaCliente === 'FRECUENTE' ? 'Frecuente' : 'Regular'}
                   </span>
                 </div>
 
@@ -253,7 +253,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
               {/* Bottom Meta & Actions */}
               <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
                 <span className="text-[10px] font-mono text-[var(--text-tertiary)]">
-                  {customer.totalAlquileres} veladas realizadas
+                  {customer.totalAlquileres} alquileres realizados
                 </span>
 
                 {onSelectCustomerForOrder && (
@@ -261,7 +261,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     onClick={() => onSelectCustomerForOrder(customer)}
                     className="text-xs font-mono uppercase tracking-wider text-[var(--accent-gold-text)] hover:underline font-medium flex items-center gap-1"
                   >
-                    <span>Iniciar Contrato</span>
+                    <span>Iniciar Reserva</span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
                 )}
@@ -285,10 +285,10 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
                   <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
-                    Inscripción en Directorio
+                    Registro en Directorio
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                    Ficha de Nuevo Huésped
+                    Ficha de Nuevo Cliente
                   </h3>
                 </div>
                 <button
@@ -308,7 +308,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     </label>
                     <select
                       value={tipoDocumento}
-                      onChange={(e: any) => setTipoDocumento(e.target.value)}
+                      onChange={(e) => setTipoDocumento(e.target.value as Customer['tipoDocumento'])}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     >
                       <option value="DNI">DNI (Perú)</option>
@@ -379,16 +379,16 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
 
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                      Categoría de Cortesía
+                      Categoría de Cliente
                     </label>
                     <select
                       value={categoriaCliente}
-                      onChange={(e: any) => setCategoriaCliente(e.target.value)}
+                      onChange={(e) => setCategoriaCliente(e.target.value as Customer['categoriaCliente'])}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     >
-                      <option value="REGULAR">Huésped Estándar</option>
-                      <option value="FRECUENTE">Huésped Frecuente</option>
-                      <option value="VIP">Círculo de Honor VIP</option>
+                      <option value="REGULAR">Cliente Regular</option>
+                      <option value="FRECUENTE">Cliente Frecuente</option>
+                      <option value="VIP">Cliente VIP</option>
                     </select>
                   </div>
                 </div>
@@ -399,7 +399,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   </label>
                   <input
                     type="email"
-                    placeholder="constanza@maison.pe"
+                    placeholder="cliente@igav.pe"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
@@ -431,7 +431,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     type="submit"
                     className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
-                    Guardar Huésped
+                    Guardar Cliente
                   </button>
                 </div>
               </form>

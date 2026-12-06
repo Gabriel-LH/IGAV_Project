@@ -5,16 +5,31 @@ import com.igav.igav_project.Model.Entity.Catalog.Brand.Model.Model;
 import com.igav.igav_project.Model.Entity.Catalog.Category.Category;
 import com.igav.igav_project.Model.Entity.Catalog.Product.Product;
 import com.igav.igav_project.Model.Entity.Catalog.Product.ProductVariant.ProductVariant;
+import com.igav.igav_project.Model.Entity.Client.Client;
+import com.igav.igav_project.Model.Entity.Client.ClientStatus;
+import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryCondition;
+import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryItem;
+import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryStatus;
+import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
+import com.igav.igav_project.Model.Entity.Organization.Branch.BranchStatus;
 import com.igav.igav_project.Model.Entity.Organization.Tenant.Tenant;
 import com.igav.igav_project.Model.Entity.Organization.Tenant.TenantStatus;
+import com.igav.igav_project.Model.Entity.User.GlobalRole;
+import com.igav.igav_project.Model.Entity.User.User;
+import com.igav.igav_project.Model.Shared.ValueObjects.Address;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.DocumentoIdentidad;
+import com.igav.igav_project.Model.Shared.ValueObjects.Email;
+import com.igav.igav_project.Model.Shared.ValueObjects.NombrePersona;
+import com.igav.igav_project.Model.Shared.ValueObjects.Telefono;
 import com.igav.igav_project.Model.Shared.ValueObjects.TipoDocumento;
 import com.igav.igav_project.Repository.*;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.*;
 
 @Component
@@ -26,6 +41,10 @@ public class DataSeeder implements CommandLineRunner {
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final BranchRepository branchRepository;
+    private final UserRepository userRepository;
+    private final ClientRepository clientRepository;
+    private final InventoryRepository inventoryRepository;
 
     public DataSeeder(
             TenantRepository tenantRepository,
@@ -33,50 +52,241 @@ public class DataSeeder implements CommandLineRunner {
             ModelRepository modelRepository,
             CategoryRepository categoryRepository,
             ProductRepository productRepository,
-            ProductVariantRepository productVariantRepository) {
+            ProductVariantRepository productVariantRepository,
+            BranchRepository branchRepository,
+            UserRepository userRepository,
+            ClientRepository clientRepository,
+            InventoryRepository inventoryRepository) {
         this.tenantRepository = tenantRepository;
         this.brandRepository = brandRepository;
         this.modelRepository = modelRepository;
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
         this.productVariantRepository = productVariantRepository;
+        this.branchRepository = branchRepository;
+        this.userRepository = userRepository;
+        this.clientRepository = clientRepository;
+        this.inventoryRepository = inventoryRepository;
     }
 
     @Override
+    @Transactional
     public void run(String... args) throws Exception {
+        Tenant tenant;
+        List<ProductVariant> variants;
+
         if (tenantRepository.count() > 0) {
-            return;
+            tenant = tenantRepository.findAll().get(0);
+            variants = productVariantRepository.findAll();
+        } else {
+            tenant = createTenant();
+            tenant = tenantRepository.save(tenant);
+
+            List<Category> categories = createCategories();
+            categories = categoryRepository.saveAll(categories);
+
+            List<Brand> brands = createBrands(tenant);
+            brands = brandRepository.saveAll(brands);
+
+            List<Model> models = createModels(brands);
+            models = modelRepository.saveAll(models);
+
+            Map<String, Category> categoryMap = new HashMap<>();
+            for (Category cat : categories) {
+                categoryMap.put(cat.getNombre(), cat);
+            }
+
+            Map<String, Model> modelMap = new HashMap<>();
+            for (Model model : models) {
+                modelMap.put(model.getName() + "-" + model.getBrand().getName(), model);
+            }
+
+            List<Product> products = createProducts(categoryMap, modelMap);
+            products = productRepository.saveAll(products);
+
+            variants = productVariantRepository.saveAll(createProductVariants(products, tenant));
         }
 
-        Tenant tenant = createTenant();
-        tenant = tenantRepository.save(tenant);
+        List<Branch> branches = branchRepository.count() == 0
+                ? branchRepository.saveAll(createBranches(tenant))
+                : branchRepository.findAll();
 
-        List<Category> categories = createCategories();
-        categories = categoryRepository.saveAll(categories);
+        if (!branches.isEmpty()) {
+            Branch primaryBranch = branches.get(0);
+            Branch secondaryBranch = branches.size() > 1 ? branches.get(1) : primaryBranch;
 
-        List<Brand> brands = createBrands(tenant);
-        brands = brandRepository.saveAll(brands);
-
-        List<Model> models = createModels(brands);
-        models = modelRepository.saveAll(models);
-
-        Map<String, Category> categoryMap = new HashMap<>();
-        for (Category cat : categories) {
-            categoryMap.put(cat.getNombre(), cat);
+            if (userRepository.count() == 0) {
+                userRepository.saveAll(createUsers(primaryBranch, secondaryBranch));
+            }
+            if (clientRepository.count() == 0) {
+                clientRepository.saveAll(createClients(tenant));
+            }
+            if (inventoryRepository.count() == 0 && !variants.isEmpty()) {
+                inventoryRepository.saveAll(createInventoryItems(tenant, primaryBranch, variants));
+            }
         }
-
-        Map<String, Model> modelMap = new HashMap<>();
-        for (Model model : models) {
-            modelMap.put(model.getName() + "-" + model.getBrand().getName(), model);
-        }
- 
-        List<Product> products = createProducts(categoryMap, modelMap);
-        products = productRepository.saveAll(products);
-
-        List<ProductVariant> variants = createProductVariants(products, tenant);
-        productVariantRepository.saveAll(variants);
 
         System.out.println("Data seeding completed successfully!");
+    }
+
+    private List<Branch> createBranches(Tenant tenant) {
+        return List.of(
+                Branch.builder()
+                        .tenant(tenant)
+                        .code("TENANT-001-SAN-ISIDRO")
+                        .name("Sede Central - San Isidro")
+                        .address(new Address("Av. Conquistadores 780", "San Isidro", "Lima", "Perú", "15073", "Salón Principal", "15073"))
+                        .telefono(new Telefono("+51987654321"))
+                        .email(new Email("sanisidro@igav.pe"))
+                        .timezone("America/Lima")
+                        .isPrimary(true)
+                        .status(BranchStatus.ACTIVO)
+                        .auditMetadata(AuditMetadata.create("system"))
+                        .build(),
+                Branch.builder()
+                        .tenant(tenant)
+                        .code("TENANT-002-SURCO")
+                        .name("Sede Jockey - Santiago de Surco")
+                        .address(new Address("Av. Javier Prado Este 4200", "Surco", "Lima", "Perú", "15023", "Boulevard", "15023"))
+                        .telefono(new Telefono("+51912345678"))
+                        .email(new Email("surco@igav.pe"))
+                        .timezone("America/Lima")
+                        .isPrimary(false)
+                        .status(BranchStatus.ACTIVO)
+                        .auditMetadata(AuditMetadata.create("system"))
+                        .build(),
+                Branch.builder()
+                        .tenant(tenant)
+                        .code("TENANT-003-AREQUIPA")
+                        .name("Sede Cayma - Arequipa")
+                        .address(new Address("Av. Ejercito 1020", "Cayma", "Arequipa", "Perú", "04017", "Centro Comercial", "04017"))
+                        .telefono(new Telefono("+51954123789"))
+                        .email(new Email("arequipa@igav.pe"))
+                        .timezone("America/Lima")
+                        .isPrimary(false)
+                        .status(BranchStatus.ACTIVO)
+                        .auditMetadata(AuditMetadata.create("system"))
+                        .build()
+        );
+    }
+
+    private List<User> createUsers(Branch primaryBranch, Branch secondaryBranch) {
+        User admin = User.create(
+                "Admin SaaS",
+                "Root",
+                new Email("admin.saas@igav.pe"),
+                new DocumentoIdentidad(TipoDocumento.DNI, "70000001"),
+                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200",
+                new Telefono("+51999111001"),
+                GlobalRole.SUPER_ADMIN,
+                new Address("Av. Conquistadores 780", "San Isidro", "Lima", "Perú", "15073", "Oficina", "15073"),
+                "system");
+        admin.setBranches(Set.of(primaryBranch));
+
+        User seller = User.create(
+                "Gabriel",
+                "Vendedor",
+                new Email("gabriel.vendedor@igav.pe"),
+                new DocumentoIdentidad(TipoDocumento.DNI, "70000002"),
+                "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=200",
+                new Telefono("+51999111002"),
+                GlobalRole.USER,
+                new Address("Av. Conquistadores 780", "San Isidro", "Lima", "Perú", "15073", "Salón", "15073"),
+                "system");
+        seller.setBranches(Set.of(primaryBranch));
+
+        User laundry = User.create(
+                "Patricia",
+                "Morales",
+                new Email("patricia.tintoreria@igav.pe"),
+                new DocumentoIdentidad(TipoDocumento.DNI, "70000003"),
+                "https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=200",
+                new Telefono("+51999111003"),
+                GlobalRole.USER,
+                new Address("Av. Javier Prado Este 4200", "Surco", "Lima", "Perú", "15023", "Taller", "15023"),
+                "system");
+        laundry.setBranches(Set.of(secondaryBranch));
+
+        return List.of(admin, seller, laundry);
+    }
+
+    private List<Client> createClients(Tenant tenant) {
+        String tenantId = tenant.getId().toString();
+        return List.of(
+                Client.builder()
+                        .tenantId(tenantId)
+                        .documentoIdentidad(new DocumentoIdentidad(TipoDocumento.DNI, "72839104"))
+                        .nombrePersona(NombrePersona.natural("Mariana Sofia", "Valdivia Pastor"))
+                        .email("marianavaldivia@gala.pe")
+                        .telefono("+51981234567")
+                        .clientStatus(ClientStatus.ACTIVE)
+                        .address(new Address("Calle Los Cedros 340", "San Isidro", "Lima", "Perú", "15073", "Depto 401", "15073"))
+                        .auditMetadata(AuditMetadata.create("system"))
+                        .build(),
+                Client.builder()
+                        .tenantId(tenantId)
+                        .documentoIdentidad(new DocumentoIdentidad(TipoDocumento.DNI, "45910283"))
+                        .nombrePersona(NombrePersona.natural("Carlos Eduardo", "Mendoza Rivas"))
+                        .email("carlos.mendoza@corp.pe")
+                        .telefono("+51998765432")
+                        .clientStatus(ClientStatus.ACTIVE)
+                        .address(new Address("Av. El Sol 512", "Miraflores", "Lima", "Perú", "15074", "Casa", "15074"))
+                        .auditMetadata(AuditMetadata.create("system"))
+                        .build(),
+                Client.builder()
+                        .tenantId(tenantId)
+                        .documentoIdentidad(new DocumentoIdentidad(TipoDocumento.DNI, "71029384"))
+                        .nombrePersona(NombrePersona.natural("Fiorella Maria", "Bolognesi Vega"))
+                        .email("fbolognesi@gmail.com")
+                        .telefono("+51977112233")
+                        .clientStatus(ClientStatus.ACTIVE)
+                        .address(new Address("Jr. Batalla de Junin 145", "Barranco", "Lima", "Perú", "15063", "Casa", "15063"))
+                        .auditMetadata(AuditMetadata.create("system"))
+                        .build()
+        );
+    }
+
+    private List<InventoryItem> createInventoryItems(
+            Tenant tenant,
+            Branch branch,
+            List<ProductVariant> variants
+    ) {
+        List<ProductVariant> selected = new ArrayList<>();
+        Set<Long> seenProducts = new HashSet<>();
+        for (ProductVariant v : variants) {
+            if (v.getProduct() != null && seenProducts.add(v.getProduct().getId())) {
+                selected.add(v);
+                if (selected.size() == 5) {
+                    break;
+                }
+            }
+        }
+        for (ProductVariant v : variants) {
+            if (selected.size() >= 5) {
+                break;
+            }
+            if (!selected.contains(v)) {
+                selected.add(v);
+            }
+        }
+
+        List<InventoryItem> items = new ArrayList<>();
+        for (int i = 0; i < selected.size(); i++) {
+            ProductVariant variant = selected.get(i);
+            items.add(InventoryItem.builder()
+                    .tenant(tenant)
+                    .branch(branch)
+                    .productVariant(variant)
+                    .serialCode(String.format("SKU-GAL-%03d", i + 1))
+                    .isForRent(true)
+                    .isForSale(false)
+                    .usageCount(2)
+                    .lastMaintance(LocalDate.now())
+                    .inventoryCondition(InventoryCondition.Nuevo)
+                    .inventoryStatus(InventoryStatus.Disponible)
+                    .build());
+        }
+        return items;
     }
 
     private Tenant createTenant() {

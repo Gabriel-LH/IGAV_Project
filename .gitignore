@@ -1,4 +1,4 @@
-﻿# WhatsApp service temporary session and auth
+# WhatsApp service temporary session and auth
 wsp_service/.wsp_auth/
 wsp_service/node_modules/
 wsp_service/*.log
@@ -16,6 +16,8 @@ igav_frontend/.turbo/
 # Java / Maven artifacts
 igav_project/target/
 igav_project/logs/
+backups/
+igav_project/backups/
 
 # IDE and OS
 .DS_Store

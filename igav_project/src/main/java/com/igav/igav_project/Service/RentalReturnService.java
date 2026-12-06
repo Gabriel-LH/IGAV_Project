@@ -23,9 +23,11 @@ import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryCondi
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryItem;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryStatus;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
+import com.igav.igav_project.Monitoring.IgavMetricsService;
 import com.igav.igav_project.Repository.InventoryRepository;
 import com.igav.igav_project.Repository.RentalRepository;
 import com.igav.igav_project.Repository.RentalReturnInspectionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,9 @@ public class RentalReturnService {
     private final RentalReturnInspectionRepository inspectionRepository;
     private final RentalPolicyService rentalPolicyService;
     private final RentalResponseMapper responseMapper;
+
+    @Autowired(required = false)
+    private IgavMetricsService metricsService;
 
     public RentalReturnService(
             RentalRepository rentalRepository,
@@ -162,7 +167,12 @@ public class RentalReturnService {
         if (rental.getOperation() != null) {
             rental.getOperation().setOperationStatus(OperationStatus.COMPLETADO);
         }
-        return responseMapper.toResponse(rentalRepository.save(rental));
+        Rental saved = rentalRepository.save(rental);
+        if (metricsService != null) {
+            String outcome = hasLostItem ? "lost" : hasDamage ? "damaged" : "clean";
+            metricsService.recordRentalReturned(outcome);
+        }
+        return responseMapper.toResponse(saved);
     }
 
     @Transactional(readOnly = true)

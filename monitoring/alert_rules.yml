@@ -1,0 +1,53 @@
+groups:
+  - name: igav_system_alerts
+    rules:
+      - alert: IgavBackendDown
+        expr: up{job="igav-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backend IGAV no responde ({{ $labels.instance }})"
+          description: "El endpoint /actuator/prometheus dejo de responder durante mas de 1 minuto."
+
+      - alert: IgavHighErrorRate5xx
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tasa elevada de errores HTTP 5xx (>5%)"
+          description: "Mas del 5% de las peticiones HTTP en los ultimos 5 minutos devolvieron error 5xx."
+
+      - alert: IgavHighJvmHeapUsage
+        expr: |
+          sum(jvm_memory_used_bytes{area="heap"})
+          /
+          clamp_min(sum(jvm_memory_max_bytes{area="heap"}), 1) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Uso elevado de memoria Heap JVM (>85%)"
+          description: "El consumo de Heap supera el 85% durante 5 minutos continuos."
+
+      - alert: IgavOverdueRentalsSpike
+        expr: igav_rentals_count{status="atrasado"} > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Incremento de alquileres atrasados"
+          description: "Existen mas de 10 alquileres activos en estado ATRASADO."
+
+      - alert: IgavAuthFailureSpike
+        expr: sum(increase(igav_security_auth_attempts_total{outcome="failure"}[5m])) > 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Posible ataque de fuerza bruta en autenticacion"
+          description: "Se detectaron mas de 10 intentos fallidos de login en 5 minutos."

@@ -12,8 +12,11 @@ echo.
 set "PROJECT_ROOT=%~dp0"
 cd /d "%PROJECT_ROOT%"
 
-:: Detectar o configurar JAVA_HOME (requerido Java 17+ para Spring Boot 3.4)
-set "CUSTOM_JAVA=C:\Users\jony_\.antigravity-ide\extensions\redhat.java-1.58.0-win32-x64\jre\25.0.4.1-win32-x86_64"
+:: Detectar o configurar JAVA_HOME (requerido Java 21 para Spring Boot 3.4)
+set "CUSTOM_JAVA=C:\Users\jony_\.vscode\extensions\redhat.java-1.53.0-win32-x64\jre\21.0.10-win32-x86_64"
+if not exist "%CUSTOM_JAVA%\bin\java.exe" (
+    set "CUSTOM_JAVA=C:\Users\jony_\.antigravity-ide\extensions\redhat.java-1.58.0-win32-x64\jre\25.0.4.1-win32-x86_64"
+)
 
 if exist "%CUSTOM_JAVA%\bin\java.exe" (
     set "JAVA_HOME=%CUSTOM_JAVA%"
@@ -27,8 +30,13 @@ echo [2/3] Iniciando Frontend (Next.js 16 en puerto 3000)...
 start "IGAV - Frontend Next.js (Puerto 3000)" cmd /k "cd /d "%PROJECT_ROOT%igav_frontend" && title IGAV Frontend (3000) && npm run dev"
 
 echo.
-echo [3/3] Esperando inicialización de servicios para abrir navegador...
-timeout /t 5 /nobreak >nul
+echo [3/3] Esperando inicialización del Backend (puerto 8080) antes de abrir navegador...
+for /L %%i in (1,1,20) do (
+    powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing http://localhost:8080/actuator/health -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+    if not errorlevel 1 goto :backend_ready
+    timeout /t 2 /nobreak >nul
+)
+:backend_ready
 
 echo Abriendo navegador en http://localhost:3000 ...
 start http://localhost:3000

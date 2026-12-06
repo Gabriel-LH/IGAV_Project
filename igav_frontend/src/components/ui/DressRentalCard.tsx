@@ -3,6 +3,7 @@
 import React from 'react';
 import { Calendar, ShoppingBag, Check } from 'lucide-react';
 import { Garment } from '../../lib/types';
+import { formatSize } from '../../lib/formatters';
 
 interface DressRentalCardProps {
   item: Garment;
@@ -13,14 +14,7 @@ interface DressRentalCardProps {
 
 export const DressRentalCard: React.FC<DressRentalCardProps> = ({ item, onBookNow, onAddToCart, isInCart }) => {
   const isAvailable = item.estado === 'DISPONIBLE';
-
-  const designerName = item.categoryName?.includes('Terno') || item.nombre.includes('Terno') || item.nombre.includes('Esmoquin')
-    ? 'BRIONI · ARCHIVIO SARTO'
-    : item.nombre.includes('Esmeralda') || item.nombre.includes('Haute')
-    ? 'VALENTINO · COUTURE ARCHIVE'
-    : item.nombre.includes('Sirena')
-    ? 'ELIE SAAB · SOIRÉE CRÉATION'
-    : 'MAISON I.G.A.V. · ATELIER';
+  const collectionLabel = item.categoryName || 'Colección de Gala';
 
   return (
     <div className="editorial-card group relative flex flex-col justify-between p-3.5">
@@ -51,42 +45,42 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({ item, onBookNo
               ? 'bg-[var(--photo-badge-burgundy)] text-[var(--photo-overlay-text)] border-white/20'
               : 'bg-[var(--photo-overlay-dark)] text-[var(--photo-badge-gold-text)] border-[var(--photo-badge-gold-text)]/40'
           }`}>
-            {isAvailable ? 'Disponible' : item.estado === 'EN_TINTORERIA' ? 'En Taller / Vaporizado' : 'Reservado'}
+            {isAvailable ? 'Disponible' : item.estado === 'EN_TINTORERIA' ? 'En Lavandería' : 'Alquilado'}
           </span>
         </div>
 
         {/* Specs on Bottom Left */}
         <div className="absolute bottom-2.5 left-2.5 right-2.5 flex justify-between items-center text-[10px] text-[var(--photo-overlay-text)] font-mono tracking-wider">
           <span className="bg-[var(--photo-overlay-dark)] backdrop-blur-md px-2 py-0.5 border border-white/15">
-            Talla: {item.talla} · {item.color || 'Couture'}
+            Talla: {formatSize(item.talla)} · {item.color || 'Clásico'}
           </span>
           {item.horasTintoreriaBloqueo && (
             <span className="bg-[var(--photo-overlay-dark)] backdrop-blur-md px-1.5 py-0.5 border border-white/15 text-[9px]">
-              Vaporizado: {item.horasTintoreriaBloqueo}h
+              Lavandería: {item.horasTintoreriaBloqueo}h
             </span>
           )}
         </div>
       </div>
 
-      {/* Editorial Content */}
+      {/* Content */}
       <div className="space-y-2.5">
         <div>
           <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--text-secondary)] font-mono">
-            {designerName}
+            {collectionLabel}
           </p>
           <h3 className="font-serif-editorial text-lg text-[var(--text-primary)] italic font-normal line-clamp-1 mt-0.5">
             {item.nombre}
           </h3>
           <p className="text-xs text-[var(--text-secondary)] line-clamp-2 mt-1 font-light leading-relaxed">
-            {item.descripcion || 'Confección a medida con tejidos nobles para veladas de etiqueta rigurosa.'}
+            {item.descripcion || 'Prenda confeccionada a medida con telas seleccionadas para eventos formales.'}
           </p>
         </div>
 
-        {/* Pricing / Tasa de Custodia */}
+        {/* Pricing */}
         <div className="flex items-end justify-between pt-2.5 border-t border-[var(--border-subtle)] text-xs">
           <div>
             <span className="text-[9px] text-[var(--text-secondary)] block uppercase tracking-[0.16em] font-mono">
-              Custodia por Gala
+              Alquiler
             </span>
             <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
               S/ {item.precioAlquiler.toFixed(2)}
@@ -95,7 +89,7 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({ item, onBookNo
 
           <div className="text-right">
             <span className="text-[9px] text-[var(--text-secondary)] block uppercase tracking-[0.16em] font-mono">
-              Fianza de Retorno
+              Garantía
             </span>
             <span className="font-mono text-xs text-[var(--text-secondary)]">
               S/ {item.depositoGarantia.toFixed(2)}
@@ -103,7 +97,7 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({ item, onBookNo
           </div>
         </div>
 
-        {/* Editorial Action Buttons */}
+        {/* Action Buttons */}
         <div className="grid grid-cols-5 gap-2 pt-1.5">
           <button
             onClick={() => onBookNow?.(item)}
@@ -115,7 +109,7 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({ item, onBookNo
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>{isAvailable ? 'Agendar Gala' : 'En Compromiso'}</span>
+            <span>{isAvailable ? 'Alquilar Ahora' : 'No Disponible'}</span>
           </button>
 
           <button
@@ -128,17 +122,17 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({ item, onBookNo
                 ? 'bg-[var(--accent-sage-solid)] text-[var(--text-on-solid)] border-[var(--accent-sage-solid)]'
                 : 'bg-transparent text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--accent-gold)] hover:text-[var(--accent-gold-text)]'
             }`}
-            title={isInCart ? 'Pieza en Salón Privado' : 'Añadir al Salón Privado'}
+            title={isInCart ? 'Agregada al carrito' : 'Agregar al carrito'}
           >
             {isInCart ? (
               <>
                 <Check className="w-3.5 h-3.5" />
-                <span className="text-[10px]">Guardado</span>
+                <span className="text-[10px]">En Carrito</span>
               </>
             ) : (
               <>
                 <ShoppingBag className="w-3.5 h-3.5" />
-                <span className="text-[10px]">+ Salón</span>
+                <span className="text-[10px]">+ Carrito</span>
               </>
             )}
           </button>

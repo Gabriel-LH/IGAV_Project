@@ -5,6 +5,7 @@ import com.igav.igav_project.Model.Shared.ValueObjects.Address;
 import com.igav.igav_project.Model.Shared.ValueObjects.DocumentoIdentidad;
 import com.igav.igav_project.Model.Shared.ValueObjects.NombrePersona;
 import com.igav.igav_project.Repository.ClientRepository;
+import com.igav.igav_project.Security.SecuritySanitizer;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CreationHelper;
@@ -12,6 +13,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -37,9 +39,16 @@ public class ClientReportService {
             "Fecha de nacimiento");
 
     private final ClientRepository clientRepository;
+    private final SecuritySanitizer securitySanitizer;
+
+    @Autowired
+    public ClientReportService(ClientRepository clientRepository, SecuritySanitizer securitySanitizer) {
+        this.clientRepository = clientRepository;
+        this.securitySanitizer = securitySanitizer;
+    }
 
     public ClientReportService(ClientRepository clientRepository) {
-        this.clientRepository = clientRepository;
+        this(clientRepository, new SecuritySanitizer());
     }
 
     public byte[] generateExcelReport() throws IOException {
@@ -105,7 +114,7 @@ public class ClientReportService {
 
     private void setText(Row row, int column, String value) {
         if (value != null) {
-            row.createCell(column).setCellValue(value);
+            row.createCell(column).setCellValue(securitySanitizer.sanitizeForSpreadsheet(value));
         }
     }
 

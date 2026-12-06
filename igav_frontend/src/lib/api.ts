@@ -1,4 +1,4 @@
-import { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, GarmentStatus, TailoringStatus } from './types';
+import { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, OrderItem } from './types';
 export type { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, GarmentStatus, TailoringStatus } from './types';
 
 const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) 
@@ -24,15 +24,15 @@ export const mockTailoringRecords: TailoringRecord[] = [
     id: 1,
     orderCodigo: 'ORD-2026-9812',
     clienteNombre: 'Mariana Sofia Valdivia Pastor',
-    prendaNombre: 'Vestido de Gala Haute Couture Esmeralda',
+    prendaNombre: 'Vestido de Gala Esmeralda',
     prendaSku: 'SKU-GAL-001',
-    sastreAsignado: 'Maestra Elena Sastrería',
+    sastreAsignado: 'Maestra Elena (Sastrería)',
     bastaPantalonCm: 0,
     cinturaCm: 68,
     talleSacoCm: 0,
     largoMangaCm: 0,
     hombroCm: 38,
-    instruccionesSastre: 'Ajuste fino en cintura -2cm y fijación de cola con broche invisible.',
+    instruccionesSastre: 'Ajuste fino en cintura -2 cm y fijación de cola con broche invisible.',
     fechaPrueba: '2026-09-28T11:00:00',
     estado: 'EN_TALLER_COSTURA'
   },
@@ -40,15 +40,15 @@ export const mockTailoringRecords: TailoringRecord[] = [
     id: 2,
     orderCodigo: 'ORD-2026-7734',
     clienteNombre: 'Carlos Eduardo Mendoza Rivas',
-    prendaNombre: 'Terno Slim Fit Novio Champagne',
+    prendaNombre: 'Terno Entallado de Novio Champán',
     prendaSku: 'SKU-TER-002',
-    sastreAsignado: 'Don Carlos Sastre Senior',
+    sastreAsignado: 'Maestro Carlos (Sastrería)',
     bastaPantalonCm: 76,
     cinturaCm: 84,
     talleSacoCm: 72,
     largoMangaCm: 64,
     hombroCm: 44,
-    instruccionesSastre: 'Basta de pantalón estilo italiano doblada hacia adentro 3cm.',
+    instruccionesSastre: 'Basta de pantalón clásica doblada hacia adentro 3 cm.',
     fechaPrueba: '2026-09-27T15:00:00',
     estado: 'ENTALLADO_LISTO_ENTREGA'
   }
@@ -58,7 +58,7 @@ export const mockUsers: User[] = [
   {
     id: 1,
     username: 'admin.saas',
-    nombreCompleto: 'Gabriel Tech Lead',
+    nombreCompleto: 'Administrador General',
     email: 'admin@igav-saas.com',
     rol: 'ADMIN_SAAS',
     storeId: 1,
@@ -152,12 +152,12 @@ export const mockCustomers: Customer[] = [
     id: 3,
     tipoDocumento: 'PASAPORTE',
     numeroDocumento: 'P8920192',
-    nombres: 'Jean-Luc',
-    apellidos: 'Dupont',
-    nombreCompleto: 'Jean-Luc Dupont',
-    email: 'jdupont@paris-luxury.fr',
-    telefono: '+33 6 12 34 56 78',
-    direccion: 'Hotel Country Club, Suite 302, San Isidro',
+    nombres: 'Diego',
+    apellidos: 'Quispe Morales',
+    nombreCompleto: 'Diego Quispe Morales',
+    email: 'diego.quispe@correo.pe',
+    telefono: '+51 945 112 233',
+    direccion: 'Av. El Golf Los Incas 302, Surco',
     categoriaCliente: 'VIP',
     totalAlquileres: 2,
     calificacion: 5.0,
@@ -184,7 +184,7 @@ export const mockGarments: Garment[] = [
   {
     id: 1,
     codigoUnico: 'SKU-GAL-001',
-    nombre: 'Vestido de Gala Haute Couture Esmeralda',
+    nombre: 'Vestido de Gala Esmeralda',
     descripcion: 'Vestido largo de noche en seda esmeralda con bordados dorados en pedrería fina.',
     color: 'Verde Esmeralda',
     talla: 'M',
@@ -201,9 +201,9 @@ export const mockGarments: Garment[] = [
   {
     id: 2,
     codigoUnico: 'SKU-TER-002',
-    nombre: 'Terno Slim Fit Novio Champagne',
-    descripcion: 'Terno de gala de 3 piezas en lana italiana super 120s con solapa en raso.',
-    color: 'Champagne / Marfil',
+    nombre: 'Terno Entallado de Novio Champán',
+    descripcion: 'Terno de gala de 3 piezas en lana fina con solapa en raso.',
+    color: 'Champán / Marfil',
     talla: 'L',
     precioAlquiler: 250.00,
     precioVenta: 950.00,
@@ -218,7 +218,7 @@ export const mockGarments: Garment[] = [
   {
     id: 3,
     codigoUnico: 'SKU-VES-003',
-    nombre: 'Vestido Sirena Azul Noche Royal',
+    nombre: 'Vestido Sirena Azul Noche',
     descripcion: 'Corte sirena con escote corazón y cola desmontable de tul satinado.',
     color: 'Azul Noche',
     talla: 'S',
@@ -235,9 +235,9 @@ export const mockGarments: Garment[] = [
   {
     id: 4,
     codigoUnico: 'SKU-SAG-004',
-    nombre: 'Saco Smoking Velvet Burdeos',
-    descripcion: 'Saco de terciopelo premium burdeos con solapa de chal en seda negra.',
-    color: 'Vino / Burdeos',
+    nombre: 'Saco Esmoquin Terciopelo Vino',
+    descripcion: 'Saco de terciopelo color vino con solapa en seda negra.',
+    color: 'Vino',
     talla: 'M',
     precioAlquiler: 190.00,
     precioVenta: 750.00,
@@ -246,7 +246,7 @@ export const mockGarments: Garment[] = [
     usosAcumulados: 4,
     maxUsosRecomendados: 15,
     horasTintoreriaBloqueo: 24,
-    categoryName: 'Sacos & Blazers',
+    categoryName: 'Sacos y Trajes',
     imageUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=800&auto=format&fit=crop'
   },
   {
@@ -290,7 +290,7 @@ export const mockOrders: Order[] = [
     items: [
       {
         garmentId: 1,
-        garmentName: 'Vestido de Gala Haute Couture Esmeralda',
+        garmentName: 'Vestido de Gala Esmeralda',
         garmentSku: 'SKU-GAL-001',
         tipoItem: 'ALQUILAR',
         precioAplicado: 280.00,
@@ -319,7 +319,7 @@ export const mockOrders: Order[] = [
     items: [
       {
         garmentId: 2,
-        garmentName: 'Terno Slim Fit Novio Champagne',
+        garmentName: 'Terno Entallado de Novio Champán',
         garmentSku: 'SKU-TER-002',
         tipoItem: 'ALQUILAR',
         precioAplicado: 250.00,
@@ -336,87 +336,114 @@ export async function fetchGarmentsByStore(storeId: number = 1): Promise<Garment
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
     }
-  } catch (e) {
+  } catch {
     console.warn('API error');
   }
   return mockGarments;
 }
 
-function normalizeCustomer(c: any): Customer {
-  const tel = typeof c.telefono === 'object' && c.telefono !== null
-    ? (c.telefono.value || c.telefono.numeroFormateado || '')
+type RawRecord = Record<string, unknown>;
+
+function asRecord(val: unknown): RawRecord | null {
+  return typeof val === 'object' && val !== null ? (val as RawRecord) : null;
+}
+
+function normalizeCustomer(raw: unknown): Customer {
+  const c = asRecord(raw) ?? {};
+  const telObj = asRecord(c.telefono);
+  const tel = telObj
+    ? String(telObj.value || telObj.numeroFormateado || '')
     : (typeof c.telefono === 'string' ? c.telefono : '');
 
-  const emailStr = typeof c.email === 'object' && c.email !== null
-    ? (c.email.email || '')
+  const emailObj = asRecord(c.email);
+  const emailStr = emailObj
+    ? String(emailObj.email || '')
     : (typeof c.email === 'string' ? c.email : '');
 
-  const tipoDoc = typeof c.documentoIdentidad === 'object' && c.documentoIdentidad !== null
-    ? (c.documentoIdentidad.tipo || 'DNI')
-    : (c.tipoDocumento || 'DNI');
+  const docObj = asRecord(c.documentoIdentidad);
+  const tipoDoc = (docObj
+    ? String(docObj.tipo || 'DNI')
+    : String(c.tipoDocumento || 'DNI')) as Customer['tipoDocumento'];
 
-  const numDoc = typeof c.documentoIdentidad === 'object' && c.documentoIdentidad !== null
-    ? (c.documentoIdentidad.numero || '')
-    : (c.numeroDocumento || '');
+  const numDoc = docObj
+    ? String(docObj.numero || '')
+    : String(c.numeroDocumento || '');
 
-  const nombreCompleto = c.nombreCompleto || `${c.nombres || ''} ${c.apellidos || ''}`.trim() || 'Cliente';
+  const nombresRaw = typeof c.nombres === 'string' ? c.nombres : '';
+  const apellidosRaw = typeof c.apellidos === 'string' ? c.apellidos : '';
+  const nombreCompleto = (typeof c.nombreCompleto === 'string' && c.nombreCompleto)
+    || `${nombresRaw} ${apellidosRaw}`.trim()
+    || 'Cliente';
 
-  const direccionStr = typeof c.address === 'object' && c.address !== null
-    ? `${c.address.calle || ''}, ${c.address.distrito || ''}`.trim()
+  const addrObj = asRecord(c.address);
+  const direccionStr = addrObj
+    ? `${addrObj.calle || ''}, ${addrObj.distrito || ''}`.trim()
     : (typeof c.direccion === 'string' ? c.direccion : 'San Isidro, Lima');
 
   return {
-    id: c.id,
+    id: Number(c.id || 0),
     tipoDocumento: tipoDoc,
     numeroDocumento: numDoc,
-    nombres: c.nombres || nombreCompleto.split(' ')[0] || 'Cliente',
-    apellidos: c.apellidos || nombreCompleto.split(' ').slice(1).join(' ') || '',
+    nombres: nombresRaw || nombreCompleto.split(' ')[0] || 'Cliente',
+    apellidos: apellidosRaw || nombreCompleto.split(' ').slice(1).join(' ') || '',
     nombreCompleto,
     email: emailStr,
     telefono: tel,
     direccion: direccionStr,
-    categoriaCliente: c.categoriaCliente || 'REGULAR',
-    totalAlquileres: c.totalAlquileres || 1,
-    calificacion: c.calificacion || 5.0,
-    fechaRegistro: c.fechaRegistro || '2026-09-28'
+    categoriaCliente: (c.categoriaCliente || 'REGULAR') as Customer['categoriaCliente'],
+    totalAlquileres: Number(c.totalAlquileres || 1),
+    calificacion: Number(c.calificacion || 5.0),
+    fechaRegistro: String(c.fechaRegistro || '2026-09-28')
   };
 }
 
-function normalizeStore(s: any): Store {
-  const tel = typeof s.telefono === 'object' && s.telefono !== null
-    ? (s.telefono.value || s.telefono.numeroFormateado || '')
+function normalizeStore(raw: unknown): Store {
+  const s = asRecord(raw) ?? {};
+  const telObj = asRecord(s.telefono);
+  const tel = telObj
+    ? String(telObj.value || telObj.numeroFormateado || '')
     : (typeof s.telefono === 'string' ? s.telefono : '');
 
-  const direccionStr = typeof s.address === 'object' && s.address !== null
-    ? `${s.address.calle || ''}, ${s.address.distrito || ''}`.trim()
+  const addrObj = asRecord(s.address);
+  const direccionStr = addrObj
+    ? `${addrObj.calle || ''}, ${addrObj.distrito || ''}`.trim()
     : (typeof s.direccion === 'string' ? s.direccion : 'Lima, Perú');
 
+  const id = Number(s.id || 0);
   return {
-    id: s.id,
-    codigoTenant: s.codigoTenant || `TENANT-00${s.id}`,
-    nombre: s.nombre || s.nombreComercial || 'Sede Principal',
+    id,
+    codigoTenant: String(s.codigoTenant || `TENANT-00${id}`),
+    nombre: String(s.nombre || s.nombreComercial || 'Sede Principal'),
     direccion: direccionStr,
     telefono: tel,
-    ciudad: s.ciudad || (s.address ? s.address.departamento : 'Lima'),
-    esSedePrincipal: s.esSedePrincipal ?? (s.id === 1)
+    ciudad: String(s.ciudad || (addrObj ? addrObj.departamento : 'Lima') || 'Lima'),
+    esSedePrincipal: typeof s.esSedePrincipal === 'boolean' ? s.esSedePrincipal : (id === 1)
   };
 }
 
-function normalizeUser(u: any): User {
-  const emailStr = typeof u.email === 'object' && u.email !== null
-    ? (u.email.email || '')
+function normalizeUser(raw: unknown): User {
+  const u = asRecord(raw) ?? {};
+  const emailObj = asRecord(u.email);
+  const emailStr = emailObj
+    ? String(emailObj.email || '')
     : (typeof u.email === 'string' ? u.email : '');
 
-  const nombreCompleto = u.nombreCompleto || `${u.nombres || ''} ${u.apellidos || ''}`.trim() || 'Usuario Staff';
+  const nombresRaw = typeof u.nombres === 'string' ? u.nombres : '';
+  const apellidosRaw = typeof u.apellidos === 'string' ? u.apellidos : '';
+  const nombreCompleto = (typeof u.nombreCompleto === 'string' && u.nombreCompleto)
+    || `${nombresRaw} ${apellidosRaw}`.trim()
+    || 'Usuario';
 
+  const storeObj = asRecord(u.store);
+  const id = Number(u.id || 0);
   return {
-    id: u.id,
-    username: u.username || emailStr.split('@')[0] || `user_${u.id}`,
+    id,
+    username: String(u.username || emailStr.split('@')[0] || `user_${id}`),
     nombreCompleto,
     email: emailStr,
-    rol: (u.globalRole || u.rol || 'VENDEDOR') as any,
-    storeId: u.store?.id || u.storeId || 1,
-    storeNombre: u.store?.nombreComercial || u.storeNombre || 'Sede Central',
+    rol: String(u.globalRole || u.rol || 'VENDEDOR') as User['rol'],
+    storeId: Number(storeObj?.id || u.storeId || 1),
+    storeNombre: String(storeObj?.nombreComercial || u.storeNombre || 'Sede Central'),
     activo: u.statusUser === 'ACTIVO' || u.activo !== false
   };
 }
@@ -430,7 +457,7 @@ export async function fetchCustomers(): Promise<Customer[]> {
         return data.map(normalizeCustomer);
       }
     }
-  } catch (e) {
+  } catch {
     console.warn('API error en customers');
   }
   return mockCustomers;
@@ -445,7 +472,7 @@ export async function fetchStores(): Promise<Store[]> {
         return data.map(normalizeStore);
       }
     }
-  } catch (e) {
+  } catch {
     console.warn('API error en stores');
   }
   return mockStores;
@@ -460,7 +487,7 @@ export async function fetchUsers(): Promise<User[]> {
         return data.map(normalizeUser);
       }
     }
-  } catch (e) {
+  } catch {
     console.warn('API error en users');
   }
   return mockUsers;
@@ -473,13 +500,13 @@ export async function fetchTailoringRecords(): Promise<TailoringRecord[]> {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
     }
-  } catch (e) {
+  } catch {
     console.warn('API error');
   }
   return mockTailoringRecords;
 }
 
-export async function processReturn(request: ReturnOrderRequest): Promise<any> {
+export async function processReturn(request: ReturnOrderRequest): Promise<{ success: boolean; message: string; [key: string]: unknown }> {
   try {
     const res = await fetch(`${API_BASE}/orders/return`, {
       method: 'POST',
@@ -489,7 +516,7 @@ export async function processReturn(request: ReturnOrderRequest): Promise<any> {
     if (res.ok) {
       return await res.json();
     }
-  } catch (e) {
+  } catch {
     console.warn('BACKEND0');
   }
   return {
@@ -506,7 +533,7 @@ export async function createUserApi(user: Omit<User, 'id'>): Promise<User> {
       body: JSON.stringify({
         username: user.username,
         nombres: user.nombreCompleto.split(' ')[0] || user.nombreCompleto,
-        apellidos: user.nombreCompleto.split(' ').slice(1).join(' ') || 'Staff',
+        apellidos: user.nombreCompleto.split(' ').slice(1).join(' ') || 'IGAV',
         email: user.email,
         rol: user.rol,
         storeId: user.storeId,
@@ -602,36 +629,42 @@ export async function fetchOrders(): Promise<Order[]> {
       const data = await res.json();
       if (Array.isArray(data)) {
         if (data.length === 0) return [];
-        return data.map((o: any) => ({
-          id: o.id,
-          codigoContrato: o.codigoContrato,
-          customerId: o.customerId,
-          clienteDocumento: o.clienteDocumento || '71029384',
-          clienteNombreCompleto: o.clienteNombreCompleto || o.clienteNombre || 'Cliente Registrado',
-          clienteTelefono: o.clienteTelefono || '+51 987 654 321',
-          storeId: o.storeId || 1,
-          tipo: (o.tipo === 'ALQUILER' ? 'ALQUILAR' : o.tipo) || 'ALQUILAR',
-          fechaEntregaAcordada: typeof o.fechaEntregaAcordada === 'string' ? o.fechaEntregaAcordada.split('T')[0] : '2026-09-28',
-          fechaDevolucionAcordada: typeof o.fechaDevolucionAcordada === 'string' ? o.fechaDevolucionAcordada.split('T')[0] : '2026-10-01',
-          subtotal: Number(o.subtotal || 0),
-          montoGarantiaTotal: Number(o.montoGarantiaTotal || 0),
-          descuentoGarantia: Number(o.descuentoGarantia || 0),
-          montoPenalizacion: Number(o.montoPenalizacion || 0),
-          montoTotal: Number(o.montoTotal || 0),
-          garantiaDevueltaNeta: Number(o.garantiaDevueltaNeta || 0),
-          estado: (o.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : o.estado) || 'CONFIRMADA',
-          metodoPago: 'TARJETA_CREDITO_DEBITO',
-          items: Array.isArray(o.items) && o.items.length > 0
-            ? o.items.map((i: any) => ({
-                garmentId: i.garmentId,
-                garmentName: i.garmentName || 'Prenda de Gala',
-                garmentSku: i.garmentSku || 'SKU-GAL',
-                tipoItem: i.tipoItem || 'ALQUILAR',
-                precioAplicado: Number(i.precioAplicado || 0),
-                garantiaAplicada: Number(i.garantiaAplicada || 0)
-              }))
-            : []
-        }));
+        return data.map((rawOrder: unknown): Order => {
+          const o = asRecord(rawOrder) ?? {};
+          return {
+            id: Number(o.id || 0),
+            codigoContrato: String(o.codigoContrato || ''),
+            customerId: o.customerId != null ? Number(o.customerId) : undefined,
+            clienteDocumento: String(o.clienteDocumento || '71029384'),
+            clienteNombreCompleto: String(o.clienteNombreCompleto || o.clienteNombre || 'Cliente Registrado'),
+            clienteTelefono: String(o.clienteTelefono || '+51 987 654 321'),
+            storeId: Number(o.storeId || 1),
+            tipo: (o.tipo === 'ALQUILER' ? 'ALQUILAR' : (o.tipo || 'ALQUILAR')) as Order['tipo'],
+            fechaEntregaAcordada: typeof o.fechaEntregaAcordada === 'string' ? o.fechaEntregaAcordada.split('T')[0] : '2026-09-28',
+            fechaDevolucionAcordada: typeof o.fechaDevolucionAcordada === 'string' ? o.fechaDevolucionAcordada.split('T')[0] : '2026-10-01',
+            subtotal: Number(o.subtotal || 0),
+            montoGarantiaTotal: Number(o.montoGarantiaTotal || 0),
+            descuentoGarantia: Number(o.descuentoGarantia || 0),
+            montoPenalizacion: Number(o.montoPenalizacion || 0),
+            montoTotal: Number(o.montoTotal || 0),
+            garantiaDevueltaNeta: Number(o.garantiaDevueltaNeta || 0),
+            estado: (o.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : (o.estado || 'CONFIRMADA')) as Order['estado'],
+            metodoPago: 'TARJETA_CREDITO_DEBITO',
+            items: Array.isArray(o.items) && o.items.length > 0
+              ? o.items.map((rawItem: unknown): OrderItem => {
+                  const i = asRecord(rawItem) ?? {};
+                  return {
+                    garmentId: Number(i.garmentId || 0),
+                    garmentName: String(i.garmentName || 'Prenda de Gala'),
+                    garmentSku: String(i.garmentSku || 'SKU-GAL'),
+                    tipoItem: (i.tipoItem || 'ALQUILAR') as OrderItem['tipoItem'],
+                    precioAplicado: Number(i.precioAplicado || 0),
+                    garantiaAplicada: Number(i.garantiaAplicada || 0)
+                  };
+                })
+              : []
+          };
+        });
       }
     }
   } catch (e) {
@@ -679,14 +712,17 @@ export async function createOrderApi(order: Order): Promise<Order> {
       montoGarantiaTotal: Number(data.montoGarantiaTotal || order.montoGarantiaTotal),
       montoTotal: Number(data.montoTotal || order.montoTotal),
       items: Array.isArray(data.items) && data.items.length > 0
-        ? data.items.map((i: any) => ({
-            garmentId: i.garmentId,
-            garmentName: i.garmentName || 'Prenda de Gala',
-            garmentSku: i.garmentSku || 'SKU-GAL',
-            tipoItem: i.tipoItem || 'ALQUILAR',
-            precioAplicado: Number(i.precioAplicado || 0),
-            garantiaAplicada: Number(i.garantiaAplicada || 0)
-          }))
+        ? data.items.map((rawItem: unknown): OrderItem => {
+            const i = asRecord(rawItem) ?? {};
+            return {
+              garmentId: Number(i.garmentId || 0),
+              garmentName: String(i.garmentName || 'Prenda de Gala'),
+              garmentSku: String(i.garmentSku || 'SKU-GAL'),
+              tipoItem: (i.tipoItem || 'ALQUILAR') as OrderItem['tipoItem'],
+              precioAplicado: Number(i.precioAplicado || 0),
+              garantiaAplicada: Number(i.garantiaAplicada || 0)
+            };
+          })
         : order.items
     };
   } else {

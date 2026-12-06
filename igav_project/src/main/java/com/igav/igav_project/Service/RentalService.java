@@ -1,6 +1,5 @@
 package com.igav.igav_project.Service;
 
-import com.google.common.base.Preconditions;
 import com.igav.igav_project.DAO.InventoryDAO;
 import com.igav.igav_project.DAO.InventoryDAOImpl;
 import com.igav.igav_project.DAO.RentalDAO;
@@ -38,6 +37,7 @@ import com.igav.igav_project.Model.Entity.User.User;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.Moneda;
 import com.igav.igav_project.Model.Shared.ValueObjects.TipoMoneda;
+import com.igav.igav_project.Monitoring.IgavMetricsService;
 import com.igav.igav_project.Repository.BranchRepository;
 import com.igav.igav_project.Repository.ClientRepository;
 import com.igav.igav_project.Repository.InventoryRepository;
@@ -87,20 +87,31 @@ public class RentalService {
     private final RentalResponseMapper responseMapper;
     private final OperationService operationService;
 
+    @Autowired(required = false)
+    private IgavMetricsService metricsService;
+
     @Autowired
     public RentalService(
             RentalDAO rentalDAO,
             InventoryDAO inventoryDAO,
-            RentalRepository rentalRepository,
             ReservationRepository reservationRepository,
             InventoryRepository inventoryRepository,
+            ClientRepository clientRepository,
+            BranchRepository branchRepository,
+            UserRepository userRepository,
             RentalPolicyService rentalPolicyService,
-            RentalResponseMapper responseMapper) {
+            RentalResponseMapper responseMapper,
+            OperationService operationService) {
         this.rentalDAO = rentalDAO;
         this.inventoryDAO = inventoryDAO;
         this.reservationRepository = reservationRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.clientRepository = clientRepository;
+        this.branchRepository = branchRepository;
+        this.userRepository = userRepository;
         this.rentalPolicyService = rentalPolicyService;
         this.responseMapper = responseMapper;
+        this.operationService = operationService;
     }
 
     public RentalService(
@@ -217,6 +228,9 @@ public class RentalService {
         reservationRepository.save(reservation);
 
         Rental savedRental = rentalDAO.save(rental);
+        if (metricsService != null) {
+            metricsService.recordRentalCreated("reservation");
+        }
         log.info("Alquiler creado exitosamente con ID: {}, estado: {}", savedRental.getId(), savedRental.getStatus());
         return responseMapper.toResponse(savedRental);
     }
@@ -313,7 +327,11 @@ public class RentalService {
             throw new InvalidOrderStateException("La política del tenant requiere una garantía para iniciar el alquiler.");
         }
 
-        return responseMapper.toResponse(rentalRepository.save(rental));
+        Rental savedRental = rentalDAO.save(rental);
+        if (metricsService != null) {
+            metricsService.recordRentalCreated("direct");
+        }
+        return responseMapper.toResponse(savedRental);
     }
 
     @Transactional(readOnly = true)
@@ -402,13 +420,13 @@ public class RentalService {
                 .build();
         lockedItem.setInventoryStatus(InventoryStatus.Alquilado);
         lockedItem.setAvailableAt(null);
-        inventoryRepository.save(lockedItem);
+        inventoryDAO.save(lockedItem);
         return rentalItem;
     }
 
     private InventoryItem resolveInventoryItem(Long inventoryItemId, String serialCode) {
         if (inventoryItemId != null) {
-            return inventoryRepository.findByIdForUpdate(inventoryItemId)
+            return inventoryDAO.findByIdForUpdate(inventoryItemId)
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Prenda de inventario no encontrada: " + inventoryItemId));
         }
@@ -416,7 +434,7 @@ public class RentalService {
             InventoryItem item = inventoryRepository.findBySerialCode(serialCode.trim())
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Prenda no encontrada con serie: " + serialCode));
-            return inventoryRepository.findByIdForUpdate(item.getId()).orElse(item);
+            return inventoryDAO.findByIdForUpdate(item.getId()).orElse(item);
         }
         throw new IllegalArgumentException("Cada prenda debe indicar inventoryItemId o serialCode.");
     }
@@ -455,9 +473,9 @@ public class RentalService {
                     + " no está disponible; estado actual: " + lockedItem.getInventoryStatus());
         }
 
-        boolean rentalCollision = rentalRepository.existsOverlappingRental(
+        boolean rentalCollision = rentalDAO.existsOverlappingRental(
                 lockedItem.getId(), outDate, expectedReturnDate, BLOCKING_RENTAL_STATUSES);
-        boolean reservationCollision = rentalRepository.existsOverlappingConfirmedReservation(
+        boolean reservationCollision = rentalDAO.existsOverlappingConfirmedReservation(
                 lockedItem.getId(), excludedReservationId, toDate(outDate), toDate(expectedReturnDate),
                 ReservationStatus.CONFIRMADO);
         if (rentalCollision || reservationCollision) {

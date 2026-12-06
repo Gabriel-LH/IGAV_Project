@@ -3,6 +3,7 @@
 import React from 'react';
 import { RotateCcw, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
+import { formatSize } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface RotationAlertsViewProps {
@@ -26,20 +27,20 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-burgundy)]" />
             <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-burgundy)] font-medium">
-              Conservación de Archivo (RF-12)
+              Control de Uso y Desgaste (RF-12)
             </span>
           </div>
           <h2 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
-            Inspección de Fibras & Longevidad Textil
+            Alertas de Desgaste y Mantenimiento
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-xl">
-            Supervisión minuciosa de piezas que han alcanzado el límite recomendado de veladas. Previene imperfecciones en eventos de alta sociedad mediante restauración artesanal.
+            Supervisión de prendas que alcanzaron el límite recomendado de alquileres. Permite revisar telas, forros y costuras para mantenerlas en buen estado.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="px-3.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] text-[11px] font-mono text-[var(--text-secondary)]">
-            <span className="text-[var(--accent-burgundy)] font-bold">{alertGarments.length}</span> piezas bajo observación
+            <span className="text-[var(--accent-burgundy)] font-bold">{alertGarments.length}</span> prendas por revisar
           </div>
         </div>
       </div>
@@ -50,10 +51,10 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
             <CheckCircle2 className="w-6 h-6 stroke-[1.5]" />
           </div>
           <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-            El archivo de vestuario se encuentra en estado prístino
+            Todas las prendas están en óptimo estado
           </h3>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial leading-relaxed">
-            Ninguna pieza de la sede actual ha superado el ciclo de usos recomendado. Todas las sedas, bordados y forros mantienen su integridad original.
+            Ninguna prenda de esta tienda ha superado su límite recomendado de usos. Todas conservan buena presentación y calidad.
           </p>
         </div>
       ) : (
@@ -83,16 +84,16 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                         {garment.nombre}
                       </h4>
                       <p className="text-xs font-sans-editorial text-[var(--text-secondary)]">
-                        Talla {garment.talla} • {garment.color}
+                        Talla {formatSize(garment.talla)} • {garment.color}
                       </p>
                     </div>
                   </div>
 
                   <div className="p-3.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2 text-xs">
                     <div className="flex justify-between items-center font-mono text-[11px]">
-                      <span className="text-[var(--text-tertiary)] uppercase tracking-wider">Ciclo Cumplido:</span>
+                      <span className="text-[var(--text-tertiary)] uppercase tracking-wider">Usos Acumulados:</span>
                       <span className="text-[var(--accent-burgundy)] font-bold">
-                        {garment.usosAcumulados} / {garment.maxUsosRecomendados} veladas
+                        {garment.usosAcumulados} / {garment.maxUsosRecomendados} alquileres
                       </span>
                     </div>
 
@@ -104,7 +105,7 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                     </div>
 
                     <p className="font-sans-editorial text-[11px] text-[var(--text-secondary)] leading-relaxed pt-1">
-                      La pieza ha completado el ciclo de desgaste óptimo. Se requiere evaluación de forros y planchado artesanal antes de volver al catálogo.
+                      La prenda cumplió el máximo de usos recomendado. Se requiere revisar forros, costuras y planchado antes de volver al catálogo.
                     </p>
                   </div>
                 </div>
@@ -113,22 +114,22 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                   <button
                     onClick={() => {
                       onResetWear(garment.id);
-                      toast.success(`Contador de usos de "${garment.nombre}" restablecido tras restauración.`);
+                      toast.success(`Contador de usos de "${garment.nombre}" reiniciado tras revisión.`);
                     }}
                     className="flex-1 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] font-sans-editorial text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Certificar Restauración</span>
+                    <span>Aprobar Mantenimiento</span>
                   </button>
 
                   <button
                     onClick={() => {
                       onRetireGarment(garment.id);
-                      toast.info(`Pieza "${garment.nombre}" archivada permanentemente.`);
+                      toast.info(`Prenda "${garment.nombre}" retirada del catálogo.`);
                     }}
                     className="px-3 py-2 border border-[var(--accent-burgundy)]/45 text-[var(--accent-burgundy)] hover:bg-[var(--accent-burgundy-light)] font-mono text-xs uppercase tracking-wider"
                   >
-                    Archivar
+                    Retirar
                   </button>
                 </div>
               </div>

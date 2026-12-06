@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Shield, Mail, Building2, Plus, X, Crown, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, UserRole, Store } from '../lib/types';
+import { formatRole } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface UserManagementProps {
@@ -59,7 +60,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     });
 
     setIsModalOpen(false);
-    toast.success(`Miembro de staff "${nombreCompleto}" asignado con rol ${rol}.`);
+    toast.success(`Usuario "${nombreCompleto}" registrado con rol ${formatRole(rol)}.`);
 
     setUsername('');
     setNombreCompleto('');
@@ -74,14 +75,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
             <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
-              Equipo de Atelier & Dirección
+              Equipo de Tienda y Administración
             </span>
           </div>
           <h2 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
-            Maestros, Conserjes & Roles de Salón
+            Usuarios, Personal y Roles
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-xl">
-            Control de accesos y credenciales confidenciales. Asignación de directoras, asesores de alta costura, maestros de sastrería y conservadores de fibras.
+            Control de accesos y cuentas del sistema. Asignación de administradores, asesores de tienda, sastres y encargados de lavandería.
           </p>
         </div>
 
@@ -90,7 +91,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Asignar Miembro de Staff</span>
+          <span>Registrar Nuevo Usuario</span>
         </button>
       </div>
 
@@ -144,7 +145,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
               <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
                 <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--accent-gold-text)] font-medium">
-                  {user.rol.replace('_', ' ')}
+                  {formatRole(user.rol)}
                 </span>
 
                 <button
@@ -173,10 +174,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
                   <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
-                    Directorio de Staff
+                    Registro de Personal
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                    Alta de Miembro de Atelier
+                    Nuevo Usuario del Sistema
                   </h3>
                 </div>
                 <button
@@ -196,7 +197,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="Genevieve Laroche"
+                    placeholder="Sofía Mendoza"
                     value={nombreCompleto}
                     onChange={(e) => setNombreCompleto(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
@@ -206,12 +207,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                      Identificador de Usuario
+                      Nombre de Usuario
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="genevieve.couture"
+                      placeholder="sofia.mendoza"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
@@ -220,18 +221,18 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                      Rol de Salón
+                      Rol en el Sistema
                     </label>
                     <select
                       value={rol}
-                      onChange={(e: any) => setRol(e.target.value)}
+                      onChange={(e) => setRol(e.target.value as User['rol'])}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     >
-                      <option value="SUPER_ADMIN">Directora General (Super Admin)</option>
+                      <option value="SUPER_ADMIN">Administrador General</option>
                       <option value="ADMIN_SAAS">Administración Central</option>
-                      <option value="ADMIN_TIENDA">Directora de Boutique</option>
-                      <option value="VENDEDOR">Asesora de Alta Costura</option>
-                      <option value="ENCARGADO_TINTORERIA">Conservador de Fibras (Tintorería)</option>
+                      <option value="ADMIN_TIENDA">Administrador de Tienda</option>
+                      <option value="VENDEDOR">Asesor de Ventas</option>
+                      <option value="ENCARGADO_TINTORERIA">Encargado de Lavandería</option>
                     </select>
                   </div>
                 </div>
@@ -244,7 +245,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     <input
                       type="email"
                       required
-                      placeholder="genevieve@igav.pe"
+                      placeholder="sofia@igav.pe"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
@@ -279,7 +280,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     type="submit"
                     className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
-                    Asignar Credenciales
+                    Crear Usuario
                   </button>
                 </div>
               </form>

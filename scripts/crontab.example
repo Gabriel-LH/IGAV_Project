@@ -1,0 +1,13 @@
+# ==============================================================================
+# IGAV SaaS - Ejemplo de Crontab para Entorno Linux / Servidor Productivo
+# Instalar con: crontab -e
+# ==============================================================================
+
+# Verificar salud del backend cada 5 minutos y registrar fallos
+*/5 * * * * /opt/igav/scripts/health-check.sh http://localhost:8080 >> /var/log/igav/health-check.log 2>&1
+
+# Respaldo automatizado diario de PostgreSQL a las 02:00 AM
+0 2 * * * /opt/igav/scripts/backup-db.sh postgres >> /var/log/igav/backup.log 2>&1
+
+# Limpieza semanal de logs comprimidos (>30 dias) los domingos a las 03:30 AM
+30 3 * * 0 /opt/igav/scripts/cleanup-logs.sh 30 >> /var/log/igav/cleanup.log 2>&1

@@ -41,7 +41,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre || !direccion) {
-      toast.error('Ingrese el nombre y dirección de la nueva boutique.');
+      toast.error('Ingrese el nombre y la dirección de la nueva tienda.');
       return;
     }
 
@@ -57,7 +57,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
     });
 
     setIsModalOpen(false);
-    toast.success(`Boutique "${nombre}" habilitada con código: ${tenantCode}.`);
+    toast.success(`Sede "${nombre}" habilitada con código: ${tenantCode}.`);
   };
 
   return (
@@ -68,14 +68,14 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
             <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
-              Red de Salones & Sedes
+              Red de Tiendas y Sedes
             </span>
           </div>
           <h2 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
-            Ateliers, Boutiques & Sedes Privadas
+            Tiendas y Sedes
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-xl">
-            Aislamiento estricto de inventarios y contratos por boutique ceremonial. Gestión de sedes en San Isidro, Miraflores y futuras aperturas.
+            Control independiente de inventarios y alquileres por tienda. Gestión de sedes en San Isidro, Miraflores y nuevas sucursales.
           </p>
         </div>
 
@@ -84,7 +84,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
           className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Inaugurar Nueva Boutique</span>
+          <span>Registrar Nueva Sede</span>
         </button>
       </div>
 
@@ -111,7 +111,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                       </span>
                       {store.esSedePrincipal && (
                         <span className="text-[9px] font-mono uppercase tracking-widest px-2 py-0.5 border border-[var(--accent-gold)]/45 bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] font-medium">
-                          Sede Insignia
+                          Sede Principal
                         </span>
                       )}
                     </div>
@@ -123,17 +123,17 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                   {isActive ? (
                     <span className="text-[10px] font-mono tracking-wider uppercase px-2.5 py-1 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/45 flex items-center gap-1 font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Salón Activo</span>
+                      <span>Sede Activa</span>
                     </span>
                   ) : (
                     <button
                       onClick={() => {
                         onSelectActiveStore(store.id);
-                        toast.info(`Cambiado a contexto de sede: ${store.nombre}`);
+                        toast.info(`Cambiaste a la sede: ${store.nombre}`);
                       }}
                       className="text-xs font-mono tracking-wider uppercase px-3 py-1 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-gold)]"
                     >
-                      Ingresar
+                      Seleccionar
                     </button>
                   )}
                 </div>
@@ -176,7 +176,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                     Expansión de Red
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                    Inauguración de Nueva Boutique
+                    Registro de Nueva Sede
                   </h3>
                 </div>
                 <button
@@ -191,12 +191,12 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                    Nombre de la Boutique
+                    Nombre de la Tienda o Sede
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Boutique Nupcial Chacarilla"
+                    placeholder="Tienda Chacarilla"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
@@ -256,7 +256,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                     type="submit"
                     className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
-                    Registrar Boutique
+                    Guardar Sede
                   </button>
                 </div>
               </form>

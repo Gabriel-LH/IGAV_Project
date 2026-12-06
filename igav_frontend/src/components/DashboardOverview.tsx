@@ -15,11 +15,13 @@ import {
   Coins
 } from 'lucide-react';
 import { Garment, Order } from '../lib/types';
+import { formatOrderStatus, formatSize, isActiveRentalOrder } from '../lib/formatters';
+import { TabType } from './Sidebar';
 
 interface DashboardOverviewProps {
   garments: Garment[];
   orders: Order[];
-  onNavigate: (tab: any) => void;
+  onNavigate: (tab: TabType) => void;
   onOpenNewOrder: () => void;
   onOpenReturnModal: (orderId?: number) => void;
 }
@@ -36,7 +38,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const inLaundry = garments.filter(g => g.estado === 'EN_TINTORERIA').length;
   const rotationAlerts = garments.filter(g => g.usosAcumulados >= g.maxUsosRecomendados).length;
   const totalDepositHeld = orders
-    .filter(o => o.estado === 'EN_ALQUILAR')
+    .filter(o => isActiveRentalOrder(o.estado))
     .reduce((acc, curr) => acc + (curr.montoGarantiaTotal || 0), 0);
 
   return (
@@ -50,35 +52,37 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
               <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
-                Cuaderno de Dirección & Salón Principal
+                Panel de Control Principal
               </span>
             </div>
 
             <h1 className="font-serif-editorial text-2xl sm:text-3xl lg:text-4xl text-[var(--text-primary)] font-light tracking-tight">
-              Maison I.G.A.V. <span className="italic font-serif-editorial text-[var(--accent-gold-text)]">Haute Couture</span>
+              Casa I.G.A.V. — <span className="italic font-serif-editorial text-[var(--accent-gold-text)]">Alquiler de Gala</span>
             </h1>
 
             <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-sans-editorial max-w-2xl leading-relaxed">
-              Curaduría y supervisión del archivo textil, veladas ceremoniales programadas sin solapamiento de fechas y custodia preventiva de piezas de gala.
+              Administra tu catálogo de prendas, reservas sin cruce de fechas, entregas, devoluciones y garantías desde un solo lugar.
             </p>
           </div>
 
-          {/* Luxury Action Triggers */}
+          {/* Action Triggers */}
           <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
               onClick={onOpenNewOrder}
-              className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2"
+              className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Nueva Reserva de Gala</span>
+              <span>Nueva Reserva</span>
             </button>
 
             <button
+              type="button"
               onClick={() => onOpenReturnModal()}
-              className="px-5 py-2.5 bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] border border-[var(--border-subtle)] font-sans-editorial text-xs font-medium tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2"
+              className="px-5 py-2.5 bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] border border-[var(--border-subtle)] font-sans-editorial text-xs font-medium tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 text-[var(--accent-gold-text)]" />
-              <span>Recepción & Fianza</span>
+              <span>Registrar Devolución</span>
             </button>
           </div>
         </div>
@@ -91,14 +95,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-                Archivo de Vestuario
+                Catálogo Total
               </span>
               <h3 className="font-serif-editorial text-3xl text-[var(--text-primary)] font-light">
                 {totalGarments}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial flex items-center gap-1.5 pt-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-sage)] inline-block" />
-                <span>Piezas registradas y curadas</span>
+                <span>Prendas registradas</span>
               </p>
             </div>
             <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-gold-text)] group-hover:border-[var(--accent-gold)] transition-colors">
@@ -112,14 +116,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-                Piezas en Velada Activa
+                Prendas Alquiladas
               </span>
               <h3 className="font-serif-editorial text-3xl text-[var(--accent-gold-text)] font-light">
                 {activeRentals}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial flex items-center gap-1.5 pt-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)] inline-block" />
-                <span>En custodia de huéspedes</span>
+                <span>Actualmente con clientes</span>
               </p>
             </div>
             <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-gold-text)] group-hover:border-[var(--accent-gold)] transition-colors">
@@ -133,14 +137,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-                Regeneración de Fibras
+                En Lavandería
               </span>
               <h3 className="font-serif-editorial text-3xl text-[var(--text-primary)] font-light">
                 {inLaundry}
               </h3>
               <p className="text-[11px] text-[var(--accent-burgundy)] font-sans-editorial flex items-center gap-1.5 pt-1">
                 <Clock className="w-3 h-3 stroke-[1.5]" />
-                <span>Bloqueo 24-48h de cuidado</span>
+                <span>Limpieza de 24 a 48 horas</span>
               </p>
             </div>
             <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-burgundy)] group-hover:border-[var(--accent-burgundy)] transition-colors">
@@ -154,14 +158,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="flex justify-between items-start">
             <div className="space-y-1">
               <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
-                Fianzas en Custodia
+                Garantías Retenidas
               </span>
               <h3 className="font-serif-editorial text-3xl text-[var(--accent-sage)] font-light">
                 S/ {totalDepositHeld.toFixed(2)}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial flex items-center gap-1.5 pt-1">
                 <ShieldCheck className="w-3 h-3 stroke-[1.5] text-[var(--accent-sage)]" />
-                <span>Depósitos en resguardo oficial</span>
+                <span>Depósitos vigentes</span>
               </p>
             </div>
             <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-sage)] group-hover:border-[var(--accent-sage)] transition-colors">
@@ -180,10 +184,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
             <div className="space-y-1">
               <h4 className="font-serif-editorial text-base text-[var(--text-primary)] font-medium">
-                Protocolo de Rotación e Inspección Textil (RF-12)
+                Control de Desgaste de Prendas
               </h4>
               <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-2xl leading-relaxed">
-                {rotationAlerts} pieza(s) han alcanzado el umbral recomendado de alquileres. Se sugiere evaluación minuciosa de forros, pedrería o planchado de alta temperatura antes de su siguiente asignación.
+                {rotationAlerts} prenda(s) han alcanzado el límite recomendado de alquileres. Se sugiere revisar costuras, pedrería o planchado antes de su siguiente entrega.
               </p>
             </div>
           </div>
@@ -191,7 +195,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             onClick={() => onNavigate('alerts')}
             className="px-4 py-2 border border-[var(--accent-burgundy)] text-[var(--accent-burgundy)] hover:bg-[var(--accent-burgundy-solid)] hover:text-[var(--text-on-solid)] text-xs font-mono tracking-wider uppercase shrink-0 self-start sm:self-auto"
           >
-            Examinar Piezas
+            Revisar Prendas
           </button>
         </section>
       )}
@@ -204,7 +208,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-[var(--accent-gold-text)] stroke-[1.5]" />
               <h3 className="font-serif-editorial text-lg text-[var(--text-primary)]">
-                Selección de Alta Costura en Salón
+                Prendas Destacadas
               </h3>
             </div>
 
@@ -212,7 +216,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               onClick={() => onNavigate('garments')}
               className="text-xs font-mono text-[var(--accent-gold-text)] hover:underline tracking-wider uppercase flex items-center gap-1.5"
             >
-              <span>Ver Archivo Completo ({garments.length})</span>
+              <span>Ver Catálogo Completo ({garments.length})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -241,13 +245,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                         ? 'bg-[var(--surface-card)]/90 text-[var(--accent-gold-text)] border-[var(--accent-gold)]/50'
                         : 'bg-[var(--surface-card)]/90 text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
                     }`}>
-                      {garment.estado === 'DISPONIBLE' ? 'Disponible' : garment.estado === 'ALQUILADO' ? 'En Velada' : 'En Cuidado'}
+                      {garment.estado === 'DISPONIBLE' ? 'Disponible' : garment.estado === 'ALQUILADO' ? 'Alquilado' : 'En Lavandería'}
                     </span>
                   </div>
 
                   {/* Size & Code Overlay */}
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-[10px] font-mono text-[var(--photo-overlay-text)]">
-                    <span>Talla {garment.talla}</span>
+                    <span>Talla {formatSize(garment.talla)}</span>
                     <span>{garment.codigoUnico}</span>
                   </div>
                 </div>
@@ -283,7 +287,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <div className="flex items-center gap-2">
               <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)] stroke-[1.5]" />
               <h3 className="font-serif-editorial text-lg text-[var(--text-primary)]">
-                Contratos de Salón
+                Alquileres Recientes
               </h3>
             </div>
 
@@ -300,8 +304,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {orders.length === 0 ? (
               <div className="editorial-card p-8 text-center space-y-2">
                 <CalendarCheck className="w-6 h-6 text-[var(--text-tertiary)] mx-auto stroke-[1.5]" />
-                <p className="font-serif-editorial text-base text-[var(--text-primary)]">Sin contratos activos</p>
-                <p className="text-xs text-[var(--text-secondary)] font-sans-editorial">Inicie una nueva reserva de atelier para agendar una velada.</p>
+                <p className="font-serif-editorial text-base text-[var(--text-primary)]">Sin alquileres activos</p>
+                <p className="text-xs text-[var(--text-secondary)] font-sans-editorial">Inicia una nueva reserva para registrar un alquiler.</p>
               </div>
             ) : (
               orders.slice(0, 5).map((order) => (
@@ -314,13 +318,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       {order.codigoContrato}
                     </span>
                     <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
-                      order.estado === 'EN_ALQUILAR'
+                      isActiveRentalOrder(order.estado)
                         ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/40'
                         : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA'
                         ? 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/40'
                         : 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
                     }`}>
-                      {order.estado === 'EN_ALQUILAR' ? 'En Uso' : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA' ? 'En Lavandería' : 'Completado'}
+                      {formatOrderStatus(order.estado)}
                     </span>
                   </div>
 
@@ -330,21 +334,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     </h5>
                     <p className="text-[11px] font-sans-editorial text-[var(--text-secondary)] flex items-center gap-1.5 mt-0.5">
                       <Clock className="w-3 h-3 text-[var(--text-tertiary)] stroke-[1.5]" />
-                      <span>Retorno acordado: {order.fechaDevolucionAcordada ? new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : 'Por definir'}</span>
+                      <span>Devolución: {order.fechaDevolucionAcordada ? new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }) : 'Por definir'}</span>
                     </p>
                   </div>
 
                   <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
                     <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                      Fianza: S/ {order.montoGarantiaTotal?.toFixed(2)}
+                      Garantía: S/ {order.montoGarantiaTotal?.toFixed(2)}
                     </span>
 
-                    {order.estado === 'EN_ALQUILAR' && (
+                    {isActiveRentalOrder(order.estado) && (
                       <button
                         onClick={() => onOpenReturnModal(order.id)}
                         className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] hover:underline flex items-center gap-1 font-medium"
                       >
-                        <span>Recepción</span>
+                        <span>Devolución</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     )}
@@ -356,13 +360,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </section>
       </div>
 
-      {/* Curatorial Atelier Footer Quote */}
+      {/* Footer */}
       <footer className="pt-8 border-t border-[var(--border-subtle)] text-center space-y-1">
         <p className="font-serif-editorial italic text-sm text-[var(--text-secondary)] max-w-lg mx-auto">
-          «La alta costura no es ostentación; es el respeto por la proporción, el silencio del buen tejido y la memoria de una velada inolvidable.»
+          «Elegancia, puntualidad y cuidado en cada prenda para tus eventos más importantes.»
         </p>
         <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-tertiary)]">
-          Maison I.G.A.V. — París & Lima
+          I.G.A.V. — Alquiler de Vestidos, Ternos y Sastrería · Lima, Perú
         </p>
       </footer>
     </div>

@@ -5,6 +5,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.igav.igav_project.Model.Entity.Commerce.CashSession.CashSession;
 import com.igav.igav_project.Model.Entity.Commerce.Guarantee.Guarantee;
 import com.igav.igav_project.Model.Entity.Commerce.Payment.Payment;
@@ -29,6 +31,7 @@ import jakarta.persistence.*;
 import lombok.*;
 @Entity 
 @Table (name = "branches")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 @Getter 
 @Setter 
 @AllArgsConstructor 
@@ -39,6 +42,7 @@ public class Branch {
     @Id 
     @GeneratedValue (strategy = GenerationType.IDENTITY)
     private Long id;
+    @JsonIgnore
     @JoinColumn (name = "tenant_id", nullable = false)
     @ManyToOne (fetch = FetchType.LAZY)
     private Tenant tenant;
@@ -59,58 +63,75 @@ public class Branch {
     private String timezone;
     @Column (name = "is_primary", nullable = false)
     private boolean isPrimary;
+    @Enumerated(EnumType.STRING)
     @Column (name = "status", nullable = false)
     private BranchStatus status;
 
     @Column (name = "audit_metadata", nullable = false)
     private AuditMetadata auditMetadata;
 
+    @JsonIgnore
     @ManyToMany(mappedBy = "branches")
     @Builder.Default
     private Set<User> users = new HashSet<>();
 
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
      @Builder.Default
     private List<Reservation> reservations = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Rental> rentals = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Guarantee> guarantees = new ArrayList<>(); 
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<InventoryItem> inventoryItems = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Sale> sales = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Payment> payments = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<CashSession> cashSessions = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<InventoryMovement> inventoryMovements = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<ProductVariantStock> productVariantStocks = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "sourceBranch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Transfer> outTransfers  = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "destinationBranch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Transfer> incomeTransfers  = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "originBranch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<TransferRoute> outRoutes  = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "destinationBranch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<TransferRoute> incomeRoute  = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<StockAdjustment> stockAdjustments  = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "defaultBranch", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<UserTenantMemberShip> userTenantMemberShips = new ArrayList<>();

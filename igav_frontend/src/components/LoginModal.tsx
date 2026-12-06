@@ -93,7 +93,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     const demoSession: AuthSession = {
       token: `jwt_simulated_${Date.now()}_igav_token_2026`,
       email: username,
-      nombreCompleto: isSuperAdmin ? 'Tech Lead Administrador SaaS' : 'Gabriel (Asesor de Gala)',
+      nombreCompleto: isSuperAdmin ? 'Administrador General' : 'Gabriel (Asesor de Ventas)',
       rol: isSuperAdmin ? 'ADMIN_SAAS' : 'VENDEDOR',
       storeId: 1,
       storeNombre: 'Sede Principal San Isidro'
@@ -126,13 +126,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-serif-editorial font-medium text-[var(--text-primary)] flex items-center gap-2">
-                    Autenticación de Salón
+                    Iniciar Sesión
                     <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/30">
-                      JWT RF-02
+                      Acceso Seguro
                     </span>
                   </h3>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Acceso seguro a I.G.A.V. Atelier
+                    Ingresa tus credenciales de I.G.A.V.
                   </p>
                 </div>
               </div>
@@ -193,7 +193,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   >
                     <div className="flex items-center gap-1.5 text-[var(--accent-gold-text)] font-mono font-semibold text-xs">
                       <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Admin SaaS</span>
+                      <span>Administrador</span>
                     </div>
                     <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-mono truncate">admin.saas@igav.pe</p>
                   </button>
@@ -205,7 +205,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   >
                     <div className="flex items-center gap-1.5 text-[var(--text-primary)] font-mono font-semibold text-xs">
                       <Sparkles className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                      <span>Asesor Gala</span>
+                      <span>Asesor Ventas</span>
                     </div>
                     <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-mono truncate">gabriel.vendedor</p>
                   </button>
@@ -219,7 +219,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial font-semibold uppercase tracking-wider text-xs disabled:opacity-50"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>{isLoading ? 'Verificando JWT...' : 'Iniciar Sesión con JWT'}</span>
+                  <span>{isLoading ? 'Verificando...' : 'Ingresar'}</span>
                 </button>
               </div>
             </form>

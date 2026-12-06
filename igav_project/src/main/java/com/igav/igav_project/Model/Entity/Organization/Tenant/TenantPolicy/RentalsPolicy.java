@@ -1,12 +1,14 @@
 package com.igav.igav_project.Model.Entity.Organization.Tenant.TenantPolicy;
 
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 
 @Embeddable 
 public record RentalsPolicy(
     boolean allowLateReturn,
     int lateToleranceHours,
-    LateFeeType lateFeeType,
+    @Enumerated(EnumType.STRING) LateFeeType lateFeeType,
     double lateFeeValue,
     int defaultRentalDurationDays,
     int minRentalDurationDays,

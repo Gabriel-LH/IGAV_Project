@@ -16,6 +16,7 @@ import {
   Crown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { formatRole } from '../lib/formatters';
 
 export type TabType = 'dashboard' | 'garments' | 'customers' | 'orders' | 'tailoring' | 'laundry' | 'alerts' | 'stores' | 'users';
 
@@ -65,63 +66,63 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const allMenuItems = [
     {
       id: 'dashboard' as TabType,
-      label: 'Salón Principal',
+      label: 'Panel Principal',
       icon: LayoutDashboard,
       badge: null,
       badgeColor: ''
     },
     {
       id: 'garments' as TabType,
-      label: 'Archivo de Vestuario',
+      label: 'Catálogo de Prendas',
       icon: Shirt,
       badge: null,
       badgeColor: ''
     },
     {
       id: 'customers' as TabType,
-      label: 'Directorio de Huéspedes',
+      label: 'Clientes',
       icon: Users,
       badge: customerCount > 0 ? customerCount : null,
       badgeColor: 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/30'
     },
     {
       id: 'orders' as TabType,
-      label: 'Contratos de Custodia',
+      label: 'Alquileres y Reservas',
       icon: CalendarCheck,
       badge: null,
       badgeColor: ''
     },
     {
       id: 'tailoring' as TabType,
-      label: 'Taller & Entalle Fino',
+      label: 'Sastrería y Ajustes',
       icon: Scissors,
       badge: tailoringCount > 0 ? tailoringCount : null,
       badgeColor: 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/40'
     },
     {
       id: 'laundry' as TabType,
-      label: 'Vaporizado & Cuidados',
+      label: 'Lavandería',
       icon: Clock,
       badge: laundryCount > 0 ? laundryCount : null,
       badgeColor: 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/35'
     },
     {
       id: 'alerts' as TabType,
-      label: 'Inspección de Fibras',
+      label: 'Alertas de Desgaste',
       icon: AlertTriangle,
       badge: rotationAlertCount > 0 ? rotationAlertCount : null,
       badgeColor: 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/35'
     },
     {
       id: 'stores' as TabType,
-      label: 'Ateliers & Sedes',
+      label: 'Tiendas y Sedes',
       icon: Building2,
       badge: null,
       badgeColor: ''
     },
     {
       id: 'users' as TabType,
-      label: 'Maestros & Conserjes',
+      label: 'Usuarios y Personal',
       icon: Shield,
       badge: userCount > 0 ? userCount : null,
       badgeColor: 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
@@ -149,7 +150,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
               )}
               <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                {normalizedRole.replace('_', ' ')}
+                {formatRole(normalizedRole)}
               </span>
             </div>
             <span className="text-[9px] font-mono px-1.5 py-0.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
@@ -159,7 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div>
             <p className="px-3 text-[9px] font-mono font-medium text-[var(--text-tertiary)] uppercase tracking-[0.24em] mb-2.5">
-              Salones de Gestión
+              Menú Principal
             </p>
             <nav className="space-y-1">
               {menuItems.map((item) => {
@@ -195,10 +196,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Footer Branding */}
         <div className="pt-4 border-t border-[var(--border-subtle)] space-y-1">
           <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
-            Maison I.G.A.V. — París & Lima
+            I.G.A.V. — Lima, Perú
           </p>
           <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
-            Custodia y Arquitectura Textil
+            Alquiler de Gala y Sastrería
           </p>
         </div>
       </aside>
@@ -230,9 +231,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
                   <div>
                     <h2 className="font-cinzel text-sm font-bold tracking-wider text-[var(--text-primary)]">
-                      I.G.A.V. <span className="font-serif-editorial italic text-[var(--accent-gold-text)]">Atelier</span>
+                      I.G.A.V. <span className="font-serif-editorial italic text-[var(--accent-gold-text)]">Gala</span>
                     </h2>
-                    <p className="text-[9px] font-mono text-[var(--text-secondary)]">Salones Privados</p>
+                    <p className="text-[9px] font-mono text-[var(--text-secondary)]">Alquiler y Sastrería</p>
                   </div>
                   <button
                     onClick={onCloseMobile}
@@ -248,7 +249,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="flex items-center gap-2">
                     <Crown className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
                     <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                      {normalizedRole.replace('_', ' ')}
+                      {formatRole(normalizedRole)}
                     </span>
                   </div>
                   <span className="text-[9px] font-mono px-1.5 py-0.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
@@ -258,7 +259,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 <div>
                   <p className="px-1 text-[9px] font-mono font-medium text-[var(--text-tertiary)] uppercase tracking-[0.24em] mb-2.5">
-                    Navegación de Salones
+                    Menú de Navegación
                   </p>
                   <nav className="space-y-1.5">
                     {menuItems.map((item) => {
@@ -297,10 +298,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* Footer Mobile Branding */}
               <div className="pt-4 border-t border-[var(--border-subtle)] space-y-1">
                 <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
-                  Maison I.G.A.V. — París & Lima
+                  I.G.A.V. — Lima, Perú
                 </p>
                 <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
-                  Custodia y Arquitectura Textil
+                  Alquiler de Gala y Sastrería
                 </p>
               </div>
             </motion.div>

@@ -52,7 +52,7 @@ export interface Store {
   esSedePrincipal: boolean;
 }
 
-export type UserRole = 'ADMIN_SAAS' | 'ADMIN_STORE' | 'VENDEDOR' | 'ENCARGADO_TINTORERIA';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN_SAAS' | 'ADMIN_TIENDA' | 'ADMIN_STORE' | 'VENDEDOR' | 'ENCARGADO_TINTORERIA';
 
 export interface User {
   id: number;

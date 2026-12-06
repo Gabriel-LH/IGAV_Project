@@ -43,4 +43,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 		@Param("endDate") Date endDate,
 		@Param("status") ReservationStatus status
 	);
+
+	List<Reservation> findByStatusAndEndDateBefore(ReservationStatus status, Date date);
+
+	long countByStatus(ReservationStatus status);
 }

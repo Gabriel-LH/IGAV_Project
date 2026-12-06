@@ -2,12 +2,14 @@ package com.igav.igav_project.Service;
 
 import com.igav.igav_project.DTO.RentalResponseDTO;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryItem;
+import com.igav.igav_project.Monitoring.IgavMetricsService;
 import com.igav.igav_project.Security.SecuritySanitizer;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -35,6 +37,9 @@ public class ExcelReportService {
 
     private final SecuritySanitizer securitySanitizer;
 
+    @Autowired(required = false)
+    private IgavMetricsService metricsService;
+
     public ExcelReportService(SecuritySanitizer securitySanitizer) {
         this.securitySanitizer = securitySanitizer;
     }
@@ -47,6 +52,7 @@ public class ExcelReportService {
      * @throws IOException Si ocurre un error al procesar el stream binario.
      */
     public byte[] generateRentalsReport(List<RentalResponseDTO> rentals) throws IOException {
+        long startNanos = System.nanoTime();
         log.info("Generando reporte Excel de {} contratos de alquiler con Apache POI...", rentals.size());
 
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -158,6 +164,9 @@ public class ExcelReportService {
 
             workbook.write(out);
             log.info("Reporte Excel de alquileres generado exitosamente ({} bytes).", out.size());
+            if (metricsService != null) {
+                metricsService.recordExcelReport("rentals", (System.nanoTime() - startNanos) / 1_000_000L);
+            }
             return out.toByteArray();
         }
     }
@@ -170,6 +179,7 @@ public class ExcelReportService {
      * @throws IOException Si ocurre un error en el stream.
      */
     public byte[] generateInventoryReport(List<InventoryItem> items) throws IOException {
+        long startNanos = System.nanoTime();
         log.info("Generando reporte Excel de {} items de inventario con Apache POI...", items.size());
 
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -244,6 +254,9 @@ public class ExcelReportService {
             }
 
             workbook.write(out);
+            if (metricsService != null) {
+                metricsService.recordExcelReport("inventory", (System.nanoTime() - startNanos) / 1_000_000L);
+            }
             return out.toByteArray();
         }
     }

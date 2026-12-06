@@ -201,7 +201,6 @@ class RentalServiceTest {
         }
 
     @Test
-<<<<<<< Updated upstream
         @SuppressWarnings("null")
         void createDirectRentalMarksInventoryAsRentedWithoutReservation() {
                 LocalDateTime out = LocalDateTime.now();
@@ -263,9 +262,7 @@ class RentalServiceTest {
         }
 
     @Test
-        @SuppressWarnings("null")
-=======
->>>>>>> Stashed changes
+    @SuppressWarnings("null")
     void returnAppliesCashGuaranteeAndSendsDamagedGarmentToMaintenance() {
         Tenant tenant = org.mockito.Mockito.mock(Tenant.class);
         when(tenant.getId()).thenReturn(3L);

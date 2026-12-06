@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
@@ -92,14 +93,17 @@ public class User {
     @Embedded
     private AuditMetadata auditMetadata;
 
+    @JsonIgnore
     @OneToMany (mappedBy = "seller", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Sale> sales = new ArrayList<>();
 
+    @JsonIgnore
     @OneToMany (mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<StockAdjustment> stockAdjustments  = new ArrayList<>();
 
+    @JsonIgnore
     @OneToMany (mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<UserTenantMemberShip> userTenantMemberShips  = new ArrayList<>();

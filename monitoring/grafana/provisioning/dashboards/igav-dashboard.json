@@ -1,0 +1,96 @@
+{
+  "id": null,
+  "uid": "igav-observability",
+  "title": "IGAV SaaS - Monitoreo de Sistema y Negocio",
+  "tags": ["igav", "spring-boot", "prometheus"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Estado del Servicio Backend",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "expr": "up{application=\"igav-saas-backend\"}", "legendFormat": "Status" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Tasa de Aciertos Cache Guava",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        { "expr": "igav_cache_policy_hit_rate * 100", "legendFormat": "Hit Rate %" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1 } }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Alquileres Activos vs Atrasados",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "igav_rentals_count{status=\"alquilado\"}", "legendFormat": "Alquilados" },
+        { "expr": "igav_rentals_count{status=\"atrasado\"}", "legendFormat": "Atrasados" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Uso Memoria Heap JVM (%)",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        { "expr": "100 * sum(jvm_memory_used_bytes{area=\"heap\"}) / clamp_min(sum(jvm_memory_max_bytes{area=\"heap\"}), 1)", "legendFormat": "Heap %" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 1 } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Tasa de Peticiones HTTP (RPS)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        { "expr": "sum(rate(http_server_requests_seconds_count[1m])) by (status)", "legendFormat": "HTTP {{status}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Latencia HTTP p95 (ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[5m])) by (le)) * 1000", "legendFormat": "p95 (ms)" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" } }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Estado Operativo del Inventario",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        { "expr": "igav_inventory_items", "legendFormat": "{{status}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Eventos de Seguridad y Reportes Excel",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        { "expr": "sum(increase(igav_security_auth_attempts_total[5m])) by (outcome)", "legendFormat": "Auth {{outcome}}" },
+        { "expr": "sum(increase(igav_reports_excel_generated_total[5m])) by (type)", "legendFormat": "Excel {{type}}" }
+      ]
+    }
+  ]
+}

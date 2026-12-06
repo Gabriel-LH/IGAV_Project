@@ -15,12 +15,14 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, Customer } from '../lib/types';
 import { downloadRentalsExcelReport } from '../lib/api';
+import { formatOrderStatus, formatSize, isActiveRentalOrder } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface OrderManagementProps {
   orders: Order[];
   garments: Garment[];
   customers: Customer[];
+  initialCustomerId?: number;
   isOpenNewModal: boolean;
   setIsOpenNewModal: (open: boolean) => void;
   onAddOrder: (order: Order) => void;
@@ -32,6 +34,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   orders,
   garments,
   customers,
+  initialCustomerId,
   isOpenNewModal,
   setIsOpenNewModal,
   onAddOrder,
@@ -39,18 +42,18 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   onSendWhatsApp
 }) => {
   // Form State
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number>(
-    customers[0]?.id || 1
-  );
-  const [clienteNombre, setClienteNombre] = useState(customers[0]?.nombreCompleto || '');
-  const [clienteDocumento, setClienteDocumento] = useState(customers[0]?.numeroDocumento || '');
-  const [clienteTelefono, setClienteTelefono] = useState(customers[0]?.telefono || '');
+  const [customerOverride, setCustomerOverride] = useState<{ propId?: number; value: number } | null>(null);
+  const selectedCustomerId = customerOverride !== null && customerOverride.propId === initialCustomerId
+    ? customerOverride.value
+    : (initialCustomerId || customers[0]?.id || 1);
 
   const [selectedGarmentId, setSelectedGarmentId] = useState<number>(
-    garments[0]?.id || 1
+    garments.find(g => g.estado === 'DISPONIBLE')?.id || garments[0]?.id || 1
   );
-  const [fechaEntrega, setFechaEntrega] = useState('2026-10-16');
-  const [fechaDevolucion, setFechaDevolucion] = useState('2026-10-19');
+  const [fechaEntrega, setFechaEntrega] = useState(() => new Date().toISOString().split('T')[0]);
+  const [fechaDevolucion, setFechaDevolucion] = useState(
+    () => new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+  );
 
   const [isExportingExcel, setIsExportingExcel] = useState(false);
 
@@ -70,54 +73,43 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   const handleExportExcel = async () => {
     try {
       setIsExportingExcel(true);
-      toast.info('Generando consolidado en Excel con Apache POI...');
+      toast.info('Generando reporte en Excel...');
       await downloadRentalsExcelReport();
-      toast.success('Reporte Excel descargado exitosamente.');
-    } catch (err: any) {
-      toast.error('Error al exportar a Excel: ' + (err?.message || 'Error'));
+      toast.success('Reporte Excel descargado correctamente.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Error';
+      toast.error('Error al exportar a Excel: ' + message);
     } finally {
       setIsExportingExcel(false);
     }
   };
 
-  // Bespoke Fitting / Sastrería Fina state
+  // Medidas para ajustes en sastrería
   const [bustoCm, setBustoCm] = useState(88);
   const [cinturaCm, setCinturaCm] = useState(68);
   const [caderaCm, setCaderaCm] = useState(94);
   const [alturaConTaconCm, setAlturaConTaconCm] = useState(172);
-  const [solicitarConserjeSastre, setSolicitarConserjeSastre] = useState(false);
+  const [solicitarPlanchadoFinal, setSolicitarPlanchadoFinal] = useState(false);
 
-  const selectedGarment = garments.find((g) => g.id === Number(selectedGarmentId)) || garments[0];
+  const effectiveCustomerId = customers.some((c) => c.id === selectedCustomerId)
+    ? selectedCustomerId
+    : (customers[0]?.id || 1);
 
-  const handleCustomerChange = (customerId: number) => {
-    setSelectedCustomerId(customerId);
-    const c = customers.find((cust) => cust.id === Number(customerId)) as any;
-    if (c) {
-      const telStr = typeof c.telefono === 'object' && c.telefono !== null ? (c.telefono.value || '') : (c.telefono || '');
-      const numDocStr = typeof c.documentoIdentidad === 'object' && c.documentoIdentidad !== null ? (c.documentoIdentidad.numero || '') : (c.numeroDocumento || '');
-      const nameStr = c.nombreCompleto || `${c.nombres || ''} ${c.apellidos || ''}`.trim() || 'Cliente';
-      setClienteNombre(nameStr);
-      setClienteDocumento(numDocStr);
-      setClienteTelefono(telStr);
-    }
+  const effectiveGarmentId = garments.some((g) => g.id === Number(selectedGarmentId))
+    ? selectedGarmentId
+    : (garments[0]?.id || 1);
+
+  const selectedGarment = garments.find((g) => g.id === Number(effectiveGarmentId)) || garments[0];
+
+  type RawCustomer = Omit<Customer, 'telefono'> & {
+    telefono?: string | { value?: string } | null;
+    documentoIdentidad?: { numero?: string } | null;
   };
 
-  useEffect(() => {
-    if (customers && customers.length > 0) {
-      const match = customers.find((c) => c.id === selectedCustomerId) || customers[0];
-      if (match) {
-        handleCustomerChange(match.id);
-      }
-    }
-  }, [customers]);
+  const handleCustomerChange = (customerId: number) => {
+    setCustomerOverride({ propId: initialCustomerId, value: customerId });
+  };
 
-  useEffect(() => {
-    if (garments && garments.length > 0 && !garments.some((g) => g.id === Number(selectedGarmentId))) {
-      setSelectedGarmentId(garments[0].id);
-    }
-  }, [garments]);
-
-  // RF-04 Date Collision Validation Check Logic
   const checkDateCollision = (): { isCollision: boolean; reason?: string } => {
     if (!fechaEntrega || !fechaDevolucion) return { isCollision: false };
 
@@ -137,7 +129,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
         if (startReq < orderEndWithLaundry && endReq > orderStart) {
           return {
             isCollision: true,
-            reason: `Conflicto de Fechas (RF-04): La pieza ya posee una reserva asignada (${order.codigoContrato}) o se encontrará en ciclo de vaporizado y regeneración artesanal hasta el ${new Date(orderEndWithLaundry).toLocaleDateString('es-ES')}.`
+            reason: `Conflicto de fechas: la prenda ya está reservada (${order.codigoContrato}) o estará en lavandería hasta el ${new Date(orderEndWithLaundry).toLocaleDateString('es-PE')}.`
           };
         }
       }
@@ -154,10 +146,14 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       toast.error(collisionResult.reason);
       return;
     }
-    const targetCust = customers.find((c) => c.id === selectedCustomerId) || customers[0];
-    const finalNombre = clienteNombre || (targetCust ? (targetCust.nombreCompleto || `${targetCust.nombres || ''} ${targetCust.apellidos || ''}`.trim()) : 'Cliente Registrado');
-    const finalDoc = clienteDocumento || (targetCust?.numeroDocumento || '71029384');
-    const finalTel = clienteTelefono || (targetCust?.telefono || '+51 987 654 321');
+    const targetCust = (customers.find((c) => c.id === effectiveCustomerId) || customers[0]) as RawCustomer | undefined;
+    const finalNombre = targetCust ? (targetCust.nombreCompleto || `${targetCust.nombres || ''} ${targetCust.apellidos || ''}`.trim() || 'Cliente Registrado') : 'Cliente Registrado';
+    const finalDoc = targetCust
+      ? (typeof targetCust.documentoIdentidad === 'object' && targetCust.documentoIdentidad !== null ? (targetCust.documentoIdentidad.numero || '71029384') : (targetCust.numeroDocumento || '71029384'))
+      : '71029384';
+    const finalTel = targetCust
+      ? (typeof targetCust.telefono === 'object' && targetCust.telefono !== null ? (targetCust.telefono.value || '+51 987 654 321') : (targetCust.telefono || '+51 987 654 321'))
+      : '+51 987 654 321';
 
     const newOrder: Order = {
       id: Date.now(),
@@ -201,15 +197,14 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
             <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)] font-medium">
-              Protocolo de Custodia Temporal · Alta Costura
+              Gestión de Alquileres
             </p>
           </div>
           <h2 className="font-serif-editorial text-3xl sm:text-4xl text-[var(--text-primary)] italic font-normal tracking-wide">
-            Contratos de Alquiler & Reservas de Gala
+            Alquileres y Reservas
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-light max-w-xl leading-relaxed">
-            Detección de solapamiento de fechas en tiempo real (RF-04), asignación de fianza patrimonial (RF-06)
-            y especificación de medidas para la costura fina de atelier.
+            Control de disponibilidad sin cruce de fechas, registro de garantías reembolsables y medidas de ajuste para sastrería.
           </p>
         </div>
 
@@ -219,7 +214,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
             disabled={isExportingExcel}
             onClick={handleExportExcel}
             className="px-4 py-2.5 text-xs font-mono tracking-wider uppercase bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] flex items-center gap-2 disabled:opacity-50"
-            title="Descargar consolidado oficial en Excel (Apache POI)"
+            title="Descargar reporte de alquileres en Excel"
           >
             <Download className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
             <span>{isExportingExcel ? 'Exportando...' : 'Exportar Excel'}</span>
@@ -230,7 +225,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
             className="px-5 py-2.5 text-xs font-sans-editorial font-semibold tracking-wider uppercase bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] flex items-center gap-2 shadow-[var(--shadow-sm)]"
           >
             <Plus className="w-4 h-4" />
-            <span>Formalizar Nueva Reserva</span>
+            <span>Nueva Reserva</span>
           </button>
         </div>
       </div>
@@ -241,11 +236,11 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
           <div className="flex items-center gap-2">
             <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)]" />
             <h3 className="font-serif-editorial text-lg italic text-[var(--text-primary)]">
-              Libro de Veladas & Contratos Registrados
+              Historial de Alquileres y Reservas
             </h3>
           </div>
           <span className="text-[11px] font-mono text-[var(--text-secondary)] tracking-wider uppercase">
-            {orders.length} Contratos en Registro
+            {orders.length} Contratos Registrados
           </span>
         </div>
 
@@ -253,13 +248,13 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] uppercase font-mono text-[9px] tracking-[0.18em]">
-                <th className="p-3.5">Código Contrato</th>
-                <th className="p-3.5">Titular de la Custodia</th>
-                <th className="p-3.5">Creación de Archivo</th>
-                <th className="p-3.5">Entrega Acordada</th>
-                <th className="p-3.5">Devolución / Velada</th>
-                <th className="p-3.5 text-right">Custodia (S/)</th>
-                <th className="p-3.5 text-right">Fianza Retorno</th>
+                <th className="p-3.5">Código</th>
+                <th className="p-3.5">Cliente</th>
+                <th className="p-3.5">Prenda</th>
+                <th className="p-3.5">Entrega</th>
+                <th className="p-3.5">Devolución</th>
+                <th className="p-3.5 text-right">Alquiler (S/)</th>
+                <th className="p-3.5 text-right">Garantía (S/)</th>
                 <th className="p-3.5 text-center">Estado</th>
                 <th className="p-3.5 text-center">Acciones</th>
               </tr>
@@ -268,7 +263,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
               {orders.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-12 text-center text-[var(--text-secondary)] font-serif-editorial text-lg italic">
-                    No existen contratos de gala registrados en este momento.
+                    No hay alquileres o reservas registrados en este momento.
                   </td>
                 </tr>
               ) : (
@@ -282,17 +277,17 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                       <td className="p-3.5 font-sans-editorial text-[var(--text-primary)] font-medium">
                         <div>{order.clienteNombreCompleto}</div>
                         {order.clienteDocumento && (
-                          <div className="text-[10px] text-[var(--text-tertiary)] font-mono">DNI: {order.clienteDocumento}</div>
+                          <div className="text-[10px] text-[var(--text-tertiary)] font-mono">Doc: {order.clienteDocumento}</div>
                         )}
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)] max-w-xs truncate font-serif-editorial text-sm italic">
-                        {item?.garmentName || 'Creación de Gala'}
+                        {item?.garmentName || 'Prenda de Gala'}
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)]">
-                        {new Date(order.fechaEntregaAcordada).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        {new Date(order.fechaEntregaAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)]">
-                        {new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        {new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
                       <td className="p-3.5 text-right font-serif-editorial text-sm italic font-medium text-[var(--text-primary)]">
                         S/ {order.subtotal.toFixed(2)}
@@ -304,19 +299,13 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         <span className={`px-2 py-0.5 text-[9px] uppercase tracking-wider font-mono border inline-block ${
                           order.estado === 'CONFIRMADA'
                             ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
-                            : order.estado === 'EN_ALQUILER' || order.estado === 'EN_ALQUILAR'
+                            : isActiveRentalOrder(order.estado)
                             ? 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
                             : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA'
                             ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/45'
                             : 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]'
                         }`}>
-                          {order.estado === 'CONFIRMADA'
-                            ? 'Confirmada'
-                            : order.estado === 'EN_ALQUILAR' || order.estado === 'EN_ALQUILER'
-                            ? 'En Velada'
-                            : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA'
-                            ? 'En Vaporizado'
-                            : order.estado}
+                          {formatOrderStatus(order.estado)}
                         </span>
                       </td>
                       <td className="p-3.5 text-center">
@@ -324,7 +313,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                           <button
                             onClick={() => onDownloadPdf?.(order)}
                             className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] bg-[var(--surface-card)]"
-                            title="Descargar Contrato Notarial & Recibo de Custodia"
+                            title="Ver y Descargar Contrato PDF"
                             aria-label="Descargar Contrato PDF"
                           >
                             <FileText className="w-3.5 h-3.5" />
@@ -332,7 +321,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                           <button
                             onClick={() => onSendWhatsApp?.(order)}
                             className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--text-secondary)] hover:text-[var(--accent-sage)] bg-[var(--surface-card)]"
-                            title="Enviar Notificación de Concierge por WhatsApp"
+                            title="Enviar Recordatorio por WhatsApp"
                             aria-label="Enviar por WhatsApp"
                           >
                             <Send className="w-3.5 h-3.5" />
@@ -348,7 +337,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
         </div>
       </div>
 
-      {/* New Order Modal with Gala Calendar and Bespoke Sastrería */}
+      {/* New Order Modal */}
       <AnimatePresence>
         {isOpenNewModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
@@ -363,10 +352,10 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)]">
-                    Atelier I.G.A.V. · Protocolo Notarial
+                    Nuevo Alquiler
                   </p>
                   <h3 className="font-serif-editorial text-2xl italic text-[var(--text-primary)]">
-                    Formalizar Contrato de Alquiler de Gala
+                    Registrar Reserva de Alquiler
                   </h3>
                 </div>
                 <button
@@ -382,17 +371,18 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 {/* Cliente Selector */}
                 <div>
                   <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                    Titular de la Custodia (Directorio Maestro) *
+                    Cliente *
                   </label>
                   <select
-                    value={selectedCustomerId}
+                    value={effectiveCustomerId}
                     onChange={(e) => handleCustomerChange(Number(e.target.value))}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono text-xs focus:outline-none focus:border-[var(--accent-gold)]"
                   >
-                    {customers.map((c: any) => {
-                      const docNumStr = typeof c.documentoIdentidad === 'object' && c.documentoIdentidad !== null
-                        ? (c.documentoIdentidad.numero || '')
-                        : (typeof c.numeroDocumento === 'string' ? c.numeroDocumento : '');
+                    {customers.map((c) => {
+                      const rawC = c as RawCustomer;
+                      const docNumStr = typeof rawC.documentoIdentidad === 'object' && rawC.documentoIdentidad !== null
+                        ? (rawC.documentoIdentidad.numero || '')
+                        : (typeof rawC.numeroDocumento === 'string' ? rawC.numeroDocumento : '');
                       const nameStr = c.nombreCompleto || `${c.nombres || ''} ${c.apellidos || ''}`.trim() || 'Cliente';
                       return (
                         <option key={c.id} value={c.id}>
@@ -406,39 +396,39 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 {/* Prenda Selector */}
                 <div>
                   <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                    Pieza de Alta Costura Seleccionada *
+                    Prenda a Alquilar *
                   </label>
                   <select
-                    value={selectedGarmentId}
+                    value={effectiveGarmentId}
                     onChange={(e) => setSelectedGarmentId(Number(e.target.value))}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono text-xs focus:outline-none focus:border-[var(--accent-gold)]"
                   >
                     {garments.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.codigoUnico} · {g.nombre} (Talla: {g.talla}) · S/ {g.precioAlquiler}
+                        {g.codigoUnico} · {g.nombre} (Talla: {formatSize(g.talla)}) · S/ {g.precioAlquiler}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Gala Calendar Section */}
+                {/* Calendar Section */}
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-[var(--accent-gold-text)]" />
                       <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
-                        Agenda de Fechas Ceremoniales
+                        Fechas del Alquiler
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-[var(--accent-sage)]">
-                      Regeneración: 48h post-evento
+                      Lavandería: 24-48h tras devolución
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)] mb-1">
-                        Entrega para Prueba & Entalle *
+                        Fecha de Entrega *
                       </label>
                       <input
                         type="date"
@@ -450,7 +440,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                     </div>
                     <div>
                       <label className="block text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)] mb-1">
-                        Devolución Tras la Velada *
+                        Fecha de Devolución *
                       </label>
                       <input
                         type="date"
@@ -471,17 +461,17 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   )}
                 </div>
 
-                {/* Bespoke Fit / Sastrería Fina Section */}
+                {/* Tailoring Section */}
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-3">
                   <div className="flex items-center gap-2">
                     <Scissors className="w-4 h-4 text-[var(--accent-gold-text)]" />
                     <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
-                      Ajustes de Taller · Medidas de Atelier (Bespoke)
+                      Medidas para Ajuste en Sastrería (Opcional)
                     </span>
                   </div>
 
                   <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial leading-relaxed">
-                    Nuestra maestra costurera aplicará un hilván temporal invisible en el forro para adaptar la caída a su fisonomía sin alterar el corte original.
+                    Nuestro equipo de sastrería realizará un ajuste temporal sin dañar la prenda original.
                   </p>
 
                   <div className="grid grid-cols-4 gap-2 pt-1 text-[11px]">
@@ -526,24 +516,24 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   <label className="flex items-center gap-2 pt-2 cursor-pointer text-[11px] font-sans-editorial text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
                     <input
                       type="checkbox"
-                      checked={solicitarConserjeSastre}
-                      onChange={(e) => setSolicitarConserjeSastre(e.target.checked)}
+                      checked={solicitarPlanchadoFinal}
+                      onChange={(e) => setSolicitarPlanchadoFinal(e.target.checked)}
                       className="accent-[var(--accent-gold)]"
                     />
-                    <span>Deseo asistencia privada de sastre en suite 24 horas antes para el vaporizado final.</span>
+                    <span>Solicitar planchado a vapor y revisión final antes de la entrega.</span>
                   </label>
                 </div>
 
                 {/* Financial Breakdown */}
                 <div className="border-t border-[var(--border-subtle)] pt-3 flex items-center justify-between text-xs font-mono">
                   <div>
-                    <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Tasa de Custodia:</span>
+                    <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Precio de Alquiler:</span>
                     <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
                       S/ {selectedGarment ? Number(selectedGarment.precioAlquiler).toFixed(2) : '280.00'}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Fianza Retornable:</span>
+                    <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Garantía Reembolsable:</span>
                     <span className="font-mono text-xs font-semibold text-[var(--accent-sage)]">
                       S/ {selectedGarment ? Number(selectedGarment.depositoGarantia).toFixed(2) : '100.00'}
                     </span>
@@ -568,7 +558,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         : 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)]'
                     }`}
                   >
-                    Confirmar Custodia en MySQL
+                    Confirmar Reserva
                   </button>
                 </div>
               </form>

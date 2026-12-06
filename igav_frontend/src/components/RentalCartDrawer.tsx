@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Customer, Order, OrderItem } from '../lib/types';
+import { formatSize } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface RentalCartDrawerProps {
@@ -45,12 +46,10 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
 }) => {
   const [customerMode, setCustomerMode] = useState<'EXISTING' | 'NEW'>('EXISTING');
   const [selectedCustomerId, setSelectedCustomerId] = useState<number>(customers[0]?.id || 0);
-
-  useEffect(() => {
-    if ((!selectedCustomerId || selectedCustomerId === 0) && customers.length > 0) {
-      setSelectedCustomerId(customers[0].id);
-    }
-  }, [customers, selectedCustomerId]);
+  const effectiveCustomerId =
+    selectedCustomerId && customers.some((c) => c.id === selectedCustomerId)
+      ? selectedCustomerId
+      : (customers[0]?.id || 0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,13 +69,12 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   const [newTipoDoc, setNewTipoDoc] = useState<'DNI' | 'RUC' | 'PASAPORTE'>('DNI');
   const [newNumDoc, setNewNumDoc] = useState('');
   const [newTelefono, setNewTelefono] = useState('');
-  const [newEmail, setNewEmail] = useState('');
 
-  // Dates
-  const todayStr = new Date().toISOString().split('T')[0];
-  const threeDaysLater = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const [fechaEntrega, setFechaEntrega] = useState(todayStr);
-  const [fechaDevolucion, setFechaDevolucion] = useState(threeDaysLater);
+  // Dates (lazy initializers keep render pure)
+  const [fechaEntrega, setFechaEntrega] = useState(() => new Date().toISOString().split('T')[0]);
+  const [fechaDevolucion, setFechaDevolucion] = useState(
+    () => new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+  );
 
   // Payment Method
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('BILLETERA_DIGITAL_YAPE_PLIN');
@@ -93,7 +91,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   const handleCompleteOrder = (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) {
-      toast.error('El Salón Privado no contiene piezas seleccionadas.');
+      toast.error('El carrito de alquiler está vacío.');
       return;
     }
     if (isInvalidDates) {
@@ -105,18 +103,23 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
     let createdCustomer: Customer | undefined = undefined;
 
     if (customerMode === 'EXISTING') {
-      const existing = customers.find(c => c.id === Number(selectedCustomerId)) || customers[0];
+      const existing = customers.find(c => c.id === Number(effectiveCustomerId)) || customers[0];
       if (!existing) {
-        toast.error('Por favor seleccione un huésped del directorio');
+        toast.error('Por favor selecciona un cliente registrado.');
         return;
       }
-      const existingTel = typeof existing.telefono === 'object' && existing.telefono !== null
-        ? ((existing.telefono as any).value || '')
-        : (typeof existing.telefono === 'string' ? existing.telefono : '');
-      const existingDoc = typeof (existing as any).documentoIdentidad === 'object' && (existing as any).documentoIdentidad !== null
-        ? ((existing as any).documentoIdentidad.numero || '')
-        : (typeof existing.numeroDocumento === 'string' ? existing.numeroDocumento : '');
-      const existingNombre = existing.nombreCompleto || `${existing.nombres || ''} ${existing.apellidos || ''}`.trim() || 'Huésped Distinguido';
+      type RawCustomer = Omit<Customer, 'telefono'> & {
+        telefono?: string | { value?: string; numeroFormateado?: string } | null;
+        documentoIdentidad?: { tipo?: string; numero?: string } | null;
+      };
+      const rawExisting = existing as unknown as RawCustomer;
+      const existingTel = typeof rawExisting.telefono === 'object' && rawExisting.telefono !== null
+        ? (rawExisting.telefono.value || rawExisting.telefono.numeroFormateado || '')
+        : (typeof rawExisting.telefono === 'string' ? rawExisting.telefono : '');
+      const existingDoc = typeof rawExisting.documentoIdentidad === 'object' && rawExisting.documentoIdentidad !== null
+        ? (rawExisting.documentoIdentidad.numero || '')
+        : (typeof rawExisting.numeroDocumento === 'string' ? rawExisting.numeroDocumento : '');
+      const existingNombre = existing.nombreCompleto || `${existing.nombres || ''} ${existing.apellidos || ''}`.trim() || 'Cliente Registrado';
 
       customerObj = {
         id: existing.id,
@@ -126,23 +129,25 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
       };
     } else {
       if (!newNombre || !newNumDoc) {
-        toast.error('Ingrese el nombre completo y documento del nuevo huésped');
+        toast.error('Ingresa el nombre completo y el documento del nuevo cliente.');
         return;
       }
+      const nowMs = new Date().getTime();
+      const todayIso = new Date(nowMs).toISOString().split('T')[0];
       createdCustomer = {
-        id: Date.now(),
+        id: nowMs,
         tipoDocumento: newTipoDoc,
         numeroDocumento: newNumDoc,
         nombres: newNombre.split(' ')[0] || newNombre,
         apellidos: newNombre.split(' ').slice(1).join(' ') || '',
         nombreCompleto: newNombre,
-        email: newEmail || 'huesped@maison-igav.pe',
+        email: 'cliente@igav.pe',
         telefono: newTelefono || '+51 900 000 000',
-        direccion: 'Sede Gala Presencial',
+        direccion: 'Sede Principal',
         categoriaCliente: 'REGULAR',
         totalAlquileres: 1,
         calificacion: 5.0,
-        fechaRegistro: todayStr
+        fechaRegistro: todayIso
       };
       customerObj = {
         id: createdCustomer.id,
@@ -161,14 +166,15 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
       garantiaAplicada: g.depositoGarantia
     }));
 
-    const contractCode = 'CTR-2026-' + Math.floor(1000 + Math.random() * 9000);
+    const orderTs = new Date().getTime();
+    const contractCode = 'CTR-2026-' + String((orderTs % 9000) + 1000);
 
     const newOrder: Order = {
-      id: Date.now(),
+      id: orderTs,
       codigoContrato: contractCode,
       customerId: customerObj.id,
       clienteDocumento: customerObj.numeroDocumento,
-      clienteNombreCompleto: customerObj.nombreCompleto || 'Huésped Gala',
+      clienteNombreCompleto: customerObj.nombreCompleto || 'Cliente',
       clienteTelefono: customerObj.telefono,
       storeId: 1,
       tipo: 'ALQUILAR',
@@ -186,8 +192,8 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
     };
 
     onCheckoutComplete(newOrder, createdCustomer);
-    toast.success(`Contrato ${contractCode} formalizado para ${customerObj.nombreCompleto}`, {
-      description: `Total liquidado: S/ ${montoTotal.toFixed(2)} (Incluye fianza retornable S/ ${totalGarantia.toFixed(2)})`
+    toast.success(`Contrato ${contractCode} registrado para ${customerObj.nombreCompleto}`, {
+      description: `Total: S/ ${montoTotal.toFixed(2)} (Incluye garantía reembolsable de S/ ${totalGarantia.toFixed(2)})`
     });
     onClearCart();
     onClose();
@@ -197,25 +203,25 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
     {
       id: 'BILLETERA_DIGITAL_YAPE_PLIN',
       title: 'Yape / Plin',
-      subtitle: 'Billetera Digital QR',
+      subtitle: 'Pago con código QR',
       icon: QrCode
     },
     {
       id: 'TARJETA_CREDITO_DEBITO',
-      title: 'Tarjeta Créd/Déb',
-      subtitle: 'POS Visa / Mastercard',
+      title: 'Tarjeta Crédito / Débito',
+      subtitle: 'Visa / Mastercard',
       icon: CreditCard
     },
     {
       id: 'EFECTIVO',
-      title: 'Efectivo en Salón',
-      subtitle: 'Liquidación Presencial',
+      title: 'Efectivo en Tienda',
+      subtitle: 'Pago presencial',
       icon: Banknote
     },
     {
       id: 'TRANSFERENCIA',
-      title: 'Transferencia',
-      subtitle: 'Banca Privada / CCI',
+      title: 'Transferencia Bancaria',
+      subtitle: 'Cuenta / CCI',
       icon: Building2
     }
   ];
@@ -251,14 +257,14 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[9px] font-mono uppercase tracking-[0.22em] text-[var(--accent-gold-text)]">
-                      Custodia Express
+                      Alquiler Rápido
                     </span>
                     <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/40">
-                      {cart.length} {cart.length === 1 ? 'pieza' : 'piezas'}
+                      {cart.length} {cart.length === 1 ? 'prenda' : 'prendas'}
                     </span>
                   </div>
                   <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] leading-tight mt-0.5">
-                    Salón Privado de Selección
+                    Carrito de Alquiler
                   </h3>
                 </div>
               </div>
@@ -267,7 +273,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 type="button"
                 onClick={onClose}
                 className="p-2 border border-transparent hover:border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                aria-label="Cerrar Salón Privado"
+                aria-label="Cerrar carrito"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -280,7 +286,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 <div className="flex justify-between items-center">
                   <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-secondary)] flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                    <span>1. Creaciones en Custodia</span>
+                    <span>1. Prendas Seleccionadas</span>
                   </h4>
                   {cart.length > 0 && (
                     <button
@@ -289,7 +295,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                       className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent-burgundy)] hover:underline flex items-center gap-1"
                     >
                       <Trash2 className="w-3 h-3" />
-                      <span>Vaciar Salón</span>
+                      <span>Vaciar Carrito</span>
                     </button>
                   )}
                 </div>
@@ -298,10 +304,10 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   <div className="p-8 text-center border border-dashed border-[var(--border-subtle)] bg-[var(--surface-elevated)] space-y-2">
                     <ShoppingBag className="w-7 h-7 text-[var(--text-tertiary)] mx-auto stroke-[1.5]" />
                     <p className="font-serif-editorial text-base italic text-[var(--text-primary)]">
-                      Su Salón Privado aguarda selección
+                      Tu carrito está vacío
                     </p>
                     <p className="text-xs text-[var(--text-secondary)] leading-relaxed max-w-xs mx-auto">
-                      Explore el Archivo de Vestuario y pulse «Agendar Gala» o «+ Salón» para reservar piezas.
+                      Explora el Catálogo de Prendas y haz clic en «Alquilar Ahora» o «+ Carrito» para agregar prendas.
                     </p>
                   </div>
                 ) : (
@@ -322,7 +328,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                               {item.codigoUnico}
                             </span>
                             <span className="text-[10px] font-mono text-[var(--text-secondary)]">
-                              Talla {item.talla}
+                              Talla {formatSize(item.talla)}
                             </span>
                           </div>
                           <h5 className="font-serif-editorial text-sm font-medium truncate text-[var(--text-primary)] mt-1">
@@ -330,10 +336,10 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                           </h5>
                           <div className="flex items-center gap-3 text-[11px] font-mono mt-1">
                             <span className="text-[var(--accent-gold-text)] font-semibold">
-                              Gala: S/ {item.precioAlquiler.toFixed(2)}
+                              Alquiler: S/ {item.precioAlquiler.toFixed(2)}
                             </span>
                             <span className="text-[var(--accent-sage)] text-[10px]">
-                              Fianza: S/ {item.depositoGarantia.toFixed(2)}
+                              Garantía: S/ {item.depositoGarantia.toFixed(2)}
                             </span>
                           </div>
                         </div>
@@ -342,8 +348,8 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                           type="button"
                           onClick={() => onRemoveFromCart(item.id)}
                           className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--accent-burgundy)] border border-transparent hover:border-[var(--accent-burgundy)]/30"
-                          title="Retirar del Salón Privado"
-                          aria-label={`Retirar ${item.nombre}`}
+                          title="Quitar del carrito"
+                          aria-label={`Quitar ${item.nombre}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -357,7 +363,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
                 <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-secondary)] flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                  <span>2. Titular de la Custodia</span>
+                  <span>2. Datos del Cliente</span>
                 </h4>
 
                 <div className="grid grid-cols-2 p-0.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs font-mono">
@@ -371,7 +377,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                     }`}
                   >
                     <User className="w-3.5 h-3.5" />
-                    <span>En Directorio</span>
+                    <span>Cliente Registrado</span>
                   </button>
 
                   <button
@@ -384,31 +390,35 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                     }`}
                   >
                     <UserPlus className="w-3.5 h-3.5" />
-                    <span>Alta Express</span>
+                    <span>Cliente Nuevo</span>
                   </button>
                 </div>
 
                 {customerMode === 'EXISTING' ? (
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                      Seleccionar Huésped Registrado *
+                      Seleccionar Cliente *
                     </label>
                     <select
-                      value={selectedCustomerId}
+                      value={effectiveCustomerId}
                       onChange={(e) => setSelectedCustomerId(Number(e.target.value))}
                       className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     >
-                      {customers.map((c: any) => {
-                        const telStr = typeof c.telefono === 'object' && c.telefono !== null
-                          ? (c.telefono.value || c.telefono.numeroFormateado || '')
-                          : (typeof c.telefono === 'string' ? c.telefono : '');
-                        const docTipoStr = typeof c.documentoIdentidad === 'object' && c.documentoIdentidad !== null
-                          ? (c.documentoIdentidad.tipo || 'DNI')
-                          : (typeof c.tipoDocumento === 'string' ? c.tipoDocumento : 'DNI');
-                        const docNumStr = typeof c.documentoIdentidad === 'object' && c.documentoIdentidad !== null
-                          ? (c.documentoIdentidad.numero || '')
-                          : (typeof c.numeroDocumento === 'string' ? c.numeroDocumento : '');
-                        const nameStr = c.nombreCompleto || `${c.nombres || ''} ${c.apellidos || ''}`.trim() || 'Huésped';
+                      {customers.map((c) => {
+                        const rawC = c as unknown as Omit<Customer, 'telefono'> & {
+                          telefono?: string | { value?: string; numeroFormateado?: string } | null;
+                          documentoIdentidad?: { tipo?: string; numero?: string } | null;
+                        };
+                        const telStr = typeof rawC.telefono === 'object' && rawC.telefono !== null
+                          ? (rawC.telefono.value || rawC.telefono.numeroFormateado || '')
+                          : (typeof rawC.telefono === 'string' ? rawC.telefono : '');
+                        const docTipoStr = typeof rawC.documentoIdentidad === 'object' && rawC.documentoIdentidad !== null
+                          ? (rawC.documentoIdentidad.tipo || 'DNI')
+                          : (typeof rawC.tipoDocumento === 'string' ? rawC.tipoDocumento : 'DNI');
+                        const docNumStr = typeof rawC.documentoIdentidad === 'object' && rawC.documentoIdentidad !== null
+                          ? (rawC.documentoIdentidad.numero || '')
+                          : (typeof rawC.numeroDocumento === 'string' ? rawC.numeroDocumento : '');
+                        const nameStr = c.nombreCompleto || `${c.nombres || ''} ${c.apellidos || ''}`.trim() || 'Cliente';
 
                         return (
                           <option key={c.id} value={c.id}>
@@ -440,7 +450,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                         <div className="flex gap-1">
                           <select
                             value={newTipoDoc}
-                            onChange={(e: any) => setNewTipoDoc(e.target.value)}
+                            onChange={(e) => setNewTipoDoc(e.target.value as 'DNI' | 'RUC' | 'PASAPORTE')}
                             className="px-2 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                           >
                             <option value="DNI">DNI</option>
@@ -477,12 +487,12 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
                 <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-secondary)] flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                  <span>3. Calendario de Velada</span>
+                  <span>3. Fechas de Alquiler</span>
                 </h4>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                      Entrega & Entalle
+                      Fecha de Entrega
                     </label>
                     <input
                       type="date"
@@ -493,7 +503,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   </div>
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                      Retorno Acordado
+                      Fecha de Devolución
                     </label>
                     <input
                       type="date"
@@ -507,7 +517,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 {isInvalidDates && (
                   <div className="p-2.5 border border-[var(--accent-burgundy)]/50 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] flex items-center gap-2 text-[11px] font-mono">
                     <AlertOctagon className="w-4 h-4 shrink-0" />
-                    <span>La fecha de retorno debe ser posterior a la entrega.</span>
+                    <span>La fecha de devolución debe ser posterior a la entrega.</span>
                   </div>
                 )}
               </div>
@@ -516,7 +526,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
                 <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-secondary)] flex items-center gap-1.5">
                   <CreditCard className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                  <span>4. Modalidad de Liquidación</span>
+                  <span>4. Método de Pago</span>
                 </h4>
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -552,19 +562,19 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
               {/* STEP 5: Financial Breakdown */}
               <div className="p-4 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2.5 text-xs">
                 <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
-                  <span>Custodia por Gala ({cart.length} {cart.length === 1 ? 'pieza' : 'piezas'}):</span>
+                  <span>Subtotal de Alquiler ({cart.length} {cart.length === 1 ? 'prenda' : 'prendas'}):</span>
                   <span className="font-semibold text-[var(--text-primary)]">S/ {subtotalAlquiler.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
-                    <span>Fianza en Custodia (Reembolsable):</span>
+                    <span>Garantía Reembolsable:</span>
                   </span>
                   <span className="font-semibold text-[var(--accent-sage)]">S/ {totalGarantia.toFixed(2)}</span>
                 </div>
                 <div className="pt-2.5 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
                   <span className="font-serif-editorial text-base font-medium text-[var(--text-primary)]">
-                    Total a Liquidar en Salón:
+                    Total a Pagar:
                   </span>
                   <span className="font-serif-editorial text-2xl italic font-semibold text-[var(--accent-gold-text)]">
                     S/ {montoTotal.toFixed(2)}
@@ -584,7 +594,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Formalizar Custodia & Emitir Contrato</span>
+                  <span>Confirmar Alquiler y Emitir Contrato</span>
                   <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
                 </button>
               </div>

@@ -85,4 +85,22 @@ public class RentalPolicyCache {
     public String getCacheStats() {
         return policyCache.stats().toString();
     }
+
+    /**
+     * Retorna la tasa de aciertos (hit rate) del cache entre 0.0 y 1.0.
+     *
+     * @return Hit rate del cache de politicas.
+     */
+    public double getHitRate() {
+        return policyCache.stats().hitRate();
+    }
+
+    /**
+     * Retorna la cantidad estimada de entradas activas en cache.
+     *
+     * @return Cantidad de entradas en cache.
+     */
+    public long getEstimatedSize() {
+        return policyCache.size();
+    }
 }

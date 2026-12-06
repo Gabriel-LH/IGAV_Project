@@ -5,12 +5,14 @@ import com.igav.igav_project.DTO.LoginRequestDTO;
 import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
 import com.igav.igav_project.Model.Entity.User.GlobalRole;
 import com.igav.igav_project.Model.Entity.User.User;
+import com.igav.igav_project.Monitoring.IgavMetricsService;
 import com.igav.igav_project.Repository.UserRepository;
 import com.igav.igav_project.Security.JwtTokenProvider;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -32,6 +34,9 @@ public class AuthController {
 
     private final UserRepository userRepository;
     private final JwtTokenProvider jwtTokenProvider;
+
+    @Autowired(required = false)
+    private IgavMetricsService metricsService;
 
     public AuthController(UserRepository userRepository, JwtTokenProvider jwtTokenProvider) {
         this.userRepository = userRepository;
@@ -55,6 +60,9 @@ public class AuthController {
         String password = request.password() != null ? request.password().trim() : "";
 
         if (usernameOrEmail.isEmpty() || password.isEmpty()) {
+            if (metricsService != null) {
+                metricsService.recordAuthAttempt(false);
+            }
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                     "error", "Credenciales incompletas",
                     "message", "Debe ingresar usuario/email y contraseña"
@@ -99,6 +107,9 @@ public class AuthController {
                     86400000L
             );
 
+            if (metricsService != null) {
+                metricsService.recordAuthAttempt(true);
+            }
             return ResponseEntity.ok(response);
         }
 
@@ -124,9 +135,15 @@ public class AuthController {
                     "Sede Central - San Isidro",
                     86400000L
             );
+            if (metricsService != null) {
+                metricsService.recordAuthAttempt(true);
+            }
             return ResponseEntity.ok(response);
         }
 
+        if (metricsService != null) {
+            metricsService.recordAuthAttempt(false);
+        }
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                 "error", "Acceso denegado",
                 "message", "Usuario o contraseña inválidos."

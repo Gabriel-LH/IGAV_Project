@@ -3,6 +3,7 @@
 import React from 'react';
 import { Clock, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
+import { formatSize } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface LaundryManagementProps {
@@ -22,20 +23,20 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-burgundy)]" />
             <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-burgundy)] font-medium">
-              Cuidado & Longevidad Textil (RF-05)
+              Cuidado y Lavandería de Prendas (RF-05)
             </span>
           </div>
           <h2 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
-            Vaporizado, Sanitización & Reposo de Fibras
+            Lavandería, Vaporizado y Desinfección
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial max-w-xl">
-            Protocolo de reposo textil obligatorio de 24h a 48h post-velada. Purificación con vapor suave, control de pedrería y restauración de caídas naturales.
+            Tiempo de lavado y reposo obligatorio de 24h a 48h después de cada alquiler. Incluye limpieza a vapor, revisión de pedrería y planchado.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="px-3.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] text-[11px] font-mono text-[var(--text-secondary)]">
-            <span className="text-[var(--accent-burgundy)] font-bold">{laundryGarments.length}</span> piezas en regeneración
+            <span className="text-[var(--accent-burgundy)] font-bold">{laundryGarments.length}</span> prendas en lavandería
           </div>
         </div>
       </div>
@@ -46,10 +47,10 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
             <CheckCircle2 className="w-6 h-6 stroke-[1.5]" />
           </div>
           <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-            Todas las piezas se encuentran descansadas y listas
+            Todas las prendas están limpias y listas
           </h3>
           <p className="text-xs text-[var(--text-secondary)] font-sans-editorial leading-relaxed">
-            No hay prendas en ciclo de tintorería en este momento. Al procesar la recepción de un contrato de gala, la pieza ingresará automáticamente a este protocolo.
+            No hay prendas en lavandería en este momento. Cuando se devuelva una prenda alquilada, pasará automáticamente por este control.
           </p>
         </div>
       ) : (
@@ -76,7 +77,7 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
                       {garment.nombre}
                     </h4>
                     <p className="text-xs font-sans-editorial text-[var(--text-secondary)]">
-                      Talla {garment.talla} • {garment.color}
+                      Talla {formatSize(garment.talla)} • {garment.color}
                     </p>
                   </div>
                 </div>
@@ -92,7 +93,7 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
                     </span>
                   </div>
                   <p className="font-sans-editorial text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                    Vaporizado vertical suave, fijado de pedrería y control olfativo antes del retorno al salón de gala.
+                    Limpieza a vapor vertical, revisión de pedrería y control de calidad antes de volver al catálogo.
                   </p>
                 </div>
               </div>
@@ -100,12 +101,12 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
               <button
                 onClick={() => {
                   onReleaseGarment(garment.id);
-                  toast.success(`Prenda "${garment.nombre}" certificada. Disponible nuevamente en el salón.`);
+                  toast.success(`Prenda "${garment.nombre}" lista. Disponible nuevamente en el catálogo.`);
                 }}
                 className="w-full py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--accent-sage)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4 stroke-[1.5]" />
-                <span>Certificar Estado & Retornar a Salón</span>
+                <span>Aprobar Limpieza y Devolver a Tienda</span>
               </button>
             </div>
           ))}

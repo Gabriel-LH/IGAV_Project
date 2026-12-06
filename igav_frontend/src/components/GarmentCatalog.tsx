@@ -34,7 +34,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
   const [nombre, setNombre] = useState('');
   const [codigoUnico, setCodigoUnico] = useState('');
   const [color, setColor] = useState('');
-  const [talla, setTalla] = useState<any>('M');
+  const [talla, setTalla] = useState<Garment['talla']>('M');
   const [precioAlquiler, setPrecioAlquiler] = useState(280);
   const [precioVenta, setPrecioVenta] = useState(1800);
   const [depositoGarantia, setDepositoGarantia] = useState(120);
@@ -58,11 +58,11 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
   }, [isModalOpen]);
 
   const occasions = [
-    { id: 'TODAS', label: 'El Archivo Completo', note: 'Todas las siluetas curadas para la temporada.' },
-    { id: 'OPERA', label: 'Noche en la Ópera', note: 'Terciopelos, drapeados nobles y colas ceremoniales.' },
-    { id: 'VANGUARDIA', label: 'Gala de Vanguardia', note: 'Cortes asimétricos, deconstrucción y seda arquitectónica.' },
-    { id: 'BLACK_TIE', label: 'Etiqueta Negra & Nupcial', note: 'Esmóquines en lana fría 130s y vestidos champagne.' },
-    { id: 'COCKTAIL', label: 'Cóctel en la Embajada', note: 'Líneas puristas, midi estructurado y sobriedad atemporal.' },
+    { id: 'TODAS', label: 'Todas las Prendas', note: 'Todas las prendas disponibles para esta temporada.' },
+    { id: 'OPERA', label: 'Gala y Noche', note: 'Vestidos largos, terciopelos y trajes de ceremonia.' },
+    { id: 'VANGUARDIA', label: 'Fiesta Moderna', note: 'Cortes modernos, tacones y accesorios de fiesta.' },
+    { id: 'BLACK_TIE', label: 'Etiqueta y Novios', note: 'Ternos elegantes y esmóquines de etiqueta.' },
+    { id: 'COCKTAIL', label: 'Cóctel', note: 'Vestidos cóctel y sacos versátiles para eventos.' },
   ];
 
   const filteredGarments = garments.filter((g) => {
@@ -73,14 +73,15 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
     const matchesStatus = statusFilter === 'ALL' || g.estado === statusFilter;
 
     let matchesOccasion = true;
+    const lowerName = g.nombre.toLowerCase();
     if (occasionFilter === 'OPERA') {
-      matchesOccasion = g.nombre.toLowerCase().includes('haute') || g.nombre.toLowerCase().includes('esmeralda') || g.nombre.toLowerCase().includes('velvet');
+      matchesOccasion = lowerName.includes('noche') || lowerName.includes('gala') || lowerName.includes('esmeralda') || lowerName.includes('terciopelo');
     } else if (occasionFilter === 'VANGUARDIA') {
-      matchesOccasion = g.nombre.toLowerCase().includes('sirena') || g.nombre.toLowerCase().includes('joyería') || g.nombre.toLowerCase().includes('tiaras');
+      matchesOccasion = lowerName.includes('sirena') || lowerName.includes('joyería') || lowerName.includes('tacones') || lowerName.includes('princesa') || lowerName.includes('zapatos');
     } else if (occasionFilter === 'BLACK_TIE') {
-      matchesOccasion = g.nombre.toLowerCase().includes('terno') || g.nombre.toLowerCase().includes('smoking') || g.nombre.toLowerCase().includes('esmoquin') || g.nombre.toLowerCase().includes('princesa');
+      matchesOccasion = lowerName.includes('terno') || lowerName.includes('esmoquin') || lowerName.includes('novio') || lowerName.includes('clásico');
     } else if (occasionFilter === 'COCKTAIL') {
-      matchesOccasion = g.nombre.toLowerCase().includes('saco') || g.nombre.toLowerCase().includes('slim');
+      matchesOccasion = lowerName.includes('cocktail') || lowerName.includes('cóctel') || lowerName.includes('saco') || lowerName.includes('marfil');
     }
 
     return matchesSearch && matchesStatus && matchesOccasion;
@@ -89,15 +90,15 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
   const handleSubmitNewGarment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre || !codigoUnico) {
-      toast.error('Por favor complete la denominación y código SKU de la pieza');
+      toast.error('Por favor completa el nombre y el código de la prenda.');
       return;
     }
 
     onAddGarment({
       codigoUnico,
       nombre,
-      descripcion: descripcion || 'Pieza de alta costura confeccionada en tejidos nobles con terminaciones de taller artesanal.',
-      color: color || 'Negro Carbón',
+      descripcion: descripcion || 'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.',
+      color: color || 'Negro',
       talla,
       precioAlquiler: Number(precioAlquiler),
       precioVenta: Number(precioVenta),
@@ -110,7 +111,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
     });
 
     setIsModalOpen(false);
-    toast.success(`La creación "${nombre}" ha sido catalogada en el Archivo.`);
+    toast.success(`La prenda "${nombre}" fue agregada al catálogo.`);
 
     setNombre('');
     setCodigoUnico('');
@@ -126,15 +127,14 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
             <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
               <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)] font-medium">
-                Collection Archive · Soirée 2026/2027
+                Temporada 2026 / 2027
               </p>
             </div>
             <h2 className="font-serif-editorial text-3xl sm:text-4xl text-[var(--text-primary)] italic font-normal tracking-wide">
-              Salón Privado de Alta Costura & Archivo de Gala
+              Catálogo de Vestidos y Trajes de Gala
             </h2>
             <p className="text-xs text-[var(--text-secondary)] font-light leading-relaxed">
-              Cada creación es custodiada como un testimonio de sastrería viva. La disponibilidad incluye un ciclo
-              estricto de vaporizado vertical y regeneración de fibras de 24h a 48h entre veladas.
+              Cada prenda cuenta con control de disponibilidad y un periodo de limpieza y planchado de 24 a 48 horas entre alquileres.
             </p>
           </div>
 
@@ -148,10 +148,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-                title="Composición Asimétrica Editorial"
+                title="Vista Destacada"
               >
                 <Columns className="w-3.5 h-3.5" />
-                <span>Asimétrica</span>
+                <span>Destacada</span>
               </button>
               <button
                 onClick={() => setViewMode('GRID')}
@@ -160,10 +160,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-                title="Cuadrícula Clásica"
+                title="Vista en Cuadrícula"
               >
                 <Grid className="w-3.5 h-3.5" />
-                <span>Salón</span>
+                <span>Cuadrícula</span>
               </button>
             </div>
 
@@ -172,7 +172,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               className="px-5 py-2.5 text-xs tracking-wider uppercase font-sans-editorial font-semibold bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] flex items-center gap-2 shadow-[var(--shadow-sm)]"
             >
               <Plus className="w-4 h-4" />
-              <span>Catalogar Nueva Pieza</span>
+              <span>Registrar Nueva Prenda</span>
             </button>
           </div>
         </div>
@@ -206,7 +206,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
           <input
             type="text"
-            placeholder="Buscar por código SKU, diseñador o seda..."
+            placeholder="Buscar por código, nombre o color..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono shadow-[var(--shadow-sm)]"
@@ -217,9 +217,9 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
           <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)] mr-1 shrink-0">Disponibilidad:</span>
           {[
             { id: 'ALL', label: 'Todas' },
-            { id: 'DISPONIBLE', label: 'En Salón' },
-            { id: 'ALQUILADO', label: 'En Compromiso' },
-            { id: 'EN_TINTORERIA', label: 'En Vaporizado' }
+            { id: 'DISPONIBLE', label: 'Disponibles' },
+            { id: 'ALQUILADO', label: 'Alquiladas' },
+            { id: 'EN_TINTORERIA', label: 'En Lavandería' }
           ].map((btn) => (
             <button
               key={btn.id}
@@ -242,10 +242,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
           {filteredGarments.length === 0 ? (
             <div className="p-16 text-center editorial-card space-y-2">
               <p className="font-serif-editorial text-xl italic text-[var(--text-secondary)]">
-                No existen piezas en archivo que coincidan con la búsqueda.
+                No se encontraron prendas que coincidan con la búsqueda.
               </p>
               <p className="text-xs font-mono text-[var(--text-tertiary)]">
-                Intente seleccionar otra ocasión ceremonial o limpie los filtros.
+                Prueba seleccionando otra ocasión o limpiando los filtros aplicados.
               </p>
             </div>
           ) : (
@@ -254,7 +254,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               {filteredGarments[0] && (
                 <div className="lg:col-span-7">
                   <div className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold-text)] mb-2 flex items-center gap-1.5 font-medium">
-                    <Sparkles className="w-3 h-3" /> Pieza Insignia de Temporada
+                    <Sparkles className="w-3 h-3" /> Prenda Destacada de Temporada
                   </div>
                   <DressRentalCard
                     item={filteredGarments[0]}
@@ -269,14 +269,13 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               <div className="lg:col-span-5 space-y-6">
                 <div className="border border-[var(--border-subtle)] p-6 bg-[var(--surface-elevated)] space-y-3 shadow-[var(--shadow-sm)]">
                   <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)] font-medium">
-                    Nota de la Directora de Atelier
+                    Consejo de Atención
                   </p>
                   <blockquote className="font-serif-editorial text-lg italic text-[var(--text-primary)] font-light leading-relaxed">
-                    &ldquo;El verdadero lujo no busca la estridencia, sino el peso exacto de la caída y la armonía
-                    entre el volumen de la basta y la postura de la velada.&rdquo;
+                    &ldquo;El mejor ajuste se logra eligiendo la talla correcta y realizando la prueba en sastrería con anticipación al evento.&rdquo;
                   </blockquote>
                   <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)] pt-2 border-t border-[var(--border-subtle)]">
-                    Atelier I.G.A.V. · Protocolo de Etiqueta Solemne
+                    I.G.A.V. · Calidad y Puntualidad Garantizada
                   </p>
                 </div>
 
@@ -334,10 +333,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold-text)]">
-                    Atelier Entry Record
+                    Registro de Prenda
                   </p>
                   <h3 className="font-serif-editorial text-2xl italic text-[var(--text-primary)]">
-                    Catalogar Pieza de Alta Costura
+                    Agregar Prenda al Catálogo
                   </h3>
                 </div>
                 <button
@@ -353,7 +352,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Código SKU de Archivo *
+                      Código *
                     </label>
                     <input
                       type="text"
@@ -366,7 +365,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Línea de Confección
+                      Categoría
                     </label>
                     <select
                       value={categoryName}
@@ -375,7 +374,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     >
                       <option value="Vestidos de Gala">Vestidos de Gala</option>
                       <option value="Ternos de Gala">Ternos de Gala</option>
-                      <option value="Sacos & Blazers">Sacos & Blazers</option>
+                      <option value="Sacos y Trajes">Sacos y Trajes</option>
                       <option value="Accesorios de Gala">Accesorios de Gala</option>
                     </select>
                   </div>
@@ -383,12 +382,12 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
                 <div>
                   <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                    Denominación de la Creación *
+                    Nombre de la Prenda *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Vestido Capa en Georgette de Seda"
+                    placeholder="Vestido Largo de Seda Azul"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-sans-editorial"
@@ -398,11 +397,11 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Pigmento / Tonalidad
+                      Color
                     </label>
                     <input
                       type="text"
-                      placeholder="Esmeralda Imperial / Negro Carbón"
+                      placeholder="Verde Esmeralda / Negro"
                       value={color}
                       onChange={(e) => setColor(e.target.value)}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
@@ -410,19 +409,19 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Talla de Patrón
+                      Talla
                     </label>
                     <select
                       value={talla}
-                      onChange={(e) => setTalla(e.target.value)}
+                      onChange={(e) => setTalla(e.target.value as Garment['talla'])}
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-gold)]"
                     >
-                      <option value="XS">XS (Extra Petite)</option>
-                      <option value="S">S (Petite)</option>
-                      <option value="M">M (Standard Couture)</option>
-                      <option value="L">L (Comfort Fitting)</option>
-                      <option value="XL">XL (Grand Couture)</option>
-                      <option value="MEDIDA_CUSTOM">Medida a Medida (Bespoke)</option>
+                      <option value="XS">XS (Extra Chica)</option>
+                      <option value="S">S (Chica)</option>
+                      <option value="M">M (Mediana)</option>
+                      <option value="L">L (Grande)</option>
+                      <option value="XL">XL (Extra Grande)</option>
+                      <option value="MEDIDA_CUSTOM">A medida</option>
                     </select>
                   </div>
                 </div>
@@ -430,7 +429,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Custodia Gala (S/)
+                      Precio Alquiler (S/)
                     </label>
                     <input
                       type="number"
@@ -441,7 +440,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Fianza Retorno (S/)
+                      Garantía (S/)
                     </label>
                     <input
                       type="number"
@@ -452,7 +451,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Venta Archivo (S/)
+                      Precio Venta (S/)
                     </label>
                     <input
                       type="number"
@@ -466,7 +465,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Bloqueo Regeneración (Horas)
+                      Horas en Lavandería
                     </label>
                     <input
                       type="number"
@@ -477,7 +476,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Límite Usos de Alerta
+                      Límite de Usos
                     </label>
                     <input
                       type="number"
@@ -490,7 +489,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
                 <div>
                   <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                    Fotografía Editorial (URL)
+                    Foto de la Prenda (URL)
                   </label>
                   <input
                     type="url"
@@ -503,11 +502,11 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
                 <div>
                   <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                    Memoria de Confección & Tejido
+                    Descripción y Detalles de Tela
                   </label>
                   <textarea
                     rows={2}
-                    placeholder="Seda salvaje con forro interno en satén de seda, micro-pedrería aplicada y caída al bies."
+                    placeholder="Seda con forro suave, bordados en pedrería y corte favorecedor."
                     value={descripcion}
                     onChange={(e) => setDescripcion(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-sans-editorial"
@@ -520,13 +519,13 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     onClick={() => setIsModalOpen(false)}
                     className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono uppercase tracking-wider"
                   >
-                    Descartar
+                    Cancelar
                   </button>
                   <button
                     type="submit"
                     className="px-5 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)] text-xs font-mono font-semibold tracking-wider uppercase"
                   >
-                    Guardar en Archivo
+                    Guardar Prenda
                   </button>
                 </div>
               </form>

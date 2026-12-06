@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.Rental;
 import com.igav.igav_project.Model.Entity.Commerce.Reservation.Reservation;
 import com.igav.igav_project.Model.Entity.Commerce.Sale.Sale;
@@ -14,6 +16,7 @@ import lombok.*;
 
 @Entity 
 @Table(name = "clients")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 @Getter 
 @Setter 
 @NoArgsConstructor 
@@ -63,12 +66,15 @@ public class Client {
     @Embedded
     public AuditMetadata auditMetadata; // O dividir en strings
 
+    @JsonIgnore
     @OneToMany (mappedBy = "client", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Reservation> reservations = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "client", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Rental> rentals = new ArrayList<>();
+    @JsonIgnore
     @OneToMany (mappedBy = "client", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Sale> sales = new ArrayList<>();
@@ -126,6 +132,30 @@ public class Client {
   public Client(String tenantId2, DocumentoIdentidad documentoIdentidad2, NombrePersona nombrePersona2, String email2,
         String telefono2, ClientStatus clientStatus2, String genero2, Date fechaNacimiento2, Address address2,
         String internalNotes2, String metadata2, AuditMetadata auditMetadata2) {
+        this.tenantId = tenantId2;
+        this.documentoIdentidad = documentoIdentidad2;
+        this.nombrePersona = nombrePersona2;
+        this.email = email2;
+        this.telefono = telefono2;
+        this.clientStatus = clientStatus2;
+        this.genero = genero2;
+        this.fechaNacimiento = fechaNacimiento2;
+        this.address = address2;
+        this.internalNotes = internalNotes2;
+        this.metadata = metadata2 != null ? metadata2 : "{}";
+        this.auditMetadata = auditMetadata2;
   }
+
+    public String getNombres() {
+        return nombrePersona != null ? nombrePersona.nombres() : null;
+    }
+
+    public String getApellidos() {
+        return nombrePersona != null ? nombrePersona.apellidos() : null;
+    }
+
+    public String getNombreCompleto() {
+        return nombrePersona != null ? nombrePersona.nombreCompleto() : null;
+    }
 
 }

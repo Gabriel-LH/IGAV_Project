@@ -33,8 +33,8 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "I.G.A.V. Atelier & Haute Couture — Salón Privado de Gala",
-  description: "Plataforma curatorial de alquiler y custodia de vestidos de alta costura, esmóquines ceremoniales y sastrería a medida.",
+  title: "I.G.A.V. — Sistema de Alquiler de Trajes y Vestidos de Gala",
+  description: "Plataforma integral de alquiler de vestidos de gala, ternos, sastrería a medida y control de lavandería.",
 };
 
 export default function RootLayout({
