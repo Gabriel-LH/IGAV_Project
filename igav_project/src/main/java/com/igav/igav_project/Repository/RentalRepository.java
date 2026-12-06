@@ -59,7 +59,7 @@ public interface RentalRepository extends JpaRepository<Rental, Long> {
             @Query("SELECT COUNT(reservation) > 0 FROM Reservation reservation " +
                "JOIN reservation.reservationItems item " +
                "WHERE item.inventoryItem.id = :inventoryItemId " +
-               "AND reservation.id <> :reservationId " +
+               "AND (:reservationId IS NULL OR reservation.id <> :reservationId) " +
                "AND reservation.status = :status " +
                "AND reservation.startDate < :fechaDevolucion " +
                "AND reservation.endDate > :fechaEntrega")

@@ -6,9 +6,16 @@ import com.igav.igav_project.Model.Entity.Catalog.Product.Product;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 
 import jakarta.persistence.*;
+import lombok.*;
 
 @Entity 
 @Table (name = "categories")
+@NoArgsConstructor 
+@AllArgsConstructor 
+@Builder 
+@Getter 
+@Setter 
+
 public class Category {
 
     @Id 

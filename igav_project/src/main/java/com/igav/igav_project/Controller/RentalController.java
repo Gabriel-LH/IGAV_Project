@@ -61,7 +61,7 @@ public class RentalController {
      * @return DTO de la orden procesada.
      */
     @PostMapping
-    @Operation(summary = "Iniciar alquiler de una reserva", description = "Convierte una reserva confirmada en alquiler y rechaza prendas con fechas solapadas")
+    @Operation(summary = "Crear alquiler", description = "Convierte una reserva confirmada en alquiler o crea un alquiler directo con cliente, prendas y garantías")
     public ResponseEntity<RentalResponseDTO> createRental(@RequestBody CreateRentalRequestDTO request) {
         RentalResponseDTO response = rentalService.createRental(request);
         return new ResponseEntity<>(response, HttpStatus.CREATED);

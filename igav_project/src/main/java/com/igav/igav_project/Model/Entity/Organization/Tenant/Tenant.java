@@ -30,9 +30,15 @@ import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.DocumentoIdentidad;
 
 import jakarta.persistence.*;
+import lombok.*;
 
 @Entity 
 @Table (name = "tenants")
+@Getter 
+@Setter 
+@AllArgsConstructor 
+@NoArgsConstructor 
+@Builder 
 public class Tenant {
 
     @Id 
@@ -40,29 +46,29 @@ public class Tenant {
     private Long id;
 
     @Column (name = "name", nullable = false, length = 100)
-    public String Nombre;
+    public String nombre;
     
     @Column (name = "slug", nullable = false, length = 100)
-    public String Slug;
+    public String slug;
     @Column(name = "razon_social", nullable = false, length = 150)
     private String razonSocial;
 
     @Embedded
     @AttributeOverride(name = "numero", column = @Column(name = "ruc_numero", nullable = false, unique = true))
     @AttributeOverride(name = "tipo", column = @Column(name = "ruc_tipo", nullable = false))
-    private DocumentoIdentidad ruc;
+    private DocumentoIdentidad documentoIdentidad;
 
     @Column (name = "owner_id", nullable = false, length = 100)
-    public String OwnerId;
+    public String ownerId;
     @Column (name = "metadata", nullable = true, columnDefinition = "TEXT")
-    public String Metadata = "{}";
+    public String metadata = "{}";
     @Column (name = "tenant_config", nullable = true, columnDefinition = "TEXT")
-    public String TenantConfig = "{}";
+    public String tenantConfig = "{}";
     @Embedded
-    public AuditMetadata AuditMetadata; // O dividir en strings
+    public AuditMetadata auditMetadata; // O dividir en strings
     @Enumerated(EnumType.STRING)
     @Column (name = "tenant_status", nullable = false, length = 50)
-    public TenantStatus TenantStatus;
+    public TenantStatus tenantStatus;
 
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Module> modules;
@@ -111,44 +117,5 @@ public class Tenant {
     @OneToMany (mappedBy = "tenant", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Permission> permissions = new ArrayList<>();
 
-
-
-
-
-    public Tenant(String nombre, String slug, String ownerId, String metadata, String tenantConfig,
-            AuditMetadata auditMetadata, TenantStatus tenantStatus) {
-        Nombre = nombre;
-        Slug = slug;
-        OwnerId = ownerId;
-        Metadata = metadata;
-        TenantConfig = tenantConfig;
-        AuditMetadata = auditMetadata;
-        TenantStatus = tenantStatus;
-    }
-
-    public Long getId() {
-        return id;
-    }
-    public String getNombre() {
-        return Nombre;
-    }
-    public String getSlug() {
-        return Slug;
-    }
-    public String getOwnerId() {
-        return OwnerId;
-    }
-    public String getMetadata() {
-        return Metadata;
-    }
-    public String getTenantConfig() {
-        return TenantConfig;
-    }
-    public AuditMetadata getAuditMetadata() {
-        return AuditMetadata;
-    }
-    public TenantStatus getTenantStatus() {
-        return TenantStatus;
-    }
 
 }

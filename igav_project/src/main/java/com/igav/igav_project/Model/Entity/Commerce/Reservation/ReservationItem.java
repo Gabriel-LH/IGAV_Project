@@ -39,7 +39,7 @@ public class ReservationItem {
     private Product product;
 
     @ManyToOne (fetch = FetchType.LAZY)
-    @JoinColumn (name = "stocklot_id", nullable = false)
+    @JoinColumn (name = "stocklot_id", nullable = true)
     private StockLot stockLot;
 
     @ManyToOne (fetch = FetchType.LAZY)
@@ -47,7 +47,7 @@ public class ReservationItem {
     private ProductVariant productVariant;
 
     @ManyToOne (fetch = FetchType.LAZY)
-    @JoinColumn (name = "promotion_id", nullable = false)
+    @JoinColumn (name = "promotion_id", nullable = true)
     private Promotion promotion;
 
     @Column (name = "quantity", nullable = false)
