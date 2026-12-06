@@ -34,7 +34,7 @@ services:
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       PORT: 8080
       PERU_API_PROVIDER: ${PERU_API_PROVIDER:-apisperu}
-      PERU_API_TOKEN: ${PERU_API_TOKEN:-eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6ImpvbnkuZ29uemFsZXMuZ0BnbWFpbC5jb20iLCJqdGkiOiI1NTlmNmEyNWI2Zjc0NTgzIn0.ic41uut7m5AfPpeZTIWuknWYyZLoiJFnPGldZGShJPE}
+      PERU_API_TOKEN: ${PERU_API_TOKEN:-}
     ports:
       - "8080:8080"
     volumes:

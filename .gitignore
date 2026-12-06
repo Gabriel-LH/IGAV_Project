@@ -23,3 +23,8 @@ igav_project/backups/
 .DS_Store
 Thumbs.db
 *.tmp
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
