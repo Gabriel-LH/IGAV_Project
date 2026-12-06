@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Shield, UserPlus, Key, UserCheck, Mail, Building2, CheckCircle2, XCircle, Plus, X, Crown, Scissors, Clock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Shield, Mail, Building2, Plus, X, Crown, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, UserRole, Store } from '../lib/types';
 import { toast } from 'sonner';
@@ -26,6 +26,19 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [rol, setRol] = useState<UserRole>('VENDEDOR');
   const [storeId, setStoreId] = useState<number>(stores[0]?.id || 1);
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isModalOpen]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!username || !nombreCompleto || !email) {
@@ -48,7 +61,6 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     setIsModalOpen(false);
     toast.success(`Miembro de staff "${nombreCompleto}" asignado con rol ${rol}.`);
 
-    // Reset
     setUsername('');
     setNombreCompleto('');
     setEmail('');
@@ -61,7 +73,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
-            <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold)] font-medium">
+            <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
               Equipo de Atelier & Dirección
             </span>
           </div>
@@ -73,14 +85,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           </p>
         </div>
 
-        <motion.button
-          whileTap={{ scale: 0.98 }}
+        <button
           onClick={() => setIsModalOpen(true)}
-          className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[#1A1817] font-sans-editorial text-xs font-semibold tracking-wider uppercase transition-all shadow-sm flex items-center gap-2 self-start sm:self-auto"
+          className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Asignar Miembro de Staff</span>
-        </motion.button>
+        </button>
       </div>
 
       {/* Staff Cards Grid */}
@@ -92,12 +103,12 @@ export const UserManagement: React.FC<UserManagementProps> = ({
           return (
             <div
               key={user.id}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] p-5 transition-all duration-300 space-y-4 flex flex-col justify-between"
+              className="editorial-card p-5 space-y-4 flex flex-col justify-between"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--accent-gold)]">
+                    <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--accent-gold-text)]">
                       {isDirector ? <Crown className="w-4 h-4" /> : isCraft ? <Clock className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
                     </div>
                     <div>
@@ -112,8 +123,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
 
                   <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
                     user.activo
-                      ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
-                      : 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/40'
+                      ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/45'
+                      : 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
                   }`}>
                     {user.activo ? 'Activo' : 'Pausado'}
                   </span>
@@ -132,17 +143,16 @@ export const UserManagement: React.FC<UserManagementProps> = ({
               </div>
 
               <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
-                <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--accent-gold)]">
+                <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--accent-gold-text)] font-medium">
                   {user.rol.replace('_', ' ')}
                 </span>
 
-                <motion.button
-                  whileTap={{ scale: 0.96 }}
+                <button
                   onClick={() => onToggleUserStatus(user.id)}
-                  className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                  className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-0.5 border border-transparent hover:border-[var(--border-subtle)]"
                 >
                   {user.activo ? 'Suspender' : 'Activar'}
-                </motion.button>
+                </button>
               </div>
             </div>
           );
@@ -152,16 +162,17 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       {/* New User Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
             <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-2xl relative"
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative"
             >
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
-                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold)]">
+                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
                     Directorio de Staff
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
@@ -170,7 +181,8 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </div>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors"
+                  className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -187,7 +199,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     placeholder="Genevieve Laroche"
                     value={nombreCompleto}
                     onChange={(e) => setNombreCompleto(e.target.value)}
-                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                   />
                 </div>
 
@@ -202,7 +214,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       placeholder="genevieve.couture"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
 
@@ -235,7 +247,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                       placeholder="genevieve@igav.pe"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
 
@@ -259,13 +271,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[#1A1817] text-xs font-sans-editorial font-semibold uppercase tracking-wider transition-colors"
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
                     Asignar Credenciales
                   </button>

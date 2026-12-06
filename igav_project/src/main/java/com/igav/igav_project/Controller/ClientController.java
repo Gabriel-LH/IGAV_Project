@@ -91,7 +91,6 @@ public class ClientController {
      */
     @GetMapping("/branch/{branchId}")
     @Operation(summary = "Listar clientes por tienda", description = "Obtiene los clientes pertenecientes a la tienda indicada")
-    @SuppressWarnings("null")
     public ResponseEntity<List<Client>> getCustomersByStore(@PathVariable Long branchId) {
         Branch branch = branchRepository.findById(branchId)
             .orElseThrow(() -> new com.igav.igav_project.Exception.ResourceNotFoundException(
@@ -107,7 +106,6 @@ public class ClientController {
      */
     @PostMapping
     @Operation(summary = "Registrar nuevo cliente", description = "Persiste un nuevo cliente en la BD MySQL con validación de identidad (RF-06)")
-    @SuppressWarnings("null")
     public ResponseEntity<Client> createCustomer(@RequestBody CreateClientDTO request) {
         String nombres = request.nombres();
         String apellidos = request.apellidos();

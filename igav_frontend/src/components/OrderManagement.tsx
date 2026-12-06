@@ -1,24 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { 
-  CalendarCheck, 
-  Plus, 
-  Calendar, 
-  ShieldCheck, 
-  AlertOctagon, 
-  CheckCircle2, 
-  DollarSign, 
+import {
+  CalendarCheck,
+  Plus,
+  Calendar,
+  AlertOctagon,
   X,
-  Sparkles,
-  Clock,
-  Printer,
   FileText,
   Send,
-  MessageSquare,
-  User,
   Scissors,
-  Check
+  Download
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, Customer } from '../lib/types';
@@ -61,6 +53,19 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   const [fechaDevolucion, setFechaDevolucion] = useState('2026-10-19');
 
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  useEffect(() => {
+    if (!isOpenNewModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpenNewModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isOpenNewModal, setIsOpenNewModal]);
 
   const handleExportExcel = async () => {
     try {
@@ -123,11 +128,9 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       return { isCollision: true, reason: 'La fecha de devolución debe ser posterior a la fecha de entrega.' };
     }
 
-    // Check existing orders for this garment
     for (const order of orders) {
       if (order.items?.some((i) => i.garmentId === selectedGarment?.id)) {
         const orderStart = new Date(order.fechaEntregaAcordada).getTime();
-        // Add 24h-48h laundry block buffer (RF-05) to return date
         const bufferHours = selectedGarment?.horasTintoreriaBloqueo || 24;
         const orderEndWithLaundry = new Date(order.fechaDevolucionAcordada).getTime() + (bufferHours * 3600 * 1000);
 
@@ -155,8 +158,6 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
     const finalNombre = clienteNombre || (targetCust ? (targetCust.nombreCompleto || `${targetCust.nombres || ''} ${targetCust.apellidos || ''}`.trim()) : 'Cliente Registrado');
     const finalDoc = clienteDocumento || (targetCust?.numeroDocumento || '71029384');
     const finalTel = clienteTelefono || (targetCust?.telefono || '+51 987 654 321');
-
-    const bespokeNote = `[Bespoke Fitting: Busto ${bustoCm}cm, Cintura ${cinturaCm}cm, Cadera ${caderaCm}cm, Altura/Tacón ${alturaConTaconCm}cm${solicitarConserjeSastre ? ' · Asistencia VIP de Sastre en Suite Solicitada' : ''}]`;
 
     const newOrder: Order = {
       id: Date.now(),
@@ -193,13 +194,13 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 max-w-7xl mx-auto">
       {/* Editorial Header */}
       <div className="border-b border-[var(--border-subtle)] pb-6 pt-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]"></span>
-            <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold)]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
+            <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)] font-medium">
               Protocolo de Custodia Temporal · Alta Costura
             </p>
           </div>
@@ -207,26 +208,38 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
             Contratos de Alquiler & Reservas de Gala
           </h2>
           <p className="text-xs text-[var(--text-secondary)] font-light max-w-xl leading-relaxed">
-            Detección de solapamiento de fechas en tiempo real (RF-04), asignación de fianza patrimonial (RF-06) 
+            Detección de solapamiento de fechas en tiempo real (RF-04), asignación de fianza patrimonial (RF-06)
             y especificación de medidas para la costura fina de atelier.
           </p>
         </div>
 
-        <motion.button
-          whileTap={{ scale: 0.98 }}
-          onClick={() => setIsOpenNewModal(true)}
-          className="px-5 py-2.5 text-xs font-mono font-medium tracking-wider uppercase bg-[#1A1817] dark:bg-[#EDE9E1] text-[#F6F4EE] dark:text-[#1A1817] hover:opacity-90 transition-all flex items-center gap-2 shadow-sm self-start sm:self-auto"
-        >
-          <Plus className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
-          <span>Formalizar Nueva Reserva</span>
-        </motion.button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            disabled={isExportingExcel}
+            onClick={handleExportExcel}
+            className="px-4 py-2.5 text-xs font-mono tracking-wider uppercase bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] flex items-center gap-2 disabled:opacity-50"
+            title="Descargar consolidado oficial en Excel (Apache POI)"
+          >
+            <Download className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+            <span>{isExportingExcel ? 'Exportando...' : 'Exportar Excel'}</span>
+          </button>
+
+          <button
+            onClick={() => setIsOpenNewModal(true)}
+            className="px-5 py-2.5 text-xs font-sans-editorial font-semibold tracking-wider uppercase bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] flex items-center gap-2 shadow-[var(--shadow-sm)]"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Formalizar Nueva Reserva</span>
+          </button>
+        </div>
       </div>
 
       {/* Orders List Table */}
-      <div className="border border-[var(--border-subtle)] bg-[var(--surface-card)] overflow-hidden">
+      <div className="border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-sm)] overflow-hidden">
         <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CalendarCheck className="w-4 h-4 text-[var(--accent-gold)]" />
+            <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)]" />
             <h3 className="font-serif-editorial text-lg italic text-[var(--text-primary)]">
               Libro de Veladas & Contratos Registrados
             </h3>
@@ -263,7 +276,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   const item = order.items?.[0];
                   return (
                     <tr key={order.id} className="hover:bg-[var(--surface-elevated)] transition-colors">
-                      <td className="p-3.5 font-bold text-[var(--accent-gold)] tracking-wider">
+                      <td className="p-3.5 font-bold text-[var(--accent-gold-text)] tracking-wider">
                         {order.codigoContrato}
                       </td>
                       <td className="p-3.5 font-sans-editorial text-[var(--text-primary)] font-medium">
@@ -284,32 +297,43 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                       <td className="p-3.5 text-right font-serif-editorial text-sm italic font-medium text-[var(--text-primary)]">
                         S/ {order.subtotal.toFixed(2)}
                       </td>
-                      <td className="p-3.5 text-right text-[var(--accent-sage)]">
+                      <td className="p-3.5 text-right text-[var(--accent-sage)] font-semibold">
                         S/ {order.montoGarantiaTotal.toFixed(2)}
                       </td>
                       <td className="p-3.5 text-center">
-                        <span className={`px-2 py-0.5 text-[9px] uppercase tracking-wider font-mono border ${
-                          order.estado === 'CONFIRMADA' ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold)] border-[var(--accent-gold)]/40' :
-                          order.estado === 'EN_ALQUILER' || order.estado === 'EN_ALQUILAR' ? 'bg-[#5C1E26]/20 text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/40' :
-                          order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA' ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40' :
-                          'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                        <span className={`px-2 py-0.5 text-[9px] uppercase tracking-wider font-mono border inline-block ${
+                          order.estado === 'CONFIRMADA'
+                            ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
+                            : order.estado === 'EN_ALQUILER' || order.estado === 'EN_ALQUILAR'
+                            ? 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
+                            : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA'
+                            ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/45'
+                            : 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]'
                         }`}>
-                          {order.estado === 'CONFIRMADA' ? 'Confirmada' : order.estado === 'EN_ALQUILAR' ? 'En Velada' : order.estado}
+                          {order.estado === 'CONFIRMADA'
+                            ? 'Confirmada'
+                            : order.estado === 'EN_ALQUILAR' || order.estado === 'EN_ALQUILER'
+                            ? 'En Velada'
+                            : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA'
+                            ? 'En Vaporizado'
+                            : order.estado}
                         </span>
                       </td>
                       <td className="p-3.5 text-center">
                         <div className="flex items-center justify-center gap-2">
                           <button
                             onClick={() => onDownloadPdf?.(order)}
-                            className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold)] transition-all"
+                            className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] bg-[var(--surface-card)]"
                             title="Descargar Contrato Notarial & Recibo de Custodia"
+                            aria-label="Descargar Contrato PDF"
                           >
                             <FileText className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => onSendWhatsApp?.(order)}
-                            className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--text-secondary)] hover:text-[var(--accent-sage)] transition-all"
+                            className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--text-secondary)] hover:text-[var(--accent-sage)] bg-[var(--surface-card)]"
                             title="Enviar Notificación de Concierge por WhatsApp"
+                            aria-label="Enviar por WhatsApp"
                           >
                             <Send className="w-3.5 h-3.5" />
                           </button>
@@ -327,18 +351,18 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       {/* New Order Modal with Gala Calendar and Bespoke Sastrería */}
       <AnimatePresence>
         {isOpenNewModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
             <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.3, ease: [0.25, 1, 0.5, 1] }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-2xl p-6 relative max-h-[92vh] overflow-y-auto space-y-6 shadow-2xl"
+              initial={{ transform: 'scale(0.96)', opacity: 0 }}
+              animate={{ transform: 'scale(1)', opacity: 1 }}
+              exit={{ transform: 'scale(0.96)', opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-2xl p-6 relative max-h-[92vh] overflow-y-auto space-y-6 shadow-[var(--shadow-lg)]"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold)]">
+                  <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)]">
                     Atelier I.G.A.V. · Protocolo Notarial
                   </p>
                   <h3 className="font-serif-editorial text-2xl italic text-[var(--text-primary)]">
@@ -347,7 +371,8 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 </div>
                 <button
                   onClick={() => setIsOpenNewModal(false)}
-                  className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -400,7 +425,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-[var(--accent-gold)]" />
+                      <Calendar className="w-4 h-4 text-[var(--accent-gold-text)]" />
                       <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
                         Agenda de Fechas Ceremoniales
                       </span>
@@ -420,7 +445,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         required
                         value={fechaEntrega}
                         onChange={(e) => setFechaEntrega(e.target.value)}
-                        className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                        className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                     <div>
@@ -432,7 +457,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         required
                         value={fechaDevolucion}
                         onChange={(e) => setFechaDevolucion(e.target.value)}
-                        className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                        className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                   </div>
@@ -449,13 +474,13 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 {/* Bespoke Fit / Sastrería Fina Section */}
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-3">
                   <div className="flex items-center gap-2">
-                    <Scissors className="w-4 h-4 text-[var(--accent-gold)]" />
+                    <Scissors className="w-4 h-4 text-[var(--accent-gold-text)]" />
                     <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
                       Ajustes de Taller · Medidas de Atelier (Bespoke)
                     </span>
                   </div>
 
-                  <p className="text-[11px] text-[var(--text-secondary)] font-light leading-relaxed">
+                  <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial leading-relaxed">
                     Nuestra maestra costurera aplicará un hilván temporal invisible en el forro para adaptar la caída a su fisonomía sin alterar el corte original.
                   </p>
 
@@ -466,7 +491,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         type="number"
                         value={bustoCm}
                         onChange={(e) => setBustoCm(Number(e.target.value))}
-                        className="w-full px-2 py-1.5 bg-transparent border border-[var(--border-subtle)] text-center font-mono focus:border-[var(--accent-gold)]"
+                        className="w-full px-2 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-center font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                     <div>
@@ -475,7 +500,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         type="number"
                         value={cinturaCm}
                         onChange={(e) => setCinturaCm(Number(e.target.value))}
-                        className="w-full px-2 py-1.5 bg-transparent border border-[var(--border-subtle)] text-center font-mono focus:border-[var(--accent-gold)]"
+                        className="w-full px-2 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-center font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                     <div>
@@ -484,7 +509,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         type="number"
                         value={caderaCm}
                         onChange={(e) => setCaderaCm(Number(e.target.value))}
-                        className="w-full px-2 py-1.5 bg-transparent border border-[var(--border-subtle)] text-center font-mono focus:border-[var(--accent-gold)]"
+                        className="w-full px-2 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-center font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                     <div>
@@ -493,17 +518,17 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         type="number"
                         value={alturaConTaconCm}
                         onChange={(e) => setAlturaConTaconCm(Number(e.target.value))}
-                        className="w-full px-2 py-1.5 bg-transparent border border-[var(--border-subtle)] text-center font-mono focus:border-[var(--accent-gold)]"
+                        className="w-full px-2 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-center font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                   </div>
 
-                  <label className="flex items-center gap-2 pt-2 cursor-pointer text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                  <label className="flex items-center gap-2 pt-2 cursor-pointer text-[11px] font-sans-editorial text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
                     <input
                       type="checkbox"
                       checked={solicitarConserjeSastre}
                       onChange={(e) => setSolicitarConserjeSastre(e.target.checked)}
-                      className="accent-[#C4A47C]"
+                      className="accent-[var(--accent-gold)]"
                     />
                     <span>Deseo asistencia privada de sastre en suite 24 horas antes para el vaporizado final.</span>
                   </label>
@@ -513,13 +538,13 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 <div className="border-t border-[var(--border-subtle)] pt-3 flex items-center justify-between text-xs font-mono">
                   <div>
                     <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Tasa de Custodia:</span>
-                    <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold)]">
+                    <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
                       S/ {selectedGarment ? Number(selectedGarment.precioAlquiler).toFixed(2) : '280.00'}
                     </span>
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Fianza Retornable:</span>
-                    <span className="font-mono text-xs text-[var(--accent-sage)]">
+                    <span className="font-mono text-xs font-semibold text-[var(--accent-sage)]">
                       S/ {selectedGarment ? Number(selectedGarment.depositoGarantia).toFixed(2) : '100.00'}
                     </span>
                   </div>
@@ -530,17 +555,17 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsOpenNewModal(false)}
-                    className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono"
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono uppercase tracking-wider"
                   >
                     Cerrar
                   </button>
                   <button
                     type="submit"
                     disabled={collisionResult.isCollision}
-                    className={`px-5 py-2 text-xs font-mono font-medium tracking-wider uppercase transition-all ${
+                    className={`px-5 py-2 text-xs font-mono font-semibold tracking-wider uppercase ${
                       collisionResult.isCollision
                         ? 'bg-[var(--surface-elevated)] text-[var(--text-tertiary)] border border-[var(--border-subtle)] cursor-not-allowed'
-                        : 'bg-[var(--accent-gold)] text-[#151413] hover:bg-[#B39167]'
+                        : 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)]'
                     }`}
                   >
                     Confirmar Custodia en MySQL

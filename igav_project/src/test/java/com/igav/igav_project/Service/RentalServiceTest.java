@@ -104,7 +104,6 @@ class RentalServiceTest {
     }
 
     @Test
-        @SuppressWarnings("null")
     void createRentalRejectsAnOverlappingRental() {
         LocalDateTime start = LocalDateTime.now().plusDays(1);
         LocalDateTime end = start.plusDays(2);
@@ -135,7 +134,6 @@ class RentalServiceTest {
     }
 
         @Test
-        @SuppressWarnings("null")
         void createRentalConvertsReservationAndMarksInventoryAsRented() {
                 LocalDateTime start = LocalDateTime.now().plusDays(1);
                 LocalDateTime end = start.plusDays(2);
@@ -203,6 +201,7 @@ class RentalServiceTest {
         }
 
     @Test
+<<<<<<< Updated upstream
         @SuppressWarnings("null")
         void createDirectRentalMarksInventoryAsRentedWithoutReservation() {
                 LocalDateTime out = LocalDateTime.now();
@@ -265,6 +264,8 @@ class RentalServiceTest {
 
     @Test
         @SuppressWarnings("null")
+=======
+>>>>>>> Stashed changes
     void returnAppliesCashGuaranteeAndSendsDamagedGarmentToMaintenance() {
         Tenant tenant = org.mockito.Mockito.mock(Tenant.class);
         when(tenant.getId()).thenReturn(3L);
@@ -343,7 +344,6 @@ class RentalServiceTest {
     }
 
     @Test
-        @SuppressWarnings("null")
     void returnWithoutDamageSendsGarmentToLaundryForTwentyFourHours() {
         Tenant tenant = org.mockito.Mockito.mock(Tenant.class);
         when(tenant.getId()).thenReturn(3L);
@@ -403,7 +403,6 @@ class RentalServiceTest {
     }
 
     @Test
-        @SuppressWarnings("null")
     void returnWithCleanGarmentMakesInventoryAvailable() {
         Tenant tenant = org.mockito.Mockito.mock(Tenant.class);
         when(tenant.getId()).thenReturn(3L);

@@ -46,7 +46,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${cinzel.variable} ${cormorant.variable} ${plusJakarta.variable} h-full antialiased selection:bg-[#C4A47C]/30 selection:text-[#1A1817] dark:selection:text-[#EDE9E1]`}
+      className={`${geistSans.variable} ${geistMono.variable} ${cinzel.variable} ${cormorant.variable} ${plusJakarta.variable} h-full antialiased selection:bg-[var(--accent-gold-light)] selection:text-[var(--text-primary)]`}
     >
       <body className="min-h-full flex flex-col font-sans-editorial" suppressHydrationWarning>
         <Providers>{children}</Providers>

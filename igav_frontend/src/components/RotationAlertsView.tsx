@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertTriangle, RotateCcw, ShieldAlert, CheckCircle2, Shirt, Sparkles } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { RotateCcw, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
 import { toast } from 'sonner';
 
@@ -39,14 +38,14 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="px-3.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)]">
+          <div className="px-3.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] text-[11px] font-mono text-[var(--text-secondary)]">
             <span className="text-[var(--accent-burgundy)] font-bold">{alertGarments.length}</span> piezas bajo observación
           </div>
         </div>
       </div>
 
       {alertGarments.length === 0 ? (
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-12 text-center space-y-3 max-w-xl mx-auto">
+        <div className="editorial-card p-12 text-center space-y-3 max-w-xl mx-auto">
           <div className="w-12 h-12 border border-[var(--accent-sage)]/40 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] mx-auto flex items-center justify-center">
             <CheckCircle2 className="w-6 h-6 stroke-[1.5]" />
           </div>
@@ -65,7 +64,7 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
             return (
               <div
                 key={garment.id}
-                className="bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-burgundy)] transition-all duration-300 p-5 space-y-4 flex flex-col justify-between"
+                className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] hover:border-[var(--accent-burgundy)] transition-colors p-5 space-y-4 flex flex-col justify-between"
               >
                 <div className="space-y-4">
                   <div className="flex items-start gap-4">
@@ -77,7 +76,7 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                       />
                     </div>
                     <div className="space-y-1 min-w-0">
-                      <span className="text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border border-[var(--accent-burgundy)]/40 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] inline-block">
+                      <span className="text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border border-[var(--accent-burgundy)]/45 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] inline-block font-semibold">
                         {garment.codigoUnico}
                       </span>
                       <h4 className="font-serif-editorial text-base text-[var(--text-primary)] font-medium truncate">
@@ -97,9 +96,9 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="w-full bg-[var(--border-subtle)] h-1 rounded-full overflow-hidden">
+                    <div className="w-full bg-[var(--border-subtle)] h-1.5 overflow-hidden">
                       <div
-                        className="bg-[var(--accent-burgundy)] h-full transition-all duration-500"
+                        className="bg-[var(--accent-burgundy)] h-full transition-[width] duration-300"
                         style={{ width: `${usagePercent}%` }}
                       />
                     </div>
@@ -111,28 +110,26 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                  <motion.button
-                    whileTap={{ scale: 0.98 }}
+                  <button
                     onClick={() => {
                       onResetWear(garment.id);
                       toast.success(`Contador de usos de "${garment.nombre}" restablecido tras restauración.`);
                     }}
-                    className="flex-1 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold)] font-sans-editorial text-xs font-semibold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] font-sans-editorial text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Certificar Restauración</span>
-                  </motion.button>
+                  </button>
 
-                  <motion.button
-                    whileTap={{ scale: 0.98 }}
+                  <button
                     onClick={() => {
                       onRetireGarment(garment.id);
                       toast.info(`Pieza "${garment.nombre}" archivada permanentemente.`);
                     }}
-                    className="px-3 py-2 border border-[var(--accent-burgundy)]/40 text-[var(--accent-burgundy)] hover:bg-[var(--accent-burgundy-light)] font-mono text-xs uppercase tracking-wider transition-colors"
+                    className="px-3 py-2 border border-[var(--accent-burgundy)]/45 text-[var(--accent-burgundy)] hover:bg-[var(--accent-burgundy-light)] font-mono text-xs uppercase tracking-wider"
                   >
                     Archivar
-                  </motion.button>
+                  </button>
                 </div>
               </div>
             );

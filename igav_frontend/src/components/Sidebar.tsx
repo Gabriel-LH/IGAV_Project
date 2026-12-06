@@ -1,14 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   X,
-  LayoutDashboard, 
-  Shirt, 
-  CalendarCheck, 
-  Sparkles, 
-  AlertTriangle, 
-  Clock, 
+  LayoutDashboard,
+  Shirt,
+  CalendarCheck,
+  Sparkles,
+  AlertTriangle,
+  Clock,
   Users,
   Building2,
   Shield,
@@ -41,8 +41,8 @@ export const roleAccessMap: Record<string, TabType[]> = {
   ENCARGADO_TINTORERIA: ['dashboard', 'garments', 'laundry', 'alerts']
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({ 
-  activeTab, 
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
   setActiveTab,
   rotationAlertCount,
   laundryCount,
@@ -53,18 +53,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isMobileOpen = false,
   onCloseMobile
 }) => {
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
+
   const allMenuItems = [
     {
       id: 'dashboard' as TabType,
       label: 'Salón Principal',
       icon: LayoutDashboard,
-      badge: null
+      badge: null,
+      badgeColor: ''
     },
     {
       id: 'garments' as TabType,
       label: 'Archivo de Vestuario',
       icon: Shirt,
-      badge: null
+      badge: null,
+      badgeColor: ''
     },
     {
       id: 'customers' as TabType,
@@ -77,34 +88,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'orders' as TabType,
       label: 'Contratos de Custodia',
       icon: CalendarCheck,
-      badge: null
+      badge: null,
+      badgeColor: ''
     },
     {
       id: 'tailoring' as TabType,
       label: 'Taller & Entalle Fino',
       icon: Scissors,
       badge: tailoringCount > 0 ? tailoringCount : null,
-      badgeColor: 'bg-[var(--accent-gold-light)] text-[var(--accent-gold)] border-[var(--accent-gold)]/30'
+      badgeColor: 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/40'
     },
     {
       id: 'laundry' as TabType,
       label: 'Vaporizado & Cuidados',
       icon: Clock,
       badge: laundryCount > 0 ? laundryCount : null,
-      badgeColor: 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/30'
+      badgeColor: 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/35'
     },
     {
       id: 'alerts' as TabType,
       label: 'Inspección de Fibras',
       icon: AlertTriangle,
       badge: rotationAlertCount > 0 ? rotationAlertCount : null,
-      badgeColor: 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/30'
+      badgeColor: 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/35'
     },
     {
       id: 'stores' as TabType,
       label: 'Ateliers & Sedes',
       icon: Building2,
-      badge: null
+      badge: null,
+      badgeColor: ''
     },
     {
       id: 'users' as TabType,
@@ -123,13 +136,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* 1. Desktop Sidebar */}
-      <aside className="w-64 shrink-0 bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between hidden md:flex sticky top-[57px] sm:top-[61px] h-[calc(100vh-57px)] sm:h-[calc(100vh-61px)] self-start overflow-y-auto z-30 transition-colors duration-300">
+      <aside className="w-64 shrink-0 bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between hidden md:flex sticky top-[57px] sm:top-[61px] h-[calc(100vh-57px)] sm:h-[calc(100vh-61px)] self-start overflow-y-auto z-30 transition-[background-color,border-color] duration-200">
         <div className="space-y-6">
           {/* Role Badge Indicator */}
           <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center justify-between">
             <div className="flex items-center gap-2">
               {normalizedRole.includes('ADMIN') ? (
-                <Crown className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
+                <Crown className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
               ) : normalizedRole.includes('TINTORERIA') ? (
                 <Clock className="w-3.5 h-3.5 text-[var(--accent-burgundy)]" />
               ) : (
@@ -153,27 +166,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
-                  <motion.button
+                  <button
                     key={item.id}
-                    whileTap={{ scale: 0.98 }}
                     onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-mono transition-all duration-200 border ${
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-mono border ${
                       isActive
-                        ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-gold)] font-medium shadow-sm'
+                        ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-gold)] font-medium shadow-[var(--shadow-sm)]'
                         : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--accent-gold)]' : 'text-[var(--text-tertiary)]'}`} />
+                      <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[var(--accent-gold-text)]' : 'text-[var(--text-tertiary)]'}`} />
                       <span className="font-sans-editorial text-xs">{item.label}</span>
                     </div>
 
                     {item.badge !== null && (
-                      <span className={`px-1.5 py-0.2 text-[9px] font-mono border ${item.badgeColor}`}>
+                      <span className={`px-1.5 py-0.5 text-[9px] font-mono border ${item.badgeColor}`}>
                         {item.badge}
                       </span>
                     )}
-                  </motion.button>
+                  </button>
                 );
               })}
             </nav>
@@ -200,24 +212,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+              className="fixed inset-0 bg-black/60 backdrop-blur-md"
             />
 
             {/* Sliding Drawer Content */}
             <motion.div
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="relative w-72 max-w-[85vw] bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-5 flex flex-col justify-between h-full z-10 shadow-2xl overflow-y-auto"
+              initial={{ transform: 'translateX(-100%)' }}
+              animate={{ transform: 'translateX(0%)' }}
+              exit={{ transform: 'translateX(-100%)' }}
+              transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
+              className="relative w-72 max-w-[85vw] bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-5 flex flex-col justify-between h-full z-10 shadow-[var(--shadow-lg)] overflow-y-auto"
             >
               <div className="space-y-6">
                 {/* Header with Close */}
                 <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
                   <div>
                     <h2 className="font-cinzel text-sm font-bold tracking-wider text-[var(--text-primary)]">
-                      I.G.A.V. <span className="font-serif-editorial italic text-[var(--accent-gold)]">Atelier</span>
+                      I.G.A.V. <span className="font-serif-editorial italic text-[var(--accent-gold-text)]">Atelier</span>
                     </h2>
                     <p className="text-[9px] font-mono text-[var(--text-secondary)]">Salones Privados</p>
                   </div>
@@ -233,7 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {/* Role Badge Indicator */}
                 <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Crown className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
+                    <Crown className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
                     <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                       {normalizedRole.replace('_', ' ')}
                     </span>
@@ -252,21 +265,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       const Icon = item.icon;
                       const isActive = activeTab === item.id;
                       return (
-                        <motion.button
+                        <button
                           key={item.id}
-                          whileTap={{ scale: 0.98 }}
                           onClick={() => {
                             setActiveTab(item.id);
                             onCloseMobile?.();
                           }}
-                          className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-mono transition-all duration-200 border ${
+                          className={`w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-mono border ${
                             isActive
-                              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--accent-gold)]/60 border-l-4 border-l-[var(--accent-gold)] font-medium shadow-sm'
+                              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] border-[var(--accent-gold)]/60 border-l-4 border-l-[var(--accent-gold)] font-medium shadow-[var(--shadow-sm)]'
                               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'
                           }`}
                         >
                           <div className="flex items-center gap-3">
-                            <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--accent-gold)]' : 'text-[var(--text-tertiary)]'}`} />
+                            <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--accent-gold-text)]' : 'text-[var(--text-tertiary)]'}`} />
                             <span className="font-sans-editorial text-xs tracking-wide">{item.label}</span>
                           </div>
 
@@ -275,7 +287,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               {item.badge}
                             </span>
                           )}
-                        </motion.button>
+                        </button>
                       );
                     })}
                   </nav>

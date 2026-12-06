@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Store as StoreIcon, Building2, MapPin, Phone, Shield, CheckCircle2, Plus, X, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { MapPin, Phone, CheckCircle2, Plus, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Store } from '../lib/types';
 import { toast } from 'sonner';
@@ -24,6 +24,19 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
   const [direccion, setDireccion] = useState('');
   const [telefono, setTelefono] = useState('');
   const [ciudad, setCiudad] = useState('Lima');
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isModalOpen]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +67,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
-            <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold)] font-medium">
+            <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
               Red de Salones & Sedes
             </span>
           </div>
@@ -66,14 +79,13 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
           </p>
         </div>
 
-        <motion.button
-          whileTap={{ scale: 0.98 }}
+        <button
           onClick={() => setIsModalOpen(true)}
-          className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[#1A1817] font-sans-editorial text-xs font-semibold tracking-wider uppercase transition-all shadow-sm flex items-center gap-2 self-start sm:self-auto"
+          className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Inaugurar Nueva Boutique</span>
-        </motion.button>
+        </button>
       </div>
 
       {/* Stores Grid */}
@@ -84,10 +96,10 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
           return (
             <div
               key={store.id}
-              className={`bg-[var(--surface-card)] border p-6 transition-all duration-300 space-y-4 flex flex-col justify-between ${
+              className={`bg-[var(--surface-card)] border p-6 transition-[border-color,box-shadow] duration-200 space-y-4 flex flex-col justify-between ${
                 isActive
-                  ? 'border-[var(--accent-gold)] shadow-md'
-                  : 'border-[var(--border-subtle)] hover:border-[var(--accent-gold)]/60'
+                  ? 'border-[var(--accent-gold)] shadow-[var(--shadow-md)]'
+                  : 'border-[var(--border-subtle)] shadow-[var(--shadow-sm)] hover:border-[var(--accent-gold)]/70'
               }`}
             >
               <div className="space-y-3">
@@ -98,7 +110,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                         {store.codigoTenant}
                       </span>
                       {store.esSedePrincipal && (
-                        <span className="text-[9px] font-mono uppercase tracking-widest px-2 py-0.5 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)] text-[var(--accent-gold)]">
+                        <span className="text-[9px] font-mono uppercase tracking-widest px-2 py-0.5 border border-[var(--accent-gold)]/45 bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] font-medium">
                           Sede Insignia
                         </span>
                       )}
@@ -109,21 +121,20 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                   </div>
 
                   {isActive ? (
-                    <span className="text-[10px] font-mono tracking-wider uppercase px-2.5 py-1 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/40 flex items-center gap-1">
+                    <span className="text-[10px] font-mono tracking-wider uppercase px-2.5 py-1 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/45 flex items-center gap-1 font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Salón Activo</span>
                     </span>
                   ) : (
-                    <motion.button
-                      whileTap={{ scale: 0.96 }}
+                    <button
                       onClick={() => {
                         onSelectActiveStore(store.id);
                         toast.info(`Cambiado a contexto de sede: ${store.nombre}`);
                       }}
-                      className="text-xs font-mono tracking-wider uppercase px-3 py-1 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-gold)] transition-colors"
+                      className="text-xs font-mono tracking-wider uppercase px-3 py-1 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-gold)]"
                     >
                       Ingresar
-                    </motion.button>
+                    </button>
                   )}
                 </div>
 
@@ -151,16 +162,17 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
       {/* New Store Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
             <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-2xl relative"
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative"
             >
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
-                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold)]">
+                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
                     Expansión de Red
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
@@ -169,7 +181,8 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                 </div>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors"
+                  className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -186,7 +199,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                     placeholder="Boutique Nupcial Chacarilla"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
-                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                   />
                 </div>
 
@@ -200,7 +213,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                     placeholder="Calle Monterrey 320, Surco"
                     value={direccion}
                     onChange={(e) => setDireccion(e.target.value)}
-                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                   />
                 </div>
 
@@ -214,7 +227,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                       placeholder="+51 1 450 9900"
                       value={telefono}
                       onChange={(e) => setTelefono(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
 
@@ -226,7 +239,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                       type="text"
                       value={ciudad}
                       onChange={(e) => setCiudad(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                 </div>
@@ -235,13 +248,13 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[#1A1817] text-xs font-sans-editorial font-semibold uppercase tracking-wider transition-colors"
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
                     Registrar Boutique
                   </button>

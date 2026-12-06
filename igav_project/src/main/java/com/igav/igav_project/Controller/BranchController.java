@@ -61,7 +61,6 @@ public class BranchController {
      */
     @PostMapping
     @Operation(summary = "Registrar nueva tienda/sede", description = "Crea una nueva sede multi-tenant (RF-01)")
-    @SuppressWarnings("null")
     public ResponseEntity<Branch> createBranch(@RequestBody CreateBranchDTO request) {
         if (request.tenantId() == null || request.code() == null || request.code().isBlank()
                 || request.name() == null || request.name().isBlank()) {

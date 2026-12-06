@@ -59,7 +59,6 @@ public class RentalReturnService {
     }
 
     @Transactional
-    @SuppressWarnings("null")
     public RentalResponseDTO processReturn(Long rentalId, RentalReturnRequestDTO request) {
         if (rentalId == null) {
             throw new IllegalArgumentException("El ID del alquiler es obligatorio.");

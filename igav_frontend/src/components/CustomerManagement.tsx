@@ -1,20 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
-  Users, 
-  Search, 
-  Plus, 
-  Star, 
-  Phone, 
-  Mail, 
-  MapPin, 
+import React, { useState, useEffect } from 'react';
+import {
+  Search,
+  Plus,
+  Phone,
+  Mail,
+  MapPin,
   X,
-  Crown,
-  Sparkles,
-  ArrowRight,
-  ShieldCheck,
-  UserCheck
+  ArrowRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Customer } from '../lib/types';
@@ -45,9 +39,22 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   const [direccion, setDireccion] = useState('');
   const [categoriaCliente, setCategoriaCliente] = useState<'VIP' | 'FRECUENTE' | 'REGULAR'>('REGULAR');
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isModalOpen]);
+
   const filteredCustomers = customers.filter((c) => {
-    const matchesSearch = c.nombreCompleto.toLowerCase().includes(search.toLowerCase()) || 
-                          c.numeroDocumento.includes(search) || 
+    const matchesSearch = c.nombreCompleto.toLowerCase().includes(search.toLowerCase()) ||
+                          c.numeroDocumento.includes(search) ||
                           c.email.toLowerCase().includes(search.toLowerCase());
     const matchesCat = categoryFilter === 'ALL' || c.categoriaCliente === categoryFilter;
     return matchesSearch && matchesCat;
@@ -75,7 +82,6 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     setIsModalOpen(false);
     toast.success(`Huésped "${nombres} ${apellidos}" incorporado al Directorio.`);
 
-    // Reset
     setNumeroDocumento('');
     setNombres('');
     setApellidos('');
@@ -91,7 +97,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
-            <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold)] font-medium">
+            <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)] font-medium">
               Directorio de Huéspedes
             </span>
           </div>
@@ -103,19 +109,18 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           </p>
         </div>
 
-        <motion.button
-          whileTap={{ scale: 0.98 }}
+        <button
           onClick={() => setIsModalOpen(true)}
-          className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[#1A1817] font-sans-editorial text-xs font-semibold tracking-wider uppercase transition-all shadow-sm flex items-center gap-2 self-start sm:self-auto"
+          className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Registrar Nuevo Huésped</span>
-        </motion.button>
+        </button>
       </div>
 
       {/* Metrics Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 hover:border-[var(--accent-gold)] transition-colors">
+        <div className="editorial-card p-5">
           <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
             Huéspedes en Registro
           </span>
@@ -127,11 +132,11 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           </p>
         </div>
 
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 hover:border-[var(--accent-gold)] transition-colors">
+        <div className="editorial-card p-5">
           <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
             Círculo de Honor VIP
           </span>
-          <h3 className="font-serif-editorial text-3xl text-[var(--accent-gold)] font-light mt-1">
+          <h3 className="font-serif-editorial text-3xl text-[var(--accent-gold-text)] font-light mt-1">
             {customers.filter(c => c.categoriaCliente === 'VIP' || c.categoriaCliente === 'FRECUENTE').length}
           </h3>
           <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial mt-1">
@@ -139,7 +144,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           </p>
         </div>
 
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 hover:border-[var(--accent-sage)] transition-colors">
+        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-5 hover:border-[var(--accent-sage)] transition-colors">
           <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
             Con Veladas Realizadas
           </span>
@@ -153,7 +158,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       </div>
 
       {/* Search and Category Filter */}
-      <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-4 flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="relative w-full md:w-96">
           <Search className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -176,10 +181,10 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
             <button
               key={tab.id}
               onClick={() => setCategoryFilter(tab.id)}
-              className={`px-3 py-1.5 text-xs font-mono tracking-wider uppercase transition-colors shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-mono tracking-wider uppercase shrink-0 border ${
                 categoryFilter === tab.id
-                  ? 'bg-[var(--accent-gold)] text-[#1A1817] font-semibold'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent hover:border-[var(--border-subtle)]'
+                  ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] border-[var(--accent-gold)] font-semibold'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-transparent hover:border-[var(--border-subtle)]'
               }`}
             >
               {tab.label}
@@ -200,16 +205,16 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           return (
             <div
               key={customer.id}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 hover:border-[var(--accent-gold)] transition-all duration-300 flex flex-col justify-between group space-y-4"
+              className="editorial-card p-5 flex flex-col justify-between group space-y-4"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)] flex items-center justify-center font-serif-editorial text-sm font-semibold text-[var(--accent-gold)] tracking-wider">
+                    <div className="w-11 h-11 border border-[var(--accent-gold)]/45 bg-[var(--accent-gold-light)] flex items-center justify-center font-serif-editorial text-sm font-semibold text-[var(--accent-gold-text)] tracking-wider">
                       {initials}
                     </div>
                     <div>
-                      <h4 className="font-serif-editorial text-base text-[var(--text-primary)] font-medium group-hover:text-[var(--accent-gold)] transition-colors">
+                      <h4 className="font-serif-editorial text-base text-[var(--text-primary)] font-medium group-hover:text-[var(--accent-gold-text)] transition-colors">
                         {customer.nombreCompleto}
                       </h4>
                       <p className="text-[10px] font-mono text-[var(--text-tertiary)] uppercase tracking-wider">
@@ -220,7 +225,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
 
                   <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
                     customer.categoriaCliente === 'VIP'
-                      ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold)] border-[var(--accent-gold)]/40'
+                      ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
                       : customer.categoriaCliente === 'FRECUENTE'
                       ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
                       : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
@@ -252,14 +257,13 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 </span>
 
                 {onSelectCustomerForOrder && (
-                  <motion.button
-                    whileTap={{ scale: 0.96 }}
+                  <button
                     onClick={() => onSelectCustomerForOrder(customer)}
-                    className="text-xs font-mono uppercase tracking-wider text-[var(--accent-gold)] hover:text-[var(--accent-gold-hover)] flex items-center gap-1"
+                    className="text-xs font-mono uppercase tracking-wider text-[var(--accent-gold-text)] hover:underline font-medium flex items-center gap-1"
                   >
                     <span>Iniciar Contrato</span>
                     <ArrowRight className="w-3 h-3" />
-                  </motion.button>
+                  </button>
                 )}
               </div>
             </div>
@@ -270,16 +274,17 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       {/* New Customer Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
             <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-2xl relative"
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative"
             >
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
-                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold)]">
+                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
                     Inscripción en Directorio
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
@@ -288,7 +293,8 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 </div>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors"
+                  className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -322,7 +328,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       placeholder="78901234"
                       value={numeroDocumento}
                       onChange={(e) => setNumeroDocumento(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                 </div>
@@ -338,7 +344,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       placeholder="Constanza"
                       value={nombres}
                       onChange={(e) => setNombres(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
 
@@ -352,7 +358,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       placeholder="De Almenara"
                       value={apellidos}
                       onChange={(e) => setApellidos(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                 </div>
@@ -367,7 +373,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       placeholder="+51 987 654 321"
                       value={telefono}
                       onChange={(e) => setTelefono(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
 
@@ -396,7 +402,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     placeholder="constanza@maison.pe"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                   />
                 </div>
 
@@ -409,7 +415,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     placeholder="Av. Los Eucaliptos 450, San Isidro"
                     value={direccion}
                     onChange={(e) => setDireccion(e.target.value)}
-                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                   />
                 </div>
 
@@ -417,13 +423,13 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[#1A1817] text-xs font-sans-editorial font-semibold uppercase tracking-wider transition-colors"
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
                     Guardar Huésped
                   </button>

@@ -3,45 +3,78 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 :root, [data-theme="light"] {
+  color-scheme: light;
+
   /* Paleta Haute Couture Diurna (Alabastro, Lino, Tinta Japonesa, Oro Florentino) */
+  --background: #F6F4EE;
+  --foreground: #1A1817;
+  --primary: #C4A47C;
+
   --bg-main: #F6F4EE;
   --canvas-bg: #F6F4EE;
   --surface-elevated: #ECE8E1;
   --surface-card: #FFFFFF;
-  --card-bg: rgba(255, 255, 255, 0.92);
+  --surface-overlay: rgba(246, 244, 238, 0.92);
+  --card-bg: rgba(255, 255, 255, 0.94);
   --card-bg-hover: #FFFFFF;
 
   --text-primary: #1A1817;
-  --text-secondary: #7C756D;
-  --text-tertiary: #A29B91;
+  --text-secondary: #5C564F;
+  --text-tertiary: #6E675F;
+  --ink-on-gold: #1A1817;
+  --text-on-solid: #F6F4EE;
 
   --border-color: #D8D1C5;
-  --border-color-hover: #C4A47C;
+  --border-color-hover: #B39167;
   --border-subtle: #D8D1C5;
   --glass-border: #D8D1C5;
-  --glass-bg: rgba(246, 244, 238, 0.90);
+  --glass-bg: rgba(246, 244, 238, 0.92);
 
-  /* Acentos de Lujo Silencioso */
+  /* Acentos de Lujo Silencioso (Separación Superficie vs Texto WCAG AA >= 4.5:1) */
   --accent-gold: #C4A47C;
   --accent-gold-hover: #B39167;
-  --accent-gold-light: rgba(196, 164, 124, 0.14);
-  --accent-burgundy: #5C1E26;
-  --accent-burgundy-light: rgba(92, 30, 38, 0.12);
-  --accent-sage: #435245;
-  --accent-sage-light: rgba(67, 82, 69, 0.12);
+  --accent-gold-text: #85623A;
+  --accent-gold-light: rgba(196, 164, 124, 0.15);
 
-  --accent-emerald: #435245;
-  --accent-emerald-light: rgba(67, 82, 69, 0.12);
+  --accent-burgundy: #5C1E26;
+  --accent-burgundy-solid: #5C1E26;
+  --accent-burgundy-light: rgba(92, 30, 38, 0.10);
+
+  --accent-sage: #3B4A3E;
+  --accent-sage-solid: #3B4A3E;
+  --accent-sage-light: rgba(59, 74, 62, 0.11);
+
+  --accent-emerald: #3B4A3E;
+  --accent-emerald-light: rgba(59, 74, 62, 0.11);
   --accent-purple: #5C1E26;
-  --accent-purple-light: rgba(92, 30, 38, 0.12);
+  --accent-purple-light: rgba(92, 30, 38, 0.10);
   --accent-rose: #5C1E26;
-  --accent-rose-light: rgba(92, 30, 38, 0.12);
+  --accent-rose-light: rgba(92, 30, 38, 0.10);
+
+  /* Badges sobre fotografía editorial (siempre alto contraste) */
+  --photo-overlay-dark: rgba(21, 20, 19, 0.82);
+  --photo-overlay-text: #F6F4EE;
+  --photo-badge-sage: rgba(59, 74, 62, 0.90);
+  --photo-badge-burgundy: rgba(92, 30, 38, 0.90);
+  --photo-badge-gold-text: #E5C9A4;
+
+  /* Papel contractual A4 (fiel a impresión) */
+  --paper-bg: #FAF8F5;
+  --paper-surface: #F1EDE6;
+  --paper-border: #D4CEC3;
+  --paper-ink: #1A1817;
+  --paper-muted: #57524B;
 
   /* Sombras Materiales Sutiles */
-  --shadow-sm: 0 1px 3px rgba(26, 24, 23, 0.04);
-  --shadow-md: 0 12px 32px -6px rgba(26, 24, 23, 0.06);
-  --shadow-lg: 0 24px 48px -12px rgba(26, 24, 23, 0.09);
-  --shadow-editorial: 0 20px 40px -15px rgba(26, 24, 23, 0.05);
+  --shadow-sm: 0 1px 3px rgba(26, 24, 23, 0.05);
+  --shadow-md: 0 12px 32px -6px rgba(26, 24, 23, 0.08);
+  --shadow-lg: 0 24px 48px -12px rgba(26, 24, 23, 0.12);
+  --shadow-editorial: 0 20px 40px -15px rgba(26, 24, 23, 0.06);
+
+  /* Curvas de Animación de Ingeniería de Diseño */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --font-serif: var(--font-cormorant-var), 'Cormorant Garamond', Georgia, serif;
   --font-sans: var(--font-jakarta-var), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -49,48 +82,62 @@
 }
 
 [data-theme="dark"] {
-  /* Paleta Haute Couture Nocturna / Galeria Privada (Carbon Obsidiana, Basalto, Bronce Mate) */
-  --bg-main: #151413;
-  --canvas-bg: #151413;
-  --surface-elevated: #1E1C1A;
+  color-scheme: dark;
+
+  /* Paleta Haute Couture Nocturna / Galería Privada (Carbón Obsidiana, Basalto, Bronce Mate) */
+  --background: #121110;
+  --foreground: #EDE9E1;
+  --primary: #D4B58E;
+
+  --bg-main: #121110;
+  --canvas-bg: #121110;
+  --surface-elevated: #23201E;
   --surface-card: #1A1817;
-  --card-bg: rgba(26, 24, 23, 0.88);
+  --surface-overlay: rgba(18, 17, 16, 0.88);
+  --card-bg: rgba(26, 24, 23, 0.90);
   --card-bg-hover: #22201E;
 
   --text-primary: #EDE9E1;
-  --text-secondary: #968F85;
-  --text-tertiary: #676159;
+  --text-secondary: #A8A096;
+  --text-tertiary: #91897F;
+  --ink-on-gold: #151413;
+  --text-on-solid: #F6F4EE;
 
-  --border-color: #2A2724;
+  --border-color: #2E2A27;
   --border-color-hover: #D4B58E;
-  --border-subtle: #2A2724;
-  --glass-border: #2A2724;
-  --glass-bg: rgba(21, 20, 19, 0.88);
+  --border-subtle: #2E2A27;
+  --glass-border: #2E2A27;
+  --glass-bg: rgba(18, 17, 16, 0.88);
 
-  /* Acentos de Lujo Silencioso */
+  /* Acentos de Lujo Silencioso calibrados para contraste >= 4.5:1 sobre obsidiana */
   --accent-gold: #D4B58E;
   --accent-gold-hover: #E5C9A4;
-  --accent-gold-light: rgba(212, 181, 142, 0.15);
-  --accent-burgundy: #7A2833;
-  --accent-burgundy-light: rgba(122, 40, 51, 0.2);
-  --accent-sage: #5F7362;
-  --accent-sage-light: rgba(95, 115, 98, 0.2);
+  --accent-gold-text: #D4B58E;
+  --accent-gold-light: rgba(212, 181, 142, 0.14);
 
-  --accent-emerald: #5F7362;
-  --accent-emerald-light: rgba(95, 115, 98, 0.2);
-  --accent-purple: #7A2833;
-  --accent-purple-light: rgba(122, 40, 51, 0.2);
-  --accent-rose: #7A2833;
-  --accent-rose-light: rgba(122, 40, 51, 0.2);
+  --accent-burgundy: #E07A86;
+  --accent-burgundy-solid: #7A2833;
+  --accent-burgundy-light: rgba(122, 40, 51, 0.26);
+
+  --accent-sage: #8FA893;
+  --accent-sage-solid: #4A5D4E;
+  --accent-sage-light: rgba(95, 115, 98, 0.22);
+
+  --accent-emerald: #8FA893;
+  --accent-emerald-light: rgba(95, 115, 98, 0.22);
+  --accent-purple: #E07A86;
+  --accent-purple-light: rgba(122, 40, 51, 0.26);
+  --accent-rose: #E07A86;
+  --accent-rose-light: rgba(122, 40, 51, 0.26);
 
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 12px 32px -4px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 24px 60px -8px rgba(0, 0, 0, 0.65);
   --shadow-editorial: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
 
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: 'Cinzel', serif;
+  --font-serif: var(--font-cormorant-var), 'Cormorant Garamond', Georgia, serif;
+  --font-sans: var(--font-jakarta-var), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: var(--font-cinzel-var), 'Cinzel', serif;
 }
 
 * {
@@ -103,7 +150,7 @@ body {
   font-family: var(--font-sans);
   min-height: 100vh;
   overflow-x: hidden;
-  transition: background-color 0.35s ease, color 0.35s ease;
+  transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out);
   letter-spacing: -0.012em;
 }
 
@@ -127,49 +174,65 @@ body {
   background: var(--bg-main);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(124, 117, 109, 0.3);
+  background: rgba(124, 117, 109, 0.35);
   border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(124, 117, 109, 0.5);
+  background: rgba(124, 117, 109, 0.55);
 }
 
 .glass-panel {
   background: var(--glass-bg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-sm);
-  transition: background-color 0.3s ease, border-color 0.3s ease;
+  transition: background-color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+}
+
+.editorial-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 220ms var(--ease-out), box-shadow 220ms var(--ease-out), background-color 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .editorial-card:hover {
+    border-color: var(--accent-gold);
+    box-shadow: var(--shadow-md);
+  }
 }
 
 .glass-card {
   background: var(--card-bg);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-sm);
-  transition: border-color 0.4s cubic-bezier(0.25, 1, 0.5, 1), transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.4s ease;
+  transition: border-color 220ms var(--ease-out), transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
 }
 
-.glass-card:hover {
-  border-color: var(--accent-gold);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .glass-card:hover {
+    border-color: var(--accent-gold);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
 }
 
 .gold-gradient-text {
-  color: var(--accent-gold);
+  color: var(--accent-gold-text);
   letter-spacing: 0.02em;
 }
 
 .gold-gradient-bg {
   background-color: var(--accent-gold);
-  color: #1A1817;
+  color: var(--ink-on-gold);
 }
 
 .badge-gold {
   background-color: var(--accent-gold-light);
-  color: var(--accent-gold);
-  border: 1px solid rgba(196, 164, 124, 0.3);
+  color: var(--accent-gold-text);
+  border: 1px solid rgba(196, 164, 124, 0.35);
   font-family: var(--font-sans);
   letter-spacing: 0.1em;
 }
@@ -177,7 +240,7 @@ body {
 .badge-emerald, .badge-sage {
   background-color: var(--accent-sage-light);
   color: var(--accent-sage);
-  border: 1px solid rgba(67, 82, 69, 0.3);
+  border: 1px solid rgba(95, 115, 98, 0.35);
   font-family: var(--font-sans);
   letter-spacing: 0.1em;
 }
@@ -185,7 +248,7 @@ body {
 .badge-rose, .badge-burgundy {
   background-color: var(--accent-burgundy-light);
   color: var(--accent-burgundy);
-  border: 1px solid rgba(92, 30, 38, 0.3);
+  border: 1px solid rgba(122, 40, 51, 0.35);
   font-family: var(--font-sans);
   letter-spacing: 0.1em;
 }
@@ -200,10 +263,26 @@ body {
   width: 100%;
 }
 
-/* Micro-interacciones & Refinamiento de Botones */
+/* Micro-interacciones & Refinamiento de Botones (Feedback táctil universal 140ms) */
+button:not(:disabled) {
+  transition: transform 140ms var(--ease-out), background-color 180ms ease, border-color 180ms ease, color 180ms ease, opacity 180ms ease;
+}
+
 button:not(:disabled):active {
-  transform: scale(0.98);
-  transition: transform 100ms ease-out;
+  transform: scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+  }
+
+  .glass-card:hover,
+  button:not(:disabled):active {
+    transform: none !important;
+  }
 }
 
 /* Reglas de Impresión y Generación de Contratos Notariales PDF */

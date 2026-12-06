@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "node run-dev.js dev",
-    "build": "next build",
-    "start": "next start",
+    "build": "node run-dev.js build",
+    "start": "node run-dev.js start",
     "lint": "eslint"
   },
   "dependencies": {

@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Clock, CheckCircle2, Sparkles, Feather, ShieldCheck } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Clock, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
 import { toast } from 'sonner';
 
@@ -35,14 +34,14 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="px-3.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-secondary)]">
+          <div className="px-3.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] text-[11px] font-mono text-[var(--text-secondary)]">
             <span className="text-[var(--accent-burgundy)] font-bold">{laundryGarments.length}</span> piezas en regeneración
           </div>
         </div>
       </div>
 
       {laundryGarments.length === 0 ? (
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-12 text-center space-y-3 max-w-xl mx-auto">
+        <div className="editorial-card p-12 text-center space-y-3 max-w-xl mx-auto">
           <div className="w-12 h-12 border border-[var(--accent-sage)]/40 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] mx-auto flex items-center justify-center">
             <CheckCircle2 className="w-6 h-6 stroke-[1.5]" />
           </div>
@@ -58,7 +57,7 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
           {laundryGarments.map((garment) => (
             <div
               key={garment.id}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 hover:border-[var(--accent-burgundy)] transition-all duration-300 space-y-4 flex flex-col justify-between"
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-5 hover:border-[var(--accent-burgundy)] transition-colors space-y-4 flex flex-col justify-between"
             >
               <div className="space-y-4">
                 <div className="flex items-start gap-4">
@@ -70,7 +69,7 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
                     />
                   </div>
                   <div className="space-y-1 min-w-0">
-                    <span className="text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border border-[var(--accent-burgundy)]/40 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] inline-block">
+                    <span className="text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border border-[var(--accent-burgundy)]/45 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] inline-block font-semibold">
                       {garment.codigoUnico}
                     </span>
                     <h4 className="font-serif-editorial text-base text-[var(--text-primary)] font-medium truncate">
@@ -84,7 +83,7 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
 
                 <div className="p-3.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2 text-xs">
                   <div className="flex justify-between items-center font-mono text-[11px]">
-                    <span className="flex items-center gap-1.5 text-[var(--accent-burgundy)]">
+                    <span className="flex items-center gap-1.5 text-[var(--accent-burgundy)] font-medium">
                       <Clock className="w-3.5 h-3.5 stroke-[1.5]" />
                       <span>Bloqueo Preventivo:</span>
                     </span>
@@ -98,17 +97,16 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
                 </div>
               </div>
 
-              <motion.button
-                whileTap={{ scale: 0.98 }}
+              <button
                 onClick={() => {
                   onReleaseGarment(garment.id);
                   toast.success(`Prenda "${garment.nombre}" certificada. Disponible nuevamente en el salón.`);
                 }}
-                className="w-full py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--accent-sage)] font-sans-editorial text-xs font-semibold tracking-wider uppercase transition-colors flex items-center justify-center gap-2"
+                className="w-full py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--accent-sage)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4 stroke-[1.5]" />
                 <span>Certificar Estado & Retornar a Salón</span>
-              </motion.button>
+              </button>
             </div>
           ))}
         </div>

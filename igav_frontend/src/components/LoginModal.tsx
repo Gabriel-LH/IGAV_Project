@@ -1,17 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
-  X, 
-  Lock, 
-  User as UserIcon, 
-  KeyRound, 
-  ShieldCheck, 
-  Sparkles, 
-  Building2, 
-  LogIn, 
-  CheckCircle2,
-  ArrowRight
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Lock,
+  User as UserIcon,
+  KeyRound,
+  ShieldCheck,
+  Sparkles,
+  LogIn
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -40,7 +37,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [password, setPassword] = useState('admin123');
   const [isLoading, setIsLoading] = useState(false);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const handleQuickFill = (user: string, pass: string) => {
     setUsername(user);
@@ -81,11 +85,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         onClose();
         return;
       }
-    } catch (err) {
-      console.warn('Backend REST en :8080 no respondió. Iniciando sesión en modo demo offline con JWT local simulado.');
+    } catch {
+      console.warn('Backend REST en :8080 no respondió. Iniciando sesión en modo demo offline.');
     }
 
-    // Modo local / demo si el backend no está corriendo en ese instante
     const isSuperAdmin = username.toLowerCase().includes('admin');
     const demoSession: AuthSession = {
       token: `jwt_simulated_${Date.now()}_igav_token_2026`,
@@ -106,123 +109,123 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative w-full max-w-md bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl overflow-hidden my-8"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-5 border-b border-stone-800 bg-stone-950/80">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-                <Lock className="w-5 h-5" />
+      {isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md overflow-y-auto">
+          <motion.div
+            initial={{ opacity: 0, transform: 'scale(0.96)' }}
+            animate={{ opacity: 1, transform: 'scale(1)' }}
+            exit={{ opacity: 0, transform: 'scale(0.96)' }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            className="relative w-full max-w-md bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-lg)] overflow-hidden my-8 text-[var(--text-primary)]"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)] flex items-center justify-center text-[var(--accent-gold-text)]">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-serif-editorial font-medium text-[var(--text-primary)] flex items-center gap-2">
+                    Autenticación de Salón
+                    <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/30">
+                      JWT RF-02
+                    </span>
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Acceso seguro a I.G.A.V. Atelier
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-serif font-bold text-stone-100 flex items-center gap-1.5">
-                  Autenticación Staff
-                  <span className="text-[10px] font-sans font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                    JWT RF-02
-                  </span>
-                </h3>
-                <p className="text-xs text-stone-400">
-                  Acceso seguro a I.G.A.V. Gala Management
-                </p>
-              </div>
-            </div>
 
-            <button
-              onClick={onClose}
-              className="p-2 text-stone-400 hover:text-stone-100 hover:bg-stone-800 rounded-xl transition-all"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <form onSubmit={handleLogin} className="p-6 space-y-4">
-            {/* Campo Usuario / Email */}
-            <div>
-              <label className="block text-xs font-semibold text-stone-400 uppercase tracking-wider mb-1.5">
-                Usuario o Correo Electrónico
-              </label>
-              <div className="relative">
-                <UserIcon className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="admin.saas@igav.pe"
-                  className="w-full pl-10 pr-4 py-2.5 bg-stone-950/60 border border-stone-800 rounded-xl text-xs text-stone-100 placeholder-stone-600 focus:outline-none focus:border-amber-500/50"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Campo Contraseña */}
-            <div>
-              <label className="block text-xs font-semibold text-stone-400 uppercase tracking-wider mb-1.5">
-                Contraseña
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 bg-stone-950/60 border border-stone-800 rounded-xl text-xs text-stone-100 placeholder-stone-600 focus:outline-none focus:border-amber-500/50"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Cuentas Demo Rápidas */}
-            <div className="pt-1">
-              <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-2">
-                Credenciales Rápidas de Demostración:
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123')}
-                  className="p-2.5 rounded-xl border border-stone-800 bg-stone-950/40 hover:border-amber-500/30 text-left transition-all group"
-                >
-                  <div className="flex items-center space-x-1.5 text-amber-400 font-bold text-xs">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Admin SaaS</span>
-                  </div>
-                  <p className="text-[10px] text-stone-400 mt-0.5 font-mono">admin.saas@igav.pe</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'gala2026')}
-                  className="p-2.5 rounded-xl border border-stone-800 bg-stone-950/40 hover:border-amber-500/30 text-left transition-all group"
-                >
-                  <div className="flex items-center space-x-1.5 text-stone-300 font-bold text-xs">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Asesor Gala</span>
-                  </div>
-                  <p className="text-[10px] text-stone-400 mt-0.5 font-mono">gabriel.vendedor</p>
-                </button>
-              </div>
-            </div>
-
-            {/* Botón de Submit */}
-            <div className="pt-3">
               <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full flex items-center justify-center space-x-2 py-3 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl font-bold text-xs transition-all shadow-lg shadow-amber-500/10 disabled:opacity-50"
+                onClick={onClose}
+                className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                aria-label="Cerrar"
               >
-                <LogIn className="w-4 h-4" />
-                <span>{isLoading ? 'Verificando JWT...' : 'Iniciar Sesión con JWT'}</span>
+                <X className="w-5 h-5" />
               </button>
             </div>
-          </form>
-        </motion.div>
-      </div>
+
+            <form onSubmit={handleLogin} className="p-6 space-y-4">
+              <div>
+                <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
+                  Usuario o Correo Electrónico
+                </label>
+                <div className="relative">
+                  <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="admin.saas@igav.pe"
+                    className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <label className="block text-[10px] font-mono text-[var(--text-tertiary)] uppercase tracking-wider mb-2">
+                  Credenciales Rápidas de Demostración:
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123')}
+                    className="p-2.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-left"
+                  >
+                    <div className="flex items-center gap-1.5 text-[var(--accent-gold-text)] font-mono font-semibold text-xs">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Admin SaaS</span>
+                    </div>
+                    <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-mono truncate">admin.saas@igav.pe</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'gala2026')}
+                    className="p-2.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-left"
+                  >
+                    <div className="flex items-center gap-1.5 text-[var(--text-primary)] font-mono font-semibold text-xs">
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                      <span>Asesor Gala</span>
+                    </div>
+                    <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-mono truncate">gabriel.vendedor</p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3">
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial font-semibold uppercase tracking-wider text-xs disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{isLoading ? 'Verificando JWT...' : 'Iniciar Sesión con JWT'}</span>
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
     </AnimatePresence>
   );
 };

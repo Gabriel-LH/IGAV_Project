@@ -1,16 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
-  X, 
-  Send, 
-  MessageSquare, 
-  Calendar, 
-  ShieldCheck, 
-  AlertTriangle, 
-  Sparkles, 
-  Copy, 
-  Check, 
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Send,
+  MessageSquare,
+  Calendar,
+  ShieldCheck,
+  AlertTriangle,
+  Copy,
+  Check,
   ExternalLink,
   Bot
 } from 'lucide-react';
@@ -39,52 +38,61 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   const [isSendingBot, setIsSendingBot] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  if (!isOpen || !order) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isOpen, onClose]);
 
-  const clientName = order.clienteNombreCompleto || customer?.nombreCompleto || 'Cliente Distinguido';
-  const clientPhone = order.clienteTelefono || customer?.telefono || '+51 987 654 321';
-  const garmentName = (order.items || []).map(i => i.garmentName).join(', ') || 'Vestuario de Gala';
-  const depositAmount = order.montoGarantiaTotal || 200.0;
-  const eventDate = order.fechaEntregaAcordada || '2026-09-28';
-  const returnDate = order.fechaDevolucionAcordada || '2026-10-01';
+  const clientName = order?.clienteNombreCompleto || customer?.nombreCompleto || 'Cliente Distinguido';
+  const clientPhone = order?.clienteTelefono || customer?.telefono || '+51 987 654 321';
+  const garmentName = (order?.items || []).map(i => i.garmentName).join(', ') || 'Vestuario de Gala';
+  const depositAmount = order?.montoGarantiaTotal || 200.0;
+  const eventDate = order?.fechaEntregaAcordada || '2026-09-28';
+  const returnDate = order?.fechaDevolucionAcordada || '2026-10-01';
 
-  // Generador de texto según la plantilla seleccionada
   const getMessageContent = (): string => {
+    if (!order) return '';
     switch (selectedType) {
       case 'EVENT_REMINDER':
-        return `✨ *I.G.A.V. Gala Luxury - Recordatorio de Recojo de Vestuario* ✨\n\n` +
+        return `✨ *I.G.A.V. Atelier — Recordatorio de Retiro en Salón* ✨\n\n` +
                `Estimada/o *${clientName}*,\n\n` +
-               `Le recordamos cordialmente que su vestuario de alta costura (*${garmentName}*) ` +
-               `correspondiente al contrato *${order.codigoContrato}* se encuentra planchado al vapor, entallado y listo para retiro ` +
-               `en nuestra tienda este *${eventDate}*.\n\n` +
-               `📍 *Sede de Retiro:* ${storeName}\n` +
-               `📄 *Requisito:* Presentar su DNI o documento de identidad en recepción.\n\n` +
-               `_¡Será un honor vestirle para su evento especial!_\n` +
-               `*I.G.A.V. Haute Couture & Gala Management*`;
+               `Le recordamos cordialmente que su creación de alta costura (*${garmentName}*) ` +
+               `bajo el contrato *${order.codigoContrato}* se encuentra vaporizada, entallada y lista para retiro ` +
+               `este *${eventDate}*.\n\n` +
+               `📍 *Salón:* ${storeName}\n` +
+               `📄 *Requisito:* Presentar documento de identidad en recepción.\n\n` +
+               `_Será un honor acompañarle en su velada._\n` +
+               `*Maison I.G.A.V. Haute Couture*`;
 
       case 'RETURN_ALERT':
-        return `⚠️ *I.G.A.V. Gala Luxury - Alerta Preventiva de Devolución* ⚠️\n\n` +
+        return `⚠️ *I.G.A.V. Atelier — Recordatorio de Retorno de Custodia* ⚠️\n\n` +
                `Estimada/o *${clientName}*,\n\n` +
-               `Esperamos que haya disfrutado al máximo de su evento. Le recordamos que la fecha límite pactada ` +
-               `para la devolución de sus prendas (*${garmentName}*) bajo el contrato *${order.codigoContrato}* ` +
-               `es mañana *${returnDate}*.\n\n` +
-               `💰 *Depósito en Custodia:* S/. ${depositAmount.toFixed(2)}\n` +
-               `🔒 *Liquidación Inmediata:* Al entregar las prendas a tiempo en nuestro módulo de inspección, ` +
-               `se procederá a la devolución íntegra de su garantía de inmediato.\n\n` +
-               `⏰ *Importante:* Entregas posteriores generarán un recargo por mora de S/. 50.00 por día de retraso (Cláusula 2 del contrato).\n\n` +
-               `📍 *Punto de Entrega:* ${storeName}\n` +
-               `*I.G.A.V. Concierge & Logistics*`;
+               `Esperamos que haya disfrutado de una velada inolvidable. Le recordamos que la fecha pactada ` +
+               `para el retorno de (*${garmentName}*) correspondiente al contrato *${order.codigoContrato}* ` +
+               `es *${returnDate}*.\n\n` +
+               `💰 *Fianza en Custodia:* S/. ${depositAmount.toFixed(2)}\n` +
+               `🔒 *Reintegro Inmediato:* Tras la recepción en nuestro salón, se procederá a la liberación íntegra de su fianza.\n\n` +
+               `⏰ *Nota:* Entregas posteriores generan un cargo de S/. 50.00 por día calendario (Cláusula 2).\n\n` +
+               `📍 *Punto de Recepción:* ${storeName}\n` +
+               `*Maison I.G.A.V. Concierge*`;
 
       case 'CONTRACT_CONFIRMATION':
-        return `🎩 *I.G.A.V. - Confirmación de Contrato de Alquiler de Gala* 📜\n\n` +
+        return `🎩 *I.G.A.V. Atelier — Confirmación de Contrato de Custodia* 📜\n\n` +
                `Estimada/o *${clientName}*,\n\n` +
-               `Su contrato oficial *${order.codigoContrato}* ha sido emitido con éxito.\n\n` +
-               `👗 *Prendas Reservadas:* ${garmentName}\n` +
-               `📅 *Fecha de Retiro:* ${eventDate}\n` +
-               `📅 *Fecha de Devolución:* ${returnDate}\n` +
-               `🛡️ *Garantía en Custodia:* S/. ${depositAmount.toFixed(2)}\n\n` +
-               `Puede descargar su comprobante y contrato digital desde nuestra plataforma.\n` +
-               `_¡Gracias por confiar en la distinción de I.G.A.V.!_`;
+               `Su contrato oficial *${order.codigoContrato}* ha sido registrado satisfactoriamente.\n\n` +
+               `👗 *Selección:* ${garmentName}\n` +
+               `📅 *Entrega:* ${eventDate}\n` +
+               `📅 *Retorno:* ${returnDate}\n` +
+               `🛡️ *Fianza en Resguardo:* S/. ${depositAmount.toFixed(2)}\n\n` +
+               `_Gracias por confiar en la distinción textil de Maison I.G.A.V._`;
     }
   };
 
@@ -93,7 +101,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   const handleCopy = () => {
     navigator.clipboard.writeText(messageText);
     setCopied(true);
-    toast.success('Mensaje copiado al portapapeles');
+    toast.success('Comunicado copiado al portapapeles');
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -106,6 +114,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   };
 
   const handleSendViaBot = async () => {
+    if (!order) return;
     setIsSendingBot(true);
     try {
       const wspBase = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_WSP_URL) || 'http://localhost:5001';
@@ -127,17 +136,17 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
       const data = await response.json();
 
       if (data.mode === 'WHATSAPP_WEB_JS') {
-        toast.success(`¡Alerta enviada exitosamente por whatsapp-web.js a ${clientPhone}!`);
+        toast.success(`Comunicado enviado por whatsapp-web.js a ${clientPhone}`);
         onClose();
       } else if (data.mode === 'FALLBACK_URL') {
-        toast.info('Microservicio listo. Redirigiendo a WhatsApp Web directo para entrega inmediata.');
+        toast.info('Redirigiendo a WhatsApp Web directo para entrega inmediata.');
         window.open(data.directWhatsAppUrl, '_blank');
         onClose();
       } else {
-        toast.success('Mensaje despachado');
+        toast.success('Comunicado despachado');
         onClose();
       }
-    } catch (error) {
+    } catch {
       toast.warning('Servicio wsp-js en puerto 5001 no detectado. Despachando vía enlace directo Web.');
       handleDirectWhatsApp();
       onClose();
@@ -146,167 +155,179 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
     }
   };
 
+  const templates: { id: NotificationType; title: string; subtitle: string; icon: React.ElementType; accentClass: string }[] = [
+    {
+      id: 'RETURN_ALERT',
+      title: 'Retorno (24h)',
+      subtitle: 'Prevenir cargo por mora',
+      icon: AlertTriangle,
+      accentClass: 'text-[var(--accent-burgundy)]'
+    },
+    {
+      id: 'EVENT_REMINDER',
+      title: 'Retiro de Gala',
+      subtitle: 'Pieza entallada y lista',
+      icon: Calendar,
+      accentClass: 'text-[var(--accent-gold-text)]'
+    },
+    {
+      id: 'CONTRACT_CONFIRMATION',
+      title: 'Emisión Oficial',
+      subtitle: 'Constancia de fianza',
+      icon: ShieldCheck,
+      accentClass: 'text-[var(--accent-sage)]'
+    }
+  ];
+
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative w-full max-w-2xl bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl overflow-hidden my-8"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-stone-800 bg-stone-950/80">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                <MessageSquare className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-serif font-bold text-stone-100 flex items-center gap-2">
-                  Notificaciones WhatsApp (wsp-js)
-                  <span className="text-[10px] font-sans font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Auto Bot + Direct
-                  </span>
-                </h3>
-                <p className="text-xs text-stone-400">
-                  Cliente: <span className="text-stone-200 font-semibold">{clientName}</span> ({clientPhone})
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={onClose}
-              className="p-2 text-stone-400 hover:text-stone-100 hover:bg-stone-800 rounded-xl transition-all"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="p-6 space-y-6">
-            {/* Selector de Plantilla */}
-            <div>
-              <label className="block text-xs font-semibold text-stone-400 uppercase tracking-wider mb-2">
-                Seleccione el Tipo de Notificación
-              </label>
-              <div className="grid grid-cols-3 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('RETURN_ALERT')}
-                  className={`p-3 rounded-xl border text-left transition-all ${
-                    selectedType === 'RETURN_ALERT'
-                      ? 'bg-amber-500/10 border-amber-500/40 text-amber-300 shadow-lg shadow-amber-500/5'
-                      : 'bg-stone-950/40 border-stone-800 text-stone-400 hover:border-stone-700'
-                  }`}
-                >
-                  <AlertTriangle className="w-4 h-4 mb-1.5 text-amber-400" />
-                  <p className="text-xs font-bold">Alerta Devolución (24h)</p>
-                  <p className="text-[10px] text-stone-400 mt-0.5">Prevenir cobro por mora</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('EVENT_REMINDER')}
-                  className={`p-3 rounded-xl border text-left transition-all ${
-                    selectedType === 'EVENT_REMINDER'
-                      ? 'bg-amber-500/10 border-amber-500/40 text-amber-300 shadow-lg shadow-amber-500/5'
-                      : 'bg-stone-950/40 border-stone-800 text-stone-400 hover:border-stone-700'
-                  }`}
-                >
-                  <Calendar className="w-4 h-4 mb-1.5 text-blue-400" />
-                  <p className="text-xs font-bold">Recordatorio Recojo (24h)</p>
-                  <p className="text-[10px] text-stone-400 mt-0.5">Prenda entallada y lista</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedType('CONTRACT_CONFIRMATION')}
-                  className={`p-3 rounded-xl border text-left transition-all ${
-                    selectedType === 'CONTRACT_CONFIRMATION'
-                      ? 'bg-amber-500/10 border-amber-500/40 text-amber-300 shadow-lg shadow-amber-500/5'
-                      : 'bg-stone-950/40 border-stone-800 text-stone-400 hover:border-stone-700'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4 mb-1.5 text-emerald-400" />
-                  <p className="text-xs font-bold">Emisión Contrato</p>
-                  <p className="text-[10px] text-stone-400 mt-0.5">Custodia de garantía</p>
-                </button>
-              </div>
-            </div>
-
-            {/* Vista Previa del Mensaje Estilo WhatsApp Bubble */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-semibold text-stone-400 uppercase tracking-wider">
-                  Vista Previa del Mensaje a Enviar
-                </label>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="flex items-center space-x-1 text-xs text-stone-400 hover:text-stone-200 transition-colors"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied ? 'Copiado' : 'Copiar Texto'}</span>
-                </button>
-              </div>
-
-              <div className="bg-[#0b141a] p-4 rounded-xl border border-stone-800 text-xs font-sans text-stone-200 whitespace-pre-wrap relative shadow-inner leading-relaxed">
-                <div className="bg-[#005c4b] text-[#e9edef] p-3 rounded-xl rounded-tl-none shadow max-w-lg">
-                  {messageText}
+      {isOpen && order && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md overflow-y-auto">
+          <motion.div
+            initial={{ opacity: 0, transform: 'scale(0.96)' }}
+            animate={{ opacity: 1, transform: 'scale(1)' }}
+            exit={{ opacity: 0, transform: 'scale(0.96)' }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+            className="relative w-full max-w-2xl bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-lg)] overflow-hidden my-8 text-[var(--text-primary)]"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 border border-[var(--accent-sage)]/40 bg-[var(--accent-sage-light)] flex items-center justify-center text-[var(--accent-sage)]">
+                  <MessageSquare className="w-4 h-4" />
                 </div>
-                <div className="text-[10px] text-stone-500 mt-2 text-right">
-                  Destinatario: <span className="font-mono text-stone-400">{clientPhone}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Microservicio Bot Info */}
-            <div className="bg-stone-950/60 p-3.5 rounded-xl border border-stone-800/80 flex items-center justify-between text-xs">
-              <div className="flex items-center space-x-2.5">
-                <Bot className="w-4 h-4 text-emerald-400" />
                 <div>
-                  <span className="font-semibold text-stone-200">Microservicio wsp-js (whatsapp-web.js)</span>
-                  <p className="text-[11px] text-stone-400">
-                    Puerto: <code className="text-amber-400">http://localhost:5001</code> | Script: <code className="text-stone-300">start_wsp.bat</code>
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)]">
+                      Concierge Digital (wsp-js)
+                    </span>
+                    <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/30">
+                      Auto Bot + Direct
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-serif-editorial font-medium text-[var(--text-primary)] leading-tight mt-0.5">
+                    Comunicación con <span className="italic text-[var(--accent-gold-text)]">{clientName}</span>{' '}
+                    <span className="text-xs font-mono text-[var(--text-secondary)]">({clientPhone})</span>
+                  </h3>
                 </div>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                Listo para Conectar
-              </span>
-            </div>
 
-            {/* Acciones */}
-            <div className="flex items-center justify-end space-x-3 pt-2">
               <button
-                type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-stone-400 hover:text-stone-200 transition-colors"
+                className="p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent hover:border-[var(--border-subtle)]"
+                aria-label="Cerrar modal de WhatsApp"
               >
-                Cerrar
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDirectWhatsApp}
-                className="flex items-center space-x-2 px-4 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-semibold transition-all border border-stone-700"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Abrir en WhatsApp Web</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isSendingBot}
-                onClick={handleSendViaBot}
-                className="flex items-center space-x-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-600/20 disabled:opacity-50"
-              >
-                <Send className="w-4 h-4" />
-                <span>{isSendingBot ? 'Enviando Alerta...' : 'Enviar con wsp-js (Bot)'}</span>
+                <X className="w-5 h-5" />
               </button>
             </div>
-          </div>
-        </motion.div>
-      </div>
+
+            <div className="p-6 space-y-6">
+              {/* Selector de Plantilla */}
+              <div>
+                <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-[0.18em] mb-2.5">
+                  Seleccione el Protocolo de Comunicación
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {templates.map((tpl) => {
+                    const Icon = tpl.icon;
+                    const isSelected = selectedType === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => setSelectedType(tpl.id)}
+                        className={`p-3.5 border text-left ${
+                          isSelected
+                            ? 'bg-[var(--accent-gold-light)] border-[var(--accent-gold)] text-[var(--text-primary)] shadow-[var(--shadow-sm)]'
+                            : 'bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--accent-gold)]/50'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 mb-1.5 ${tpl.accentClass}`} />
+                        <p className="text-xs font-mono font-semibold text-[var(--text-primary)]">{tpl.title}</p>
+                        <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">{tpl.subtitle}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Vista Previa del Mensaje (Adaptada a Modo Día y Modo Noche) */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-[0.18em]">
+                    Vista Previa del Comunicado
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-[var(--accent-sage)]" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? 'Copiado' : 'Copiar Texto'}</span>
+                  </button>
+                </div>
+
+                <div className="bg-[var(--surface-elevated)] p-4 border border-[var(--border-subtle)] text-xs font-sans whitespace-pre-wrap relative leading-relaxed max-h-60 overflow-y-auto">
+                  <div className="bg-[var(--surface-card)] text-[var(--text-primary)] p-4 border-l-2 border-l-[var(--accent-sage)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] max-w-lg">
+                    {messageText}
+                  </div>
+                  <div className="text-[10px] font-mono text-[var(--text-tertiary)] mt-2.5 text-right">
+                    Destinatario verificado: <span className="text-[var(--text-secondary)]">{clientPhone}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Microservicio Bot Info */}
+              <div className="bg-[var(--surface-elevated)] p-3.5 border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <Bot className="w-4 h-4 text-[var(--accent-sage)] shrink-0" />
+                  <div>
+                    <span className="font-mono font-semibold text-[11px] text-[var(--text-primary)]">
+                      Microservicio Concierge wsp-js (whatsapp-web.js)
+                    </span>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Endpoint: <code className="font-mono text-[var(--accent-gold-text)]">http://localhost:5001</code> | Script: <code className="font-mono text-[var(--text-primary)]">start_wsp.bat</code>
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/30">
+                  Canal Operativo
+                </span>
+              </div>
+
+              {/* Acciones */}
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 text-xs font-mono uppercase tracking-wider border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  Cerrar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDirectWhatsApp}
+                  className="flex items-center gap-2 px-4 py-2 bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] text-xs font-mono uppercase tracking-wider border border-[var(--border-subtle)]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                  <span>WhatsApp Web</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSendingBot}
+                  onClick={handleSendViaBot}
+                  className="flex items-center gap-2 px-5 py-2 bg-[var(--accent-sage-solid)] hover:opacity-95 text-[var(--text-on-solid)] text-xs font-mono uppercase tracking-wider font-semibold shadow-[var(--shadow-sm)] disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isSendingBot ? 'Despachando...' : 'Despachar con Bot'}</span>
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </AnimatePresence>
   );
 };

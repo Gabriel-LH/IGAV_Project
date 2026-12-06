@@ -1,21 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
-import { 
-  Lock, 
-  User as UserIcon, 
-  KeyRound, 
-  Sparkles, 
-  LogIn, 
-  Eye, 
-  EyeOff, 
-  Crown,
-  Feather,
-  Scissors,
-  ArrowRight
+import React, { useEffect, useState } from 'react';
+import {
+  User as UserIcon,
+  KeyRound,
+  LogIn,
+  Eye,
+  EyeOff,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
+import { useTheme } from 'next-themes';
 
 export interface AuthSession {
   token: string;
@@ -31,10 +28,16 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [username, setUsername] = useState('admin.saas@igav.pe');
   const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleQuickFill = (user: string, pass: string, roleName: string) => {
     setUsername(user);
@@ -80,136 +83,167 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         const errData = await response.json().catch(() => ({}));
         toast.error(errData.message || 'Credenciales no reconocidas en el archivo.');
       }
-    } catch (err) {
+    } catch {
       console.warn('API error en login. Aplicando fallback de sesión demostrativa.');
-      // Local fallback for smooth testing if backend is temporarily unreachable
       const fallbackSession: AuthSession = {
         token: 'demo-token-luxury',
         email: username,
-        nombreCompleto: username.includes('admin') ? 'Directora de Atelier' : 'Asesora de Gala',
-        rol: username.includes('admin') ? 'SUPER_ADMIN' : 'VENDEDOR',
+        nombreCompleto: username.includes('admin')
+          ? 'Directora de Atelier'
+          : username.includes('tintoreria')
+          ? 'Conservador de Fibras'
+          : 'Asesora de Gala',
+        rol: username.includes('admin')
+          ? 'SUPER_ADMIN'
+          : username.includes('tintoreria')
+          ? 'ENCARGADO_TINTORERIA'
+          : 'VENDEDOR',
         storeId: 1,
         storeNombre: 'Sede Principal San Isidro'
       };
       localStorage.setItem('igav_token', fallbackSession.token);
       localStorage.setItem('igav_user', JSON.stringify(fallbackSession));
       onLoginSuccess(fallbackSession);
-      toast.success(`Acceso al Salón Privado concedido`);
+      toast.success('Acceso al Salón Privado concedido');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#151413] text-[#EDE9E1] relative overflow-hidden px-4 py-12">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-primary)] relative overflow-hidden px-4 py-12 transition-[background-color,color] duration-200">
+      {/* Selector de Atmósfera Día / Noche en Esquina Superior */}
+      {mounted && (
+        <div className="absolute top-5 right-5 z-20">
+          <button
+            type="button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            className="h-9 px-3 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] shadow-[var(--shadow-sm)] flex items-center gap-2 text-[11px] font-mono text-[var(--text-primary)]"
+            title={theme === 'dark' ? 'Cambiar a Atelier Día' : 'Cambiar a Soirée Noche'}
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                <span>Atelier Día</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                <span>Soirée Noche</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Subtle Warm Atmospheric Glow */}
-      <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-[var(--accent-gold)]/5 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/3 w-80 h-80 bg-[var(--accent-burgundy)]/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-[var(--accent-gold)]/10 rounded-full blur-[140px] pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/3 w-80 h-80 bg-[var(--accent-burgundy-solid)]/10 rounded-full blur-[120px] pointer-events-none" />
 
       <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
+        initial={{ opacity: 0, transform: 'translateY(12px)' }}
+        animate={{ opacity: 1, transform: 'translateY(0px)' }}
+        transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
         className="w-full max-w-md relative z-10 space-y-8"
       >
         {/* Brand Emblem */}
         <div className="text-center space-y-3">
-          <div className="inline-flex items-center justify-center w-14 h-14 border border-[#C4A47C]/40 bg-[#1E1C1A] text-[#C4A47C] font-serif-editorial text-2xl font-semibold tracking-widest shadow-lg">
+          <div className="inline-flex items-center justify-center w-14 h-14 border border-[var(--accent-gold)] bg-[var(--surface-card)] text-[var(--accent-gold-text)] font-cinzel text-xl font-bold tracking-widest shadow-[var(--shadow-sm)]">
             IG
           </div>
-          
+
           <div className="space-y-1">
-            <span className="text-[9px] font-mono tracking-[0.28em] uppercase text-[#C4A47C] block">
+            <span className="text-[9px] font-mono tracking-[0.28em] uppercase text-[var(--accent-gold-text)] block">
               Maison I.G.A.V. Paris & Lima
             </span>
-            <h1 className="font-serif-editorial text-3xl sm:text-4xl text-[#EDE9E1] font-light tracking-tight">
-              Salón Privado & Atelier
+            <h1 className="font-serif-editorial text-3xl sm:text-4xl text-[var(--text-primary)] font-light tracking-tight">
+              Salón Privado & <span className="italic text-[var(--accent-gold-text)]">Atelier</span>
             </h1>
-            <p className="text-xs text-[#968F85] font-sans-editorial">
+            <p className="text-xs text-[var(--text-secondary)] font-sans-editorial">
               Plataforma de alta costura, custodia textil y gestión de veladas
             </p>
           </div>
         </div>
 
         {/* Login Box */}
-        <div className="bg-[#1A1817] border border-[#2A2724] p-6 sm:p-8 space-y-6 shadow-2xl">
+        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)]">
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono tracking-wider uppercase text-[#968F85]">
+              <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
                 Identificador / Correo de Atelier
               </label>
               <div className="relative">
-                <UserIcon className="w-4 h-4 text-[#676159] absolute left-3 top-1/2 -translate-y-1/2" />
+                <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="usuario@igav.pe"
-                  className="w-full pl-9 pr-4 py-2.5 bg-[#151413] border border-[#2A2724] text-xs text-[#EDE9E1] placeholder-[#676159] focus:outline-none focus:border-[#C4A47C] transition-colors font-mono"
+                  className="w-full pl-9 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono tracking-wider uppercase text-[#968F85]">
+              <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
                 Clave de Seguridad
               </label>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-[#676159] absolute left-3 top-1/2 -translate-y-1/2" />
+                <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-10 py-2.5 bg-[#151413] border border-[#2A2724] text-xs text-[#EDE9E1] placeholder-[#676159] focus:outline-none focus:border-[#C4A47C] transition-colors font-mono"
+                  className="w-full pl-9 pr-10 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#676159] hover:text-[#EDE9E1] transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            <motion.button
-              whileTap={{ scale: 0.98 }}
+            <button
               disabled={isLoading}
               type="submit"
-              className="w-full py-3 bg-[#C4A47C] hover:bg-[#B39167] text-[#1A1817] font-sans-editorial text-xs font-semibold tracking-wider uppercase transition-colors flex items-center justify-center gap-2 mt-2 shadow-sm disabled:opacity-50"
+              className="w-full py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 mt-2 shadow-[var(--shadow-sm)] disabled:opacity-50"
             >
               <LogIn className="w-4 h-4" />
               <span>{isLoading ? 'Verificando...' : 'Ingresar al Salón Privado'}</span>
-            </motion.button>
+            </button>
           </form>
 
           {/* Quick Demo Access Bar */}
-          <div className="pt-4 border-t border-[#2A2724] space-y-2">
-            <span className="text-[9px] font-mono tracking-wider uppercase text-[#676159] block text-center">
+          <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
+            <span className="text-[9px] font-mono tracking-wider uppercase text-[var(--text-tertiary)] block text-center">
               Acceso Rápido de Demostración
             </span>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123', 'Directora')}
-                className="p-2 border border-[#2A2724] hover:border-[#C4A47C] bg-[#151413] text-[10px] font-mono text-[#968F85] hover:text-[#EDE9E1] transition-colors text-center"
+                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
               >
                 Directora
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickFill('vendedora@igav.pe', 'admin123', 'Asesora')}
-                className="p-2 border border-[#2A2724] hover:border-[#C4A47C] bg-[#151413] text-[10px] font-mono text-[#968F85] hover:text-[#EDE9E1] transition-colors text-center"
+                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
               >
                 Asesora
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickFill('tintoreria@igav.pe', 'admin123', 'Tintorería')}
-                className="p-2 border border-[#2A2724] hover:border-[#C4A47C] bg-[#151413] text-[10px] font-mono text-[#968F85] hover:text-[#EDE9E1] transition-colors text-center"
+                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
               >
                 Cuidado
               </button>
@@ -218,7 +252,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-[10px] font-mono tracking-[0.2em] uppercase text-[#676159]">
+        <p className="text-center text-[10px] font-mono tracking-[0.2em] uppercase text-[var(--text-tertiary)]">
           Confidencialidad & Custodia Textil — Maison I.G.A.V.
         </p>
       </motion.div>

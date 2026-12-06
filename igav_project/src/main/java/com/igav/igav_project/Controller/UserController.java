@@ -77,7 +77,6 @@ public class UserController {
      */
     @PostMapping
     @Operation(summary = "Crear nuevo usuario de staff", description = "Persiste un nuevo usuario con rol de seguridad en la BD (RF-02)")
-    @SuppressWarnings("null")
     public ResponseEntity<User> createUser(@RequestBody CreateUserDTO request) {
         String nombres = request.nombres();
         String apellidos = request.apellidos();
@@ -150,7 +149,6 @@ public class UserController {
      */
     @PatchMapping("/{id}/toggle-status")
     @Operation(summary = "Cambiar estado de usuario", description = "Alterna el estado ACTIVO/INACTIVO del personal")
-    @SuppressWarnings("null")
     public ResponseEntity<User> toggleUserStatus(@PathVariable Long id) {
         User user = userRepository.findById(id)
             .orElseThrow(() -> new RuntimeException("Usuario no encontrado con ID: " + id));

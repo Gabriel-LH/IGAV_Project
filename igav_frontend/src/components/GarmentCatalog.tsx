@@ -1,14 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Shirt, 
-  Search, 
-  Plus, 
-  Sparkles, 
-  Clock, 
-  Tag,
-  SlidersHorizontal,
+  Search,
+  Plus,
+  Sparkles,
   X,
   Compass,
   Grid,
@@ -48,6 +44,19 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
   const [descripcion, setDescripcion] = useState('');
   const [imageUrl, setImageUrl] = useState('');
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isModalOpen]);
+
   const occasions = [
     { id: 'TODAS', label: 'El Archivo Completo', note: 'Todas las siluetas curadas para la temporada.' },
     { id: 'OPERA', label: 'Noche en la Ópera', note: 'Terciopelos, drapeados nobles y colas ceremoniales.' },
@@ -57,10 +66,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
   ];
 
   const filteredGarments = garments.filter((g) => {
-    const matchesSearch = g.nombre.toLowerCase().includes(search.toLowerCase()) || 
+    const matchesSearch = g.nombre.toLowerCase().includes(search.toLowerCase()) ||
                           g.codigoUnico.toLowerCase().includes(search.toLowerCase()) ||
                           (g.color && g.color.toLowerCase().includes(search.toLowerCase()));
-    
+
     const matchesStatus = statusFilter === 'ALL' || g.estado === statusFilter;
 
     let matchesOccasion = true;
@@ -102,22 +111,21 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
     setIsModalOpen(false);
     toast.success(`La creación "${nombre}" ha sido catalogada en el Archivo.`);
-    
-    // Reset
+
     setNombre('');
     setCodigoUnico('');
     setImageUrl('');
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 max-w-7xl mx-auto">
       {/* Editorial Header / Manifiesto */}
       <div className="relative border-b border-[var(--border-subtle)] pb-6 pt-2">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]"></span>
-              <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
+              <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)] font-medium">
                 Collection Archive · Soirée 2026/2027
               </p>
             </div>
@@ -125,19 +133,19 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               Salón Privado de Alta Costura & Archivo de Gala
             </h2>
             <p className="text-xs text-[var(--text-secondary)] font-light leading-relaxed">
-              Cada creación es custodiada como un testimonio de sastrería viva. La disponibilidad incluye un ciclo 
+              Cada creación es custodiada como un testimonio de sastrería viva. La disponibilidad incluye un ciclo
               estricto de vaporizado vertical y regeneración de fibras de 24h a 48h entre veladas.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             {/* View Switcher */}
-            <div className="hidden sm:flex items-center border border-[var(--border-subtle)] p-0.5 text-xs font-mono">
+            <div className="hidden sm:flex items-center border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5 text-xs font-mono">
               <button
                 onClick={() => setViewMode('ASYMMETRIC')}
-                className={`px-3 py-1.5 flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 flex items-center gap-1.5 ${
                   viewMode === 'ASYMMETRIC'
-                    ? 'bg-[var(--accent-gold)] text-[#151413] font-medium'
+                    ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Composición Asimétrica Editorial"
@@ -147,9 +155,9 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               </button>
               <button
                 onClick={() => setViewMode('GRID')}
-                className={`px-3 py-1.5 flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 flex items-center gap-1.5 ${
                   viewMode === 'GRID'
-                    ? 'bg-[var(--accent-gold)] text-[#151413] font-medium'
+                    ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Cuadrícula Clásica"
@@ -159,30 +167,29 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               </button>
             </div>
 
-            <motion.button
-              whileTap={{ scale: 0.98 }}
+            <button
               onClick={() => setIsModalOpen(true)}
-              className="px-4 py-2 text-xs tracking-wider uppercase font-mono font-medium bg-[#1A1817] dark:bg-[#EDE9E1] text-[#F6F4EE] dark:text-[#1A1817] hover:opacity-90 transition-all flex items-center gap-2 border border-transparent shadow-sm"
+              className="px-5 py-2.5 text-xs tracking-wider uppercase font-sans-editorial font-semibold bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] flex items-center gap-2 shadow-[var(--shadow-sm)]"
             >
-              <Plus className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
+              <Plus className="w-4 h-4" />
               <span>Catalogar Nueva Pieza</span>
-            </motion.button>
+            </button>
           </div>
         </div>
 
         {/* Narrative Filters Bar */}
         <div className="mt-6 pt-4 border-t border-[var(--border-subtle)]">
           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-            <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)] mr-2 flex items-center gap-1">
-              <Compass className="w-3 h-3 text-[var(--accent-gold)]" /> Ocasión:
+            <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)] mr-2 flex items-center gap-1 shrink-0">
+              <Compass className="w-3 h-3 text-[var(--accent-gold-text)]" /> Ocasión:
             </span>
             {occasions.map((occ) => (
               <button
                 key={occ.id}
                 onClick={() => setOccasionFilter(occ.id)}
-                className={`px-3 py-1 text-xs whitespace-nowrap font-mono transition-all border ${
+                className={`px-3 py-1 text-xs whitespace-nowrap font-mono border ${
                   occasionFilter === occ.id
-                    ? 'bg-[var(--surface-elevated)] border-[var(--accent-gold)] text-[var(--text-primary)] font-medium shadow-sm'
+                    ? 'bg-[var(--surface-card)] border-[var(--accent-gold)] text-[var(--text-primary)] font-medium shadow-[var(--shadow-sm)]'
                     : 'bg-transparent border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-subtle)]'
                 }`}
               >
@@ -195,19 +202,19 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
       {/* Filter and Search Subtle Strip */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono">
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-80">
           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
           <input
             type="text"
             placeholder="Buscar por código SKU, diseñador o seda..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 bg-transparent border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
+            className="w-full pl-9 pr-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono shadow-[var(--shadow-sm)]"
           />
         </div>
 
         <div className="flex items-center gap-1 w-full sm:w-auto overflow-x-auto">
-          <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)] mr-1">Disponibilidad:</span>
+          <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)] mr-1 shrink-0">Disponibilidad:</span>
           {[
             { id: 'ALL', label: 'Todas' },
             { id: 'DISPONIBLE', label: 'En Salón' },
@@ -217,9 +224,9 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
             <button
               key={btn.id}
               onClick={() => setStatusFilter(btn.id)}
-              className={`px-2.5 py-1 text-[11px] font-mono transition-all border ${
+              className={`px-2.5 py-1 text-[11px] font-mono border shrink-0 ${
                 statusFilter === btn.id
-                  ? 'border-[var(--text-primary)] bg-[var(--surface-elevated)] text-[var(--text-primary)] font-medium'
+                  ? 'border-[var(--accent-gold)] bg-[var(--surface-card)] text-[var(--text-primary)] font-medium shadow-[var(--shadow-sm)]'
                   : 'border-transparent text-[var(--text-secondary)] hover:border-[var(--border-subtle)]'
               }`}
             >
@@ -231,10 +238,9 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
       {/* Garments Display */}
       {viewMode === 'ASYMMETRIC' ? (
-        /* Asymmetric Bespoke Layout */
         <div className="space-y-10">
           {filteredGarments.length === 0 ? (
-            <div className="p-16 text-center border border-[var(--border-subtle)] space-y-2">
+            <div className="p-16 text-center editorial-card space-y-2">
               <p className="font-serif-editorial text-xl italic text-[var(--text-secondary)]">
                 No existen piezas en archivo que coincidan con la búsqueda.
               </p>
@@ -247,7 +253,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               {/* Highlight Hero Card (Span 7 cols) */}
               {filteredGarments[0] && (
                 <div className="lg:col-span-7">
-                  <div className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold)] mb-2 flex items-center gap-1.5">
+                  <div className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold-text)] mb-2 flex items-center gap-1.5 font-medium">
                     <Sparkles className="w-3 h-3" /> Pieza Insignia de Temporada
                   </div>
                   <DressRentalCard
@@ -261,12 +267,12 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
               {/* Editorial Stylist Note & Companion Card (Span 5 cols) */}
               <div className="lg:col-span-5 space-y-6">
-                <div className="border border-[var(--border-subtle)] p-6 bg-[var(--surface-elevated)] space-y-3">
-                  <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold)]">
+                <div className="border border-[var(--border-subtle)] p-6 bg-[var(--surface-elevated)] space-y-3 shadow-[var(--shadow-sm)]">
+                  <p className="text-[10px] uppercase tracking-[0.24em] font-mono text-[var(--accent-gold-text)] font-medium">
                     Nota de la Directora de Atelier
                   </p>
                   <blockquote className="font-serif-editorial text-lg italic text-[var(--text-primary)] font-light leading-relaxed">
-                    &ldquo;El verdadero lujo no busca la estridencia, sino el peso exacto de la caída y la armonía 
+                    &ldquo;El verdadero lujo no busca la estridencia, sino el peso exacto de la caída y la armonía
                     entre el volumen de la basta y la postura de la velada.&rdquo;
                   </blockquote>
                   <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)] pt-2 border-t border-[var(--border-subtle)]">
@@ -301,7 +307,6 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
           )}
         </div>
       ) : (
-        /* Regular Symmetrical Grid */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredGarments.map((garment) => (
             <DressRentalCard
@@ -318,17 +323,17 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
       {/* New Garment Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
             <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.3, ease: [0.25, 1, 0.5, 1] }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-xl p-6 relative max-h-[90vh] overflow-y-auto space-y-6 shadow-2xl"
+              initial={{ transform: 'scale(0.96)', opacity: 0 }}
+              animate={{ transform: 'scale(1)', opacity: 1 }}
+              exit={{ transform: 'scale(0.96)', opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-xl p-6 relative max-h-[90vh] overflow-y-auto space-y-6 shadow-[var(--shadow-lg)]"
             >
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold)]">
+                  <p className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold-text)]">
                     Atelier Entry Record
                   </p>
                   <h3 className="font-serif-editorial text-2xl italic text-[var(--text-primary)]">
@@ -337,7 +342,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                 </div>
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -355,7 +361,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       placeholder="SKU-GAL-008"
                       value={codigoUnico}
                       onChange={(e) => setCodigoUnico(e.target.value)}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
                     />
                   </div>
                   <div>
@@ -365,7 +371,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     <select
                       value={categoryName}
                       onChange={(e) => setCategoryName(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] font-mono"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                     >
                       <option value="Vestidos de Gala">Vestidos de Gala</option>
                       <option value="Ternos de Gala">Ternos de Gala</option>
@@ -385,7 +391,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     placeholder="Vestido Capa en Georgette de Seda"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
-                    className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-sans-editorial"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-sans-editorial"
                   />
                 </div>
 
@@ -399,7 +405,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       placeholder="Esmeralda Imperial / Negro Carbón"
                       value={color}
                       onChange={(e) => setColor(e.target.value)}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                   <div>
@@ -409,7 +415,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     <select
                       value={talla}
                       onChange={(e) => setTalla(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-gold)]"
                     >
                       <option value="XS">XS (Extra Petite)</option>
                       <option value="S">S (Petite)</option>
@@ -430,7 +436,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       type="number"
                       value={precioAlquiler}
                       onChange={(e) => setPrecioAlquiler(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                   <div>
@@ -441,7 +447,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       type="number"
                       value={depositoGarantia}
                       onChange={(e) => setDepositoGarantia(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                   <div>
@@ -452,7 +458,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       type="number"
                       value={precioVenta}
                       onChange={(e) => setPrecioVenta(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                 </div>
@@ -466,7 +472,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       type="number"
                       value={horasTintoreriaBloqueo}
                       onChange={(e) => setHorasTintoreriaBloqueo(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                   <div>
@@ -477,7 +483,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       type="number"
                       value={maxUsosRecomendados}
                       onChange={(e) => setMaxUsosRecomendados(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
                 </div>
@@ -491,7 +497,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     placeholder="https://images.unsplash.com/..."
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono text-[11px]"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono text-[11px]"
                   />
                 </div>
 
@@ -504,21 +510,21 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     placeholder="Seda salvaje con forro interno en satén de seda, micro-pedrería aplicada y caída al bies."
                     value={descripcion}
                     onChange={(e) => setDescripcion(e.target.value)}
-                    className="w-full px-3 py-2 bg-transparent border border-[var(--border-subtle)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-sans-editorial"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-sans-editorial"
                   />
                 </div>
 
-                <div className="pt-2 flex justify-end gap-3 border-t border-[var(--border-subtle)]">
+                <div className="pt-3 flex justify-end gap-3 border-t border-[var(--border-subtle)]">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono"
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono uppercase tracking-wider"
                   >
                     Descartar
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] text-[#151413] hover:bg-[#B39167] text-xs font-mono font-medium tracking-wider uppercase transition-all"
+                    className="px-5 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)] text-xs font-mono font-semibold tracking-wider uppercase"
                   >
                     Guardar en Archivo
                   </button>

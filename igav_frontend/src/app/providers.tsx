@@ -1,8 +1,26 @@
 'use client';
 
 import React from 'react';
-import { ThemeProvider as NextThemesProvider } from 'next-themes';
+import { ThemeProvider as NextThemesProvider, useTheme } from 'next-themes';
 import { Toaster } from 'sonner';
+
+function AtelierToaster() {
+  const { resolvedTheme } = useTheme();
+  return (
+    <Toaster
+      position="bottom-right"
+      theme={(resolvedTheme as 'light' | 'dark') || 'dark'}
+      richColors
+      closeButton
+      toastOptions={{
+        style: {
+          borderRadius: '0px',
+          fontFamily: 'var(--font-sans)',
+        },
+      }}
+    />
+  );
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -13,7 +31,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       themes={['light', 'dark']}
     >
       {children}
-      <Toaster position="bottom-right" richColors closeButton />
+      <AtelierToaster />
     </NextThemesProvider>
   );
 }
