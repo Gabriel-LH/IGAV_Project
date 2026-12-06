@@ -31,8 +31,8 @@ interface LoginScreenProps {
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-  const [username, setUsername] = useState('admin.saas@igav.pe');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [pendingActivation, setPendingActivation] = useState<{
@@ -46,12 +46,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   } | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
-
-  const handleQuickFill = (user: string, pass: string, roleName: string) => {
-    setUsername(user);
-    setPassword(pass);
-    toast.info(`Credenciales cargadas: ${roleName}`);
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -322,36 +316,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                   <span>{isLoading ? 'Verificando...' : 'Iniciar Sesión'}</span>
                 </button>
               </form>
-
-              {/* Quick Demo Access Bar */}
-              <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
-                <span className="text-[9px] font-mono tracking-wider uppercase text-[var(--text-tertiary)] block text-center">
-                  Acceso Rápido de Demostración
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123', 'Administrador')}
-                    className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
-                  >
-                    Administrador
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'admin123', 'Asesor')}
-                    className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
-                  >
-                    Asesor
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickFill('patricia.tintoreria@igav.pe', 'admin123', 'Lavandería')}
-                    className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
-                  >
-                    Lavandería
-                  </button>
-                </div>
-              </div>
             </>
           )}
         </div>

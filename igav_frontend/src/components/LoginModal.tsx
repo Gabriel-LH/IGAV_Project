@@ -6,8 +6,6 @@ import {
   Lock,
   User as UserIcon,
   KeyRound,
-  ShieldCheck,
-  Sparkles,
   LogIn
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -34,8 +32,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onClose,
   onLoginSuccess
 }) => {
-  const [username, setUsername] = useState('admin.saas@igav.pe');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [pendingActivation, setPendingActivation] = useState<{
     token: string;
@@ -57,11 +55,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
-
-  const handleQuickFill = (user: string, pass: string) => {
-    setUsername(user);
-    setPassword(pass);
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -292,37 +285,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
                     required
                   />
-                </div>
-              </div>
-
-              <div className="pt-1">
-                <label className="block text-[10px] font-mono text-[var(--text-tertiary)] uppercase tracking-wider mb-2">
-                  Credenciales Rápidas de Demostración:
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123')}
-                    className="p-2.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-left"
-                  >
-                    <div className="flex items-center gap-1.5 text-[var(--accent-gold-text)] font-mono font-semibold text-xs">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Administrador</span>
-                    </div>
-                    <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-mono truncate">admin.saas@igav.pe</p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'admin123')}
-                    className="p-2.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-left"
-                  >
-                    <div className="flex items-center gap-1.5 text-[var(--text-primary)] font-mono font-semibold text-xs">
-                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                      <span>Asesor Ventas</span>
-                    </div>
-                    <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 font-mono truncate">gabriel.vendedor</p>
-                  </button>
                 </div>
               </div>
 

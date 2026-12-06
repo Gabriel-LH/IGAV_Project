@@ -76,19 +76,10 @@ public class AuthController {
             ));
         }
 
-        // Buscar usuario en base de datos por correo o username
+        // Buscar usuario en base de datos por correo o username exacto
         Optional<User> userOpt = userRepository.findByEmailEmailIgnoreCase(usernameOrEmail);
         if (userOpt.isEmpty()) {
             userOpt = userRepository.findByUsernameIgnoreCase(usernameOrEmail);
-        }
-
-        // Fallback para alias de cuentas demo sembradas por defecto
-        if (userOpt.isEmpty() && (usernameOrEmail.equalsIgnoreCase("admin") || usernameOrEmail.equalsIgnoreCase("admin.gala") || usernameOrEmail.equalsIgnoreCase("admin.saas"))) {
-            userOpt = userRepository.findByEmailEmailIgnoreCase("admin.saas@igav.pe");
-        } else if (userOpt.isEmpty() && (usernameOrEmail.equalsIgnoreCase("vendedor") || usernameOrEmail.equalsIgnoreCase("vendedora") || usernameOrEmail.equalsIgnoreCase("vendedora@igav.pe") || usernameOrEmail.equalsIgnoreCase("gabriel") || usernameOrEmail.equalsIgnoreCase("sofia"))) {
-            userOpt = userRepository.findByEmailEmailIgnoreCase("gabriel.vendedor@igav.pe");
-        } else if (userOpt.isEmpty() && (usernameOrEmail.equalsIgnoreCase("tintoreria") || usernameOrEmail.equalsIgnoreCase("tintoreria@igav.pe") || usernameOrEmail.equalsIgnoreCase("patricia"))) {
-            userOpt = userRepository.findByEmailEmailIgnoreCase("patricia.tintoreria@igav.pe");
         }
 
         if (userOpt.isPresent()) {
@@ -104,16 +95,15 @@ public class AuthController {
                 ));
             }
 
-            if (user.getPasswordHash() != null && !user.getPasswordHash().isBlank()) {
-                if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-                    if (metricsService != null) {
-                        metricsService.recordAuthAttempt(false);
-                    }
-                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
-                            "error", "Acceso denegado",
-                            "message", "Usuario o contraseña incorrectos."
-                    ));
+            if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()
+                    || !passwordEncoder.matches(password, user.getPasswordHash())) {
+                if (metricsService != null) {
+                    metricsService.recordAuthAttempt(false);
                 }
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                        "error", "Acceso denegado",
+                        "message", "Usuario o contraseña incorrectos."
+                ));
             }
 
             AuthResponseDTO response = buildAuthResponse(user);
@@ -246,6 +236,7 @@ public class AuthController {
      * @return Claims y perfil del usuario actual.
      */
     @GetMapping("/me")
+    @Transactional(readOnly = true)
     @Operation(summary = "Obtener perfil del token actual", description = "Valida el token recibido en la cabecera Authorization y devuelve los claims del usuario activo")
     public ResponseEntity<?> getCurrentUser(@RequestHeader(value = "Authorization", required = false) String authHeader) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -255,6 +246,12 @@ public class AuthController {
         String token = authHeader.substring(7);
         if (!jwtTokenProvider.validateToken(token)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token inválido o expirado"));
+        }
+
+        String email = jwtTokenProvider.getEmailFromToken(token);
+        Optional<User> userOpt = userRepository.findByEmailEmailIgnoreCase(email);
+        if (userOpt.isEmpty() || userOpt.get().getStatusUser() != StatusUser.ACTIVO) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Usuario no existe o está inactivo"));
         }
 
         Map<String, Object> claims = jwtTokenProvider.getClaims(token);

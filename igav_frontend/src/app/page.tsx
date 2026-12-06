@@ -18,6 +18,7 @@ import { ContractPdfModal } from '@/components/ContractPdfModal';
 import { WhatsAppNotificationModal } from '@/components/WhatsAppNotificationModal';
 import { LoginScreen, AuthSession } from '@/components/LoginScreen';
 import { 
+  API_BASE,
   Garment, Customer, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
   fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
   createUserApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi,
@@ -27,205 +28,6 @@ import {
 import { formatSize } from '@/lib/formatters';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
-
-const initialGarmentsMock: Garment[] = [
-  {
-    id: 101,
-    codigoUnico: 'VEST-GAL-001',
-    nombre: 'Vestido de Gala Marfil',
-    talla: 'S',
-    color: 'Marfil',
-    precioAlquiler: 380.0,
-    precioVenta: 2400.0,
-    depositoGarantia: 200.0,
-    estado: 'DISPONIBLE',
-    categoryName: 'Vestidos de Gala',
-    usosAcumulados: 3,
-    maxUsosRecomendados: 10,
-    horasTintoreriaBloqueo: 24,
-    imageUrl: 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=600',
-    descripcion: 'Vestido de seda natural con pedrería cosida a mano y corte sirena.'
-  },
-  {
-    id: 102,
-    codigoUnico: 'SLIP-NOV-002',
-    nombre: 'Esmoquin Clásico Italiano',
-    talla: 'M',
-    color: 'Negro Azabache',
-    precioAlquiler: 320.0,
-    precioVenta: 1950.0,
-    depositoGarantia: 180.0,
-    estado: 'ALQUILADO',
-    categoryName: 'Ternos de Gala',
-    usosAcumulados: 7,
-    maxUsosRecomendados: 12,
-    horasTintoreriaBloqueo: 48,
-    imageUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?q=80&w=600',
-    descripcion: 'Tela fina de lana con solapa de raso negro.'
-  },
-  {
-    id: 103,
-    codigoUnico: 'VEST-NOCH-003',
-    nombre: 'Vestido Corte Princesa Azul Noche',
-    talla: 'M',
-    color: 'Azul Noche',
-    precioAlquiler: 450.0,
-    precioVenta: 3100.0,
-    depositoGarantia: 250.0,
-    estado: 'EN_TINTORERIA',
-    categoryName: 'Vestidos de Gala',
-    usosAcumulados: 10,
-    maxUsosRecomendados: 10,
-    horasTintoreriaBloqueo: 48,
-    imageUrl: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?q=80&w=600',
-    descripcion: 'Bordado con hilo plateado, escote corazón y cola larga.'
-  },
-  {
-    id: 104,
-    codigoUnico: 'SMOK-LUX-004',
-    nombre: 'Saco de Terciopelo Vino',
-    talla: 'L',
-    color: 'Vino',
-    precioAlquiler: 290.0,
-    precioVenta: 1600.0,
-    depositoGarantia: 150.0,
-    estado: 'DISPONIBLE',
-    categoryName: 'Sacos y Trajes',
-    usosAcumulados: 2,
-    maxUsosRecomendados: 15,
-    horasTintoreriaBloqueo: 24,
-    imageUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=600',
-    descripcion: 'Terciopelo de algodón de alta calidad con botones forrados.'
-  }
-];
-
-const initialCustomersMock: Customer[] = [
-  {
-    id: 1,
-    tipoDocumento: 'DNI',
-    numeroDocumento: '47892301',
-    nombres: 'Valentina',
-    apellidos: 'De La Torre',
-    nombreCompleto: 'Valentina De La Torre',
-    email: 'valentina.delatorre@gala.com',
-    telefono: '+51 987 654 321',
-    direccion: 'Av. Primavera 1230, San Isidro',
-    categoriaCliente: 'VIP',
-    totalAlquileres: 8,
-    calificacion: 5.0,
-    fechaRegistro: '2025-11-12'
-  },
-  {
-    id: 2,
-    tipoDocumento: 'DNI',
-    numeroDocumento: '10982345',
-    nombres: 'Carlos Hugo',
-    apellidos: 'Mendoza Paz',
-    nombreCompleto: 'Carlos Hugo Mendoza Paz',
-    email: 'carlos.mendoza@empresa.pe',
-    telefono: '+51 991 234 567',
-    direccion: 'Calle Los Naranjos 450, Miraflores',
-    categoriaCliente: 'REGULAR',
-    totalAlquileres: 2,
-    calificacion: 4.8,
-    fechaRegistro: '2026-01-20'
-  }
-];
-
-const initialOrdersMock: Order[] = [
-  {
-    id: 501,
-    codigoContrato: 'CTR-2026-0089',
-    customerId: 1,
-    clienteDocumento: '47892301',
-    clienteNombreCompleto: 'Valentina De La Torre',
-    clienteTelefono: '+51 987 654 321',
-    storeId: 1,
-    tipo: 'ALQUILAR',
-    fechaEntregaAcordada: '2026-09-28',
-    fechaDevolucionAcordada: '2026-10-01',
-    subtotal: 380.0,
-    montoGarantiaTotal: 200.0,
-    descuentoGarantia: 0,
-    montoPenalizacion: 0,
-    montoTotal: 580.0,
-    garantiaDevueltaNeta: 200.0,
-    estado: 'EN_ALQUILAR',
-    items: [
-      {
-        garmentId: 101,
-        garmentName: 'Vestido de Gala Marfil',
-        garmentSku: 'VEST-GAL-001',
-        tipoItem: 'ALQUILAR',
-        precioAplicado: 380.0,
-        garantiaAplicada: 200.0
-      }
-    ]
-  }
-];
-
-const initialStoresMock: Store[] = [
-  {
-    id: 1,
-    codigoTenant: 'TENANT-LIMA-CENTRAL',
-    nombre: 'Sede Principal San Isidro',
-    direccion: 'Av. Conquistadores 890, San Isidro',
-    telefono: '+51 1 421-9988',
-    ciudad: 'Lima',
-    esSedePrincipal: true
-  },
-  {
-    id: 2,
-    codigoTenant: 'TENANT-MIRAFLORES',
-    nombre: 'Tienda Miraflores',
-    direccion: 'Av. Larco 1120, Miraflores',
-    telefono: '+51 1 445-3322',
-    ciudad: 'Lima',
-    esSedePrincipal: false
-  }
-];
-
-const initialUsersMock: User[] = [
-  {
-    id: 1,
-    username: 'admin.gala',
-    nombreCompleto: 'Administrador General',
-    email: 'admin@igav.pe',
-    rol: 'ADMIN_SAAS',
-    activo: true,
-    storeId: 1,
-    storeNombre: 'Sede Principal San Isidro'
-  },
-  {
-    id: 2,
-    username: 'vendedor.novias',
-    nombreCompleto: 'Sofía Mendoza (Asesora)',
-    email: 'sofia@igav.pe',
-    rol: 'VENDEDOR',
-    activo: true,
-    storeId: 2,
-    storeNombre: 'Tienda Miraflores'
-  }
-];
-
-const initialTailoringRecordsMock: TailoringRecord[] = [
-  {
-    id: 1,
-    orderCodigo: 'CTR-2026-0089',
-    clienteNombre: 'Valentina De La Torre',
-    prendaNombre: 'Vestido de Gala Marfil',
-    prendaSku: 'VEST-GAL-001',
-    sastreAsignado: 'Maestra Elena (Sastrería)',
-    bastaPantalonCm: 0,
-    cinturaCm: -2,
-    talleSacoCm: 0,
-    largoMangaCm: 0,
-    hombroCm: 0,
-    instruccionesSastre: 'Ajustar cintura 2 cm para mejor entalle.',
-    fechaPrueba: '2026-09-27',
-    estado: 'EN_TALLER_COSTURA'
-  }
-];
 
 export default function AppHome() {
   const { setTheme } = useTheme();
@@ -262,12 +64,13 @@ export default function AppHome() {
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
-  const [garments, setGarments] = useState<Garment[]>(initialGarmentsMock);
-  const [customers, setCustomers] = useState<Customer[]>(initialCustomersMock);
-  const [orders, setOrders] = useState<Order[]>(initialOrdersMock);
-  const [stores, setStores] = useState<Store[]>(initialStoresMock);
-  const [users, setUsers] = useState<User[]>(initialUsersMock);
-  const [tailoringRecords, setTailoringRecords] = useState<TailoringRecord[]>(initialTailoringRecordsMock);
+  const [garments, setGarments] = useState<Garment[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [tailoringRecords, setTailoringRecords] = useState<TailoringRecord[]>([]);
+  const [hasLoadedData, setHasLoadedData] = useState<boolean>(false);
 
   const [activeStoreId, setActiveStoreId] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -285,8 +88,8 @@ export default function AppHome() {
   const [selectedOrderForWhatsApp, setSelectedOrderForWhatsApp] = useState<Order | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
 
-  // Carga asíncrona de datos desde el backend / mocks
-  const loadBackendData = useCallback(async () => {
+  // Carga asíncrona de datos reales desde el backend
+  const loadBackendData = useCallback(async (showToast: boolean = false) => {
     setIsLoading(true);
     try {
       const [gData, cData, sData, uData, oData, tData] = await Promise.all([
@@ -298,49 +101,64 @@ export default function AppHome() {
         fetchTailoringRecords()
       ]);
 
-      if (Array.isArray(gData) && gData.length > 0) setGarments(gData);
-      if (Array.isArray(cData) && cData.length > 0) setCustomers(cData);
-      if (Array.isArray(sData) && sData.length > 0) setStores(sData);
-      if (Array.isArray(uData) && uData.length > 0) setUsers(uData);
-      if (Array.isArray(oData)) setOrders(oData);
-      if (Array.isArray(tData)) setTailoringRecords(tData);
+      setGarments(Array.isArray(gData) ? gData : []);
+      setCustomers(Array.isArray(cData) ? cData : []);
+      setStores(Array.isArray(sData) ? sData : []);
+      setUsers(Array.isArray(uData) ? uData : []);
+      setOrders(Array.isArray(oData) ? oData : []);
+      setTailoringRecords(Array.isArray(tData) ? tData : []);
+      setHasLoadedData(true);
 
-      toast.success('Datos actualizados correctamente');
+      if (showToast) {
+        toast.success('Datos actualizados correctamente');
+      }
     } catch {
-      console.log('Modo local / datos locales cargados');
+      toast.error('No se pudieron cargar los datos desde el servidor.');
     } finally {
       setIsLoading(false);
     }
   }, [activeStoreId]);
 
-  // Restauración de sesión no-bloqueante compatible con React 19 Compiler
+  // Verificación real del token JWT almacenado contra /api/v1/auth/me
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    let active = true;
+    const verifySession = async () => {
+      if (typeof window === 'undefined') return;
       const savedUser = localStorage.getItem('igav_user');
       const savedToken = localStorage.getItem('igav_token');
-      if (savedUser && savedToken) {
-        try {
-          const parsed = JSON.parse(savedUser);
-          React.startTransition(() => {
-            setUserSession(parsed);
-            setIsCheckingAuth(false);
-          });
-          return;
-        } catch (e) {
-          console.error('Error parseando sesión guardada', e);
+      if (!savedUser || !savedToken) {
+        if (active) setIsCheckingAuth(false);
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/auth/me`, {
+          headers: { Authorization: `Bearer ${savedToken}` }
+        });
+        if (res.ok) {
+          const parsed = JSON.parse(savedUser) as AuthSession;
+          if (active) setUserSession(parsed);
+        } else {
           localStorage.removeItem('igav_token');
           localStorage.removeItem('igav_user');
         }
+      } catch {
+        localStorage.removeItem('igav_token');
+        localStorage.removeItem('igav_user');
+      } finally {
+        if (active) setIsCheckingAuth(false);
       }
-      React.startTransition(() => {
-        setIsCheckingAuth(false);
-      });
-    }
+    };
+
+    void verifySession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleLoginSuccess = (session: AuthSession) => {
+    setHasLoadedData(false);
     setUserSession(session);
-    loadBackendData();
     const roleKey = session.rol?.toUpperCase() || 'VENDEDOR';
     const allowed = roleAccessMap[roleKey] || roleAccessMap.VENDEDOR;
     if (!allowed.includes(activeTab)) {
@@ -352,6 +170,13 @@ export default function AppHome() {
     localStorage.removeItem('igav_token');
     localStorage.removeItem('igav_user');
     setUserSession(null);
+    setHasLoadedData(false);
+    setGarments([]);
+    setCustomers([]);
+    setOrders([]);
+    setStores([]);
+    setUsers([]);
+    setTailoringRecords([]);
     toast.info('Sesión cerrada correctamente. Ingrese credenciales para continuar.');
   };
 
@@ -368,14 +193,23 @@ export default function AppHome() {
     }
   }, [userSession, activeTab, allowedTabs]);
 
-  const currentStore = stores.find((s) => s.id === activeStoreId) || stores[0];
+  const currentStore: Store = stores.find((s) => s.id === activeStoreId) || stores[0] || {
+    id: 1,
+    codigoTenant: 'IGAV',
+    nombre: 'Sede Principal',
+    direccion: '',
+    telefono: '',
+    ciudad: 'Lima',
+    esSedePrincipal: true
+  };
 
   useEffect(() => {
+    if (!userSession) return;
     const timer = window.setTimeout(() => {
-      void loadBackendData();
+      void loadBackendData(false);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadBackendData]);
+  }, [userSession, loadBackendData]);
 
   const handleAddGarment = async (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
     try {
@@ -657,7 +491,7 @@ export default function AppHome() {
 
       <Navbar
         currentStore={currentStore.nombre}
-        onRefresh={loadBackendData}
+        onRefresh={() => void loadBackendData(true)}
         isLoading={isLoading}
         cartCount={cart.length}
         onOpenCart={() => setIsCartOpen(true)}
@@ -685,6 +519,15 @@ export default function AppHome() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0 w-full">
+          {!hasLoadedData ? (
+            <div className="min-h-[50vh] flex flex-col items-center justify-center text-[var(--text-primary)]">
+              <div className="w-9 h-9 border border-[var(--border-subtle)] border-t-[var(--accent-gold)] rounded-full animate-spin mb-3" />
+              <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--text-secondary)]">
+                Cargando información desde la base de datos...
+              </p>
+            </div>
+          ) : (
+            <>
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && (
             <DashboardOverview
               garments={garments}
@@ -799,6 +642,8 @@ export default function AppHome() {
                 Volver al Panel Principal
               </button>
             </div>
+          )}
+            </>
           )}
         </main>
       </div>

@@ -184,12 +184,35 @@ class FrontendCompatibilityIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // Login con nueva contraseña debe responder mustChangePassword = false
-        mockMvc.perform(post("/api/v1/auth/login")
+        MvcResult finalLoginRes = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"elena.quispe@igav.pe\",\"password\":\"NuevaClave2026!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mustChangePassword", is(false)))
-                .andExpect(jsonPath("$.rol", is("VENDEDOR")));
+                .andExpect(jsonPath("$.rol", is("VENDEDOR")))
+                .andReturn();
+
+        String activeToken = objectMapper.readTree(finalLoginRes.getResponse().getContentAsString()).get("token").asText();
+
+        // Usuario inexistente o alias genérico NO debe poder iniciar sesión (401)
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"cualquier.usuario\",\"password\":\"admin123\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"admin123\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // /api/v1/auth/me debe validar usuario activo en BD
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + activeToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer fake-token"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
