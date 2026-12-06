@@ -333,6 +333,7 @@ export const TabSkeleton: React.FC<{ tab: TabType }> = ({ tab }) => {
       case 'garments':
         return <GarmentsSkeleton />;
       case 'orders':
+      case 'calendar':
         return <OrdersSkeleton />;
       case 'customers':
         return <CustomersSkeleton />;

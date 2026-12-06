@@ -1,14 +1,20 @@
 'use client';
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
+import Image from 'next/image';
 import {
   X,
   Printer,
   Sparkles,
-  Send
+  Send,
+  PenTool,
+  CheckCircle2,
+  Camera
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Order, Customer, Store } from '@/lib/types';
+import { saveOrderSignatureApi } from '@/lib/api';
+import { SignaturePad } from './SignaturePad';
 import { formatOrderStatus } from '@/lib/formatters';
 import { toast } from 'sonner';
 
@@ -19,6 +25,7 @@ interface ContractPdfModalProps {
   customer?: Customer | null;
   store?: Store | null;
   onSendWhatsApp?: (order: Order) => void;
+  onOrderUpdated?: (updatedOrder: Order) => void;
 }
 
 export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
@@ -27,9 +34,30 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
   order,
   customer,
   store,
-  onSendWhatsApp
+  onSendWhatsApp,
+  onOrderUpdated
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
+  const [showSignPad, setShowSignPad] = useState(false);
+  const [isSavingSignature, setIsSavingSignature] = useState(false);
+
+  const handleSaveSignature = async (dataUrl: string) => {
+    if (!order) return;
+    setIsSavingSignature(true);
+    try {
+      const updated = await saveOrderSignatureApi(order.id, dataUrl);
+      onOrderUpdated?.({ ...order, ...updated, firmaClienteDataUrl: updated.firmaClienteDataUrl || dataUrl });
+      setShowSignPad(false);
+      toast.success('Firma digital guardada e integrada al contrato PDF.');
+    } catch {
+      // Respaldo optimista local si es orden de demostración sin persistencia backend
+      onOrderUpdated?.({ ...order, firmaClienteDataUrl: dataUrl });
+      setShowSignPad(false);
+      toast.success('Firma aplicada al documento.');
+    } finally {
+      setIsSavingSignature(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -184,6 +212,34 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                 </div>
               </div>
 
+              {/* Resumen de Condiciones Clave */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 border-2 border-[var(--paper-ink)] bg-[var(--paper-surface)] mb-6 text-xs">
+                <div>
+                  <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Vigencia de Uso</span>
+                  <strong className="font-mono text-[var(--paper-ink)]">
+                    {order.fechaEntregaAcordada?.slice(0, 10)} → {order.fechaDevolucionAcordada?.slice(0, 10)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Evento / Grupo</span>
+                  <strong className="text-[var(--paper-ink)]">
+                    {order.grupoEvento || 'Alquiler Individual'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Protección / Pack</span>
+                  <strong className="text-[var(--paper-ink)]">
+                    {order.tieneSeguroDanos ? 'Seguro Daños Activo' : 'Garantía Estándar'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Saldo Pendiente</span>
+                  <strong className={`font-mono ${(order.saldoPendiente || 0) > 0 ? 'text-[#8A2020]' : 'text-[#1F6B43]'}`}>
+                    {(order.saldoPendiente || 0) > 0 ? `S/. ${(order.saldoPendiente || 0).toFixed(2)}` : 'Pagado 100%'}
+                  </strong>
+                </div>
+              </div>
+
               {/* Tabla Detallada de Prendas */}
               <div className="mb-8">
                 <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[11px] mb-3">
@@ -227,14 +283,34 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                     <span>Subtotal Alquiler:</span>
                     <span className="font-mono font-semibold">S/. {order.subtotal.toFixed(2)}</span>
                   </div>
+                  {(order.descuentoPack || 0) > 0 && (
+                    <div className="flex justify-between text-[#1F6B43]">
+                      <span>Descuento Pack Look:</span>
+                      <span className="font-mono font-semibold">- S/. {(order.descuentoPack || 0).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {(order.seguroDanos || 0) > 0 && (
+                    <div className="flex justify-between text-[var(--paper-ink)]">
+                      <span>Seguro Daños Menores:</span>
+                      <span className="font-mono font-semibold">+ S/. {(order.seguroDanos || 0).toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-[var(--paper-ink)] font-semibold border-t border-[var(--paper-border)] pt-2">
                     <span>Garantía Reembolsable:</span>
                     <span className="font-mono">S/. {order.montoGarantiaTotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-[var(--paper-ink)] font-bold text-sm border-t-2 border-[var(--paper-ink)] pt-2">
-                    <span>Total Pagado en Tienda:</span>
+                    <span>Total Contrato:</span>
                     <span className="font-mono">S/. {order.montoTotal.toFixed(2)}</span>
                   </div>
+                  {order.montoAdelanto != null && (
+                    <div className="flex justify-between text-[var(--paper-ink)] pt-1 border-t border-dashed border-[var(--paper-border)]">
+                      <span>Adelanto Pagado / Saldo:</span>
+                      <span className="font-mono font-semibold">
+                        S/. {order.montoAdelanto.toFixed(2)} / S/. {(order.saldoPendiente || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                   <p className="text-[10px] text-[var(--paper-muted)] italic text-right mt-1">
                     * La garantía se devolverá completa luego de revisar el estado de la prenda al regresarla.
                   </p>
@@ -260,18 +336,90 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                 </p>
               </div>
 
+              {/* Evidencia Fotográfica si existe */}
+              {order.evidenciaFotos && order.evidenciaFotos.length > 0 && (
+                <div className="border border-[var(--paper-border)] p-4 bg-[var(--paper-surface)] mb-8 space-y-2.5">
+                  <p className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Evidencia Fotográfica de Devolución ({order.evidenciaFotos.length})</span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {order.evidenciaFotos.map((photo, idx) => (
+                      <div key={idx} className="relative aspect-[4/3] border border-[var(--paper-border)] overflow-hidden bg-white">
+                        <Image
+                          src={photo}
+                          alt={`Evidencia devolución ${idx + 1}`}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Firma Digital Interactiva (solo en pantalla) */}
+              {showSignPad && (
+                <div className="mb-6 print:hidden">
+                  <SignaturePad
+                    onSave={handleSaveSignature}
+                    onCancel={() => setShowSignPad(false)}
+                    isSaving={isSavingSignature}
+                  />
+                </div>
+              )}
+
               {/* Firmas de Conformidad */}
-              <div className="grid grid-cols-2 gap-12 pt-8 border-t border-[var(--paper-border)] text-center text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12 pt-8 border-t border-[var(--paper-border)] text-center text-xs">
                 <div>
-                  <div className="border-b border-[var(--paper-ink)] pb-12 mb-2" />
+                  <div className="border-b border-[var(--paper-ink)] h-20 flex items-end justify-center pb-2 mb-2">
+                    <span className="font-cinzel italic text-sm text-[var(--paper-muted)]">
+                      I.G.A.V. Autorizado
+                    </span>
+                  </div>
                   <p className="font-bold text-[var(--paper-ink)]">I.G.A.V. GALA S.A.C.</p>
                   <p className="text-[var(--paper-muted)] text-[11px]">Firma Autorizada y Sello de Tienda</p>
                 </div>
 
                 <div>
-                  <div className="border-b border-[var(--paper-ink)] pb-12 mb-2" />
-                  <p className="font-bold text-[var(--paper-ink)]">{clientName}</p>
+                  <div className="border-b border-[var(--paper-ink)] h-20 flex items-center justify-center mb-2 relative">
+                    {order.firmaClienteDataUrl ? (
+                      <Image
+                        src={order.firmaClienteDataUrl}
+                        alt={`Firma de ${clientName}`}
+                        width={220}
+                        height={72}
+                        unoptimized
+                        className="object-contain max-h-16"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowSignPad(true)}
+                        className="print:hidden px-3 py-1.5 border border-dashed border-[var(--paper-ink)] text-[10px] font-mono uppercase tracking-wider text-[var(--paper-ink)] hover:bg-black/5 flex items-center gap-1.5"
+                      >
+                        <PenTool className="w-3.5 h-3.5" />
+                        <span>Firmar en Pantalla</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <p className="font-bold text-[var(--paper-ink)]">{clientName}</p>
+                    {order.firmaClienteDataUrl && (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#1F6B43]" />
+                    )}
+                  </div>
                   <p className="text-[var(--paper-muted)] text-[11px]">Cliente Titular — Doc: {clientDoc}</p>
+                  {order.firmaClienteDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSignPad(true)}
+                      className="print:hidden text-[10px] font-mono underline text-[var(--paper-muted)] mt-1"
+                    >
+                      Volver a firmar
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

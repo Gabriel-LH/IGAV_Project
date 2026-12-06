@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   CalendarCheck,
   Plus,
@@ -10,22 +10,48 @@ import {
   FileText,
   Send,
   Scissors,
-  Download
+  Download,
+  Sparkles,
+  Check,
+  Search,
+  CheckCircle2,
+  Camera,
+  PenTool
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, Customer } from '../lib/types';
 import { downloadRentalsExcelReport } from '../lib/api';
+import { getLookRecommendations } from '../lib/recommendations';
+import { GarmentImage } from './ui/GarmentImage';
 import { formatOrderStatus, formatSize, isActiveRentalOrder } from '../lib/formatters';
 import { toast } from 'sonner';
+
+function buildDraftOrderMeta(): { id: number; codigoContrato: string } {
+  const ts = Date.now();
+  const suffix = Math.floor(1000 + Math.random() * 9000);
+  return { id: ts, codigoContrato: `ORD-2026-${suffix}` };
+}
+
+function addDaysOrderIso(isoDate: string, delta: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  dt.setDate(dt.getDate() + delta);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
 
 interface OrderManagementProps {
   orders: Order[];
   garments: Garment[];
   customers: Customer[];
   initialCustomerId?: number;
+  initialGarmentId?: number;
+  initialDeliveryDate?: string;
+  initialReturnDate?: string;
+  initialEventDate?: string;
   isOpenNewModal: boolean;
   setIsOpenNewModal: (open: boolean) => void;
   onAddOrder: (order: Order) => Promise<void>;
+  onSaveOrderPayment?: (orderId: number, payload: { montoPagoAdicional?: number; liquidarSaldo?: boolean }) => Promise<void>;
   onDownloadPdf?: (order: Order) => void;
   onSendWhatsApp?: (order: Order) => void;
 }
@@ -35,32 +61,71 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   garments,
   customers,
   initialCustomerId,
+  initialGarmentId,
+  initialDeliveryDate,
+  initialReturnDate,
+  initialEventDate,
   isOpenNewModal,
   setIsOpenNewModal,
   onAddOrder,
+  onSaveOrderPayment,
   onDownloadPdf,
   onSendWhatsApp
 }) => {
+  // List filter state
+  const [orderSearch, setOrderSearch] = useState('');
+  const [eventGroupFilter, setEventGroupFilter] = useState('ALL');
+
   // Form State
   const [customerOverride, setCustomerOverride] = useState<{ propId?: number; value: number } | null>(null);
   const selectedCustomerId = customerOverride !== null && customerOverride.propId === initialCustomerId
     ? customerOverride.value
     : (initialCustomerId || customers[0]?.id || 1);
 
-  const [selectedGarmentId, setSelectedGarmentId] = useState<number>(
-    garments.find(g => g.estado === 'DISPONIBLE')?.id || garments[0]?.id || 1
-  );
-  const [fechaEntrega, setFechaEntrega] = useState(() => new Date().toISOString().split('T')[0]);
-  const [fechaDevolucion, setFechaDevolucion] = useState(
+  const [garmentOverride, setGarmentOverride] = useState<{ propId?: number; value: number } | null>(null);
+  const selectedGarmentId = garmentOverride !== null && garmentOverride.propId === initialGarmentId
+    ? garmentOverride.value
+    : (initialGarmentId || garments.find(g => g.estado === 'DISPONIBLE')?.id || garments[0]?.id || 1);
+
+  const [selectedComplementIds, setSelectedComplementIds] = useState<number[]>([]);
+  const [eventDateOverride, setEventDateOverride] = useState<{ propVal?: string; value: string } | null>(null);
+  const fechaEvento = eventDateOverride !== null && eventDateOverride.propVal === initialEventDate
+    ? eventDateOverride.value
+    : (initialEventDate || '');
+  const [grupoEvento, setGrupoEvento] = useState('');
+
+  const [deliveryOverride, setDeliveryOverride] = useState<{ propVal?: string; value: string } | null>(null);
+  const [defaultDelivery] = useState(() => new Date().toISOString().split('T')[0]);
+  const fechaEntrega = deliveryOverride !== null && deliveryOverride.propVal === initialDeliveryDate
+    ? deliveryOverride.value
+    : (initialDeliveryDate || defaultDelivery);
+
+  const [returnOverride, setReturnOverride] = useState<{ propVal?: string; value: string } | null>(null);
+  const [defaultReturn] = useState(
     () => new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
   );
+  const fechaDevolucion = returnOverride !== null && returnOverride.propVal === initialReturnDate
+    ? returnOverride.value
+    : (initialReturnDate || defaultReturn);
+
+  const [includeDamageWaiver, setIncludeDamageWaiver] = useState(false);
+  const [paymentPlan, setPaymentPlan] = useState<'FULL' | 'ADVANCE'>('FULL');
+  const [customAdvance, setCustomAdvance] = useState<number | null>(null);
 
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+
+  const closeNewModal = () => {
+    setSelectedComplementIds([]);
+    setIsOpenNewModal(false);
+  };
 
   useEffect(() => {
     if (!isOpenNewModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpenNewModal(false);
+      if (e.key === 'Escape') {
+        setSelectedComplementIds([]);
+        setIsOpenNewModal(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     document.body.style.overflow = 'hidden';
@@ -101,6 +166,77 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
   const selectedGarment = garments.find((g) => g.id === Number(effectiveGarmentId)) || garments[0];
 
+  const recommendedComplements = useMemo(
+    () => (selectedGarment ? getLookRecommendations([selectedGarment], garments, 4) : []),
+    [selectedGarment, garments]
+  );
+
+  const selectedComplements = useMemo(
+    () =>
+      garments.filter(
+        (g) =>
+          selectedComplementIds.includes(g.id) &&
+          g.id !== selectedGarment?.id &&
+          g.estado === 'DISPONIBLE'
+      ),
+    [garments, selectedComplementIds, selectedGarment]
+  );
+
+  const allSelectedItems = useMemo(
+    () => (selectedGarment ? [selectedGarment, ...selectedComplements] : []),
+    [selectedGarment, selectedComplements]
+  );
+
+  const totalRentalAmount = allSelectedItems.reduce(
+    (sum, g) => sum + Number(g.precioAlquiler || 0),
+    0
+  );
+  const complementsSubtotal = selectedComplements.reduce(
+    (sum, g) => sum + Number(g.precioAlquiler || 0),
+    0
+  );
+  const descuentoPack = complementsSubtotal > 0 ? Math.round(complementsSubtotal * 0.1 * 100) / 100 : 0;
+  const seguroDanosFee = includeDamageWaiver ? 15 : 0;
+  const totalDepositAmount = allSelectedItems.reduce(
+    (sum, g) => sum + Number(g.depositoGarantia || 0),
+    0
+  );
+  const netPayableTotal =
+    Math.max(0, (allSelectedItems.length > 0 ? totalRentalAmount : 280) - descuentoPack) +
+    seguroDanosFee +
+    (allSelectedItems.length > 0 ? totalDepositAmount : 100);
+  const effectiveAdvance =
+    paymentPlan === 'FULL'
+      ? netPayableTotal
+      : Math.min(netPayableTotal, Math.max(0, customAdvance ?? Math.round(netPayableTotal * 0.5)));
+  const pendingBalance = Math.max(0, netPayableTotal - effectiveAdvance);
+
+  const selectedCustomerObj = customers.find((c) => c.id === effectiveCustomerId);
+
+  const applySavedCustomerMeasurements = (targetCustomer?: Customer) => {
+    const m = targetCustomer?.medidas;
+    if (!m) return;
+    if (m.bustoCm != null) setBustoCm(m.bustoCm);
+    if (m.cinturaCm != null) setCinturaCm(m.cinturaCm);
+    if (m.caderaCm != null) setCaderaCm(m.caderaCm);
+    if (m.alturaConTaconCm != null) setAlturaConTaconCm(m.alturaConTaconCm);
+    toast.success(`Medidas de ${targetCustomer?.nombreCompleto} aplicadas al ajuste.`);
+  };
+
+  const handleEventDateChange = (iso: string) => {
+    setEventDateOverride({ propVal: initialEventDate, value: iso });
+    if (iso) {
+      setDeliveryOverride({ propVal: initialDeliveryDate, value: addDaysOrderIso(iso, -2) });
+      setReturnOverride({ propVal: initialReturnDate, value: addDaysOrderIso(iso, 2) });
+    }
+  };
+
+  const toggleComplement = (garmentId: number) => {
+    setSelectedComplementIds((prev) =>
+      prev.includes(garmentId) ? prev.filter((id) => id !== garmentId) : [...prev, garmentId]
+    );
+  };
+
   type RawCustomer = Omit<Customer, 'telefono'> & {
     telefono?: string | { value?: string } | null;
     documentoIdentidad?: { numero?: string } | null;
@@ -108,7 +244,40 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
   const handleCustomerChange = (customerId: number) => {
     setCustomerOverride({ propId: initialCustomerId, value: customerId });
+    const target = customers.find((c) => c.id === customerId);
+    if (target?.medidas) {
+      if (target.medidas.bustoCm != null) setBustoCm(target.medidas.bustoCm);
+      if (target.medidas.cinturaCm != null) setCinturaCm(target.medidas.cinturaCm);
+      if (target.medidas.caderaCm != null) setCaderaCm(target.medidas.caderaCm);
+      if (target.medidas.alturaConTaconCm != null) setAlturaConTaconCm(target.medidas.alturaConTaconCm);
+    }
   };
+
+  const eventGroups = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of orders) {
+      if (o.grupoEvento && o.grupoEvento.trim()) {
+        set.add(o.grupoEvento.trim());
+      }
+    }
+    return Array.from(set);
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (eventGroupFilter !== 'ALL' && (o.grupoEvento || '').trim() !== eventGroupFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        o.codigoContrato.toLowerCase().includes(q) ||
+        o.clienteNombreCompleto.toLowerCase().includes(q) ||
+        (o.grupoEvento && o.grupoEvento.toLowerCase().includes(q)) ||
+        Boolean(o.items?.some((it) => it.garmentName.toLowerCase().includes(q)))
+      );
+    });
+  }, [orders, orderSearch, eventGroupFilter]);
 
   const checkDateCollision = (): { isCollision: boolean; reason?: string } => {
     if (!fechaEntrega || !fechaDevolucion) return { isCollision: false };
@@ -120,17 +289,19 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       return { isCollision: true, reason: 'La fecha de devolución debe ser posterior a la fecha de entrega.' };
     }
 
-    for (const order of orders) {
-      if (order.items?.some((i) => i.garmentId === selectedGarment?.id)) {
-        const orderStart = new Date(order.fechaEntregaAcordada).getTime();
-        const bufferHours = selectedGarment?.horasTintoreriaBloqueo || 24;
-        const orderEndWithLaundry = new Date(order.fechaDevolucionAcordada).getTime() + (bufferHours * 3600 * 1000);
+    for (const candidateItem of allSelectedItems) {
+      for (const order of orders) {
+        if (order.items?.some((i) => i.garmentId === candidateItem.id)) {
+          const orderStart = new Date(order.fechaEntregaAcordada).getTime();
+          const bufferHours = candidateItem.horasTintoreriaBloqueo || 24;
+          const orderEndWithLaundry = new Date(order.fechaDevolucionAcordada).getTime() + (bufferHours * 3600 * 1000);
 
-        if (startReq < orderEndWithLaundry && endReq > orderStart) {
-          return {
-            isCollision: true,
-            reason: `Conflicto de fechas: la prenda ya está reservada (${order.codigoContrato}) o estará en lavandería hasta el ${new Date(orderEndWithLaundry).toLocaleDateString('es-PE')}.`
-          };
+          if (startReq < orderEndWithLaundry && endReq > orderStart) {
+            return {
+              isCollision: true,
+              reason: `Conflicto de fechas en "${candidateItem.nombre}": ya está reservada (${order.codigoContrato}) o estará en lavandería hasta el ${new Date(orderEndWithLaundry).toLocaleDateString('es-PE')}.`
+            };
+          }
         }
       }
     }
@@ -155,9 +326,22 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       ? (typeof targetCust.telefono === 'object' && targetCust.telefono !== null ? (targetCust.telefono.value || '+51 987 654 321') : (targetCust.telefono || '+51 987 654 321'))
       : '+51 987 654 321';
 
+    const orderItems = allSelectedItems.map((g) => ({
+      garmentId: g.id,
+      garmentName: g.nombre,
+      garmentSku: g.codigoUnico,
+      tipoItem: 'ALQUILER' as const,
+      precioAplicado: Number(g.precioAlquiler),
+      garantiaAplicada: Number(g.depositoGarantia)
+    }));
+
+    const subtotalFinal = orderItems.length > 0 ? totalRentalAmount : 280;
+    const depositFinal = orderItems.length > 0 ? totalDepositAmount : 100;
+    const draftMeta = buildDraftOrderMeta();
+
     const newOrder: Order = {
-      id: Date.now(),
-      codigoContrato: `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: draftMeta.id,
+      codigoContrato: draftMeta.codigoContrato,
       customerId: targetCust ? targetCust.id : selectedCustomerId,
       clienteDocumento: finalDoc,
       clienteNombreCompleto: finalNombre,
@@ -166,27 +350,30 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       tipo: 'ALQUILER',
       fechaEntregaAcordada: `${fechaEntrega}T10:00:00`,
       fechaDevolucionAcordada: `${fechaDevolucion}T18:00:00`,
-      subtotal: selectedGarment ? Number(selectedGarment.precioAlquiler) : 280,
-      montoGarantiaTotal: selectedGarment ? Number(selectedGarment.depositoGarantia) : 100,
+      subtotal: subtotalFinal,
+      montoGarantiaTotal: depositFinal,
       descuentoGarantia: 0,
       montoPenalizacion: 0,
-      montoTotal: selectedGarment ? Number(selectedGarment.precioAlquiler) : 280,
-      garantiaDevueltaNeta: selectedGarment ? Number(selectedGarment.depositoGarantia) : 100,
+      montoTotal: netPayableTotal,
+      garantiaDevueltaNeta: depositFinal,
       estado: 'CONFIRMADA',
-      items: selectedGarment ? [
-        {
-          garmentId: selectedGarment.id,
-          garmentName: selectedGarment.nombre,
-          garmentSku: selectedGarment.codigoUnico,
-          tipoItem: 'ALQUILER',
-          precioAplicado: Number(selectedGarment.precioAlquiler),
-          garantiaAplicada: Number(selectedGarment.depositoGarantia)
-        }
-      ] : []
+      grupoEvento: grupoEvento.trim() || undefined,
+      fechaEvento: fechaEvento || undefined,
+      descuentoPack,
+      seguroDanos: seguroDanosFee,
+      tieneSeguroDanos: includeDamageWaiver,
+      montoAdelanto: effectiveAdvance,
+      saldoPendiente: pendingBalance,
+      items: orderItems
     };
 
     try {
       await onAddOrder(newOrder);
+      setSelectedComplementIds([]);
+      setGrupoEvento('');
+      setIncludeDamageWaiver(false);
+      setPaymentPlan('FULL');
+      setCustomAdvance(null);
       setIsOpenNewModal(false);
     } catch {
       // El error ya es notificado por el componente padre
@@ -236,26 +423,71 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
       {/* Orders List Table */}
       <div className="border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-sm)] overflow-hidden">
-        <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)]" />
-            <h3 className="font-serif-editorial text-lg italic text-[var(--text-primary)]">
-              Historial de Alquileres y Reservas
-            </h3>
+        <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)]" />
+              <h3 className="font-serif-editorial text-lg italic text-[var(--text-primary)]">
+                Historial de Alquileres y Reservas
+              </h3>
+            </div>
+            <span className="text-[11px] font-mono text-[var(--text-secondary)] tracking-wider uppercase">
+              {filteredOrders.length} Contratos
+            </span>
           </div>
-          <span className="text-[11px] font-mono text-[var(--text-secondary)] tracking-wider uppercase">
-            {orders.length} Contratos Registrados
-          </span>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 text-xs font-mono">
+            <div className="relative flex-1 sm:max-w-xs">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Buscar contrato, cliente, evento..."
+                className="w-full pl-9 pr-3 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+              />
+            </div>
+
+            {eventGroups.length > 0 && (
+              <div className="flex items-center gap-1 overflow-x-auto touch-pan-x scrollbar-none">
+                <button
+                  type="button"
+                  onClick={() => setEventGroupFilter('ALL')}
+                  className={`px-2.5 py-1 text-[10px] border shrink-0 ${
+                    eventGroupFilter === 'ALL'
+                      ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] border-[var(--accent-gold)] font-semibold'
+                      : 'bg-[var(--surface-card)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                  }`}
+                >
+                  Todos los Eventos
+                </button>
+                {eventGroups.map((grp) => (
+                  <button
+                    key={grp}
+                    type="button"
+                    onClick={() => setEventGroupFilter(grp)}
+                    className={`px-2.5 py-1 text-[10px] border shrink-0 ${
+                      eventGroupFilter === grp
+                        ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] border-[var(--accent-gold)] font-semibold'
+                        : 'bg-[var(--surface-card)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {grp}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Mobile Card View (< md) */}
         <div className="md:hidden divide-y divide-[var(--border-subtle)]">
-          {orders.length === 0 ? (
+          {filteredOrders.length === 0 ? (
             <div className="p-8 text-center text-[var(--text-secondary)] font-serif-editorial text-lg italic">
-              No hay alquileres o reservas registrados en este momento.
+              No hay alquileres o reservas que coincidan con el filtro.
             </div>
           ) : (
-            orders.map((order) => {
+            filteredOrders.map((order) => {
               const item = order.items?.[0];
               return (
                 <div key={order.id} className="p-4 space-y-3 bg-[var(--surface-card)]">
@@ -267,11 +499,23 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                       <p className="font-sans-editorial text-sm font-medium text-[var(--text-primary)] truncate mt-0.5">
                         {order.clienteNombreCompleto}
                       </p>
-                      {order.clienteDocumento && (
-                        <span className="text-[10px] text-[var(--text-tertiary)] font-mono">
-                          Doc: {order.clienteDocumento}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        {order.grupoEvento && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/30">
+                            {order.grupoEvento}
+                          </span>
+                        )}
+                        {order.firmaClienteDataUrl && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/30 flex items-center gap-0.5">
+                            <PenTool className="w-2.5 h-2.5" /> Firmado
+                          </span>
+                        )}
+                        {order.evidenciaFotos && order.evidenciaFotos.length > 0 && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono bg-[var(--surface-elevated)] text-[var(--text-secondary)] border border-[var(--border-subtle)] flex items-center gap-0.5">
+                            <Camera className="w-2.5 h-2.5" /> {order.evidenciaFotos.length}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <span className={`shrink-0 px-2 py-0.5 text-[9px] uppercase tracking-wider font-mono border ${
                       order.estado === 'CONFIRMADA'
@@ -286,9 +530,16 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                     </span>
                   </div>
 
-                  <p className="font-serif-editorial italic text-sm text-[var(--text-secondary)] truncate">
-                    {item?.garmentName || 'Prenda de Gala'}
-                  </p>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <p className="font-serif-editorial italic text-sm text-[var(--text-secondary)] truncate">
+                      {item?.garmentName || 'Prenda de Gala'}
+                    </p>
+                    {order.items && order.items.length > 1 && (
+                      <span className="shrink-0 px-1.5 py-0.5 text-[9px] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/35">
+                        +{order.items.length - 1} más
+                      </span>
+                    )}
+                  </div>
 
                   <div className="grid grid-cols-2 gap-2 p-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[11px] font-mono">
                     <div>
@@ -312,6 +563,23 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                       <span className="font-semibold text-[var(--accent-sage)]">S/ {order.montoGarantiaTotal.toFixed(2)}</span>
                     </div>
                   </div>
+
+                  {(order.saldoPendiente || 0) > 0 && (
+                    <div className="flex items-center justify-between gap-2 p-2 border border-[var(--accent-burgundy)]/40 bg-[var(--accent-burgundy-light)]/50 text-[11px] font-mono">
+                      <span className="text-[var(--accent-burgundy)] font-semibold">
+                        Saldo pendiente: S/ {(order.saldoPendiente || 0).toFixed(2)}
+                      </span>
+                      {onSaveOrderPayment && (
+                        <button
+                          type="button"
+                          onClick={() => void onSaveOrderPayment(order.id, { liquidarSaldo: true })}
+                          className="px-2 py-1 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] text-[10px] font-semibold uppercase"
+                        >
+                          Liquidar Saldo
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -347,35 +615,58 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 <th className="p-3.5">Prenda</th>
                 <th className="p-3.5">Entrega</th>
                 <th className="p-3.5">Devolución</th>
-                <th className="p-3.5 text-right">Alquiler (S/)</th>
+                <th className="p-3.5 text-right">Alquiler / Saldo</th>
                 <th className="p-3.5 text-right">Garantía (S/)</th>
                 <th className="p-3.5 text-center">Estado</th>
                 <th className="p-3.5 text-center">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)] font-mono text-[11px]">
-              {orders.length === 0 ? (
+              {filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-12 text-center text-[var(--text-secondary)] font-serif-editorial text-lg italic">
-                    No hay alquileres o reservas registrados en este momento.
+                    No hay alquileres o reservas que coincidan con el filtro.
                   </td>
                 </tr>
               ) : (
-                orders.map((order) => {
+                filteredOrders.map((order) => {
                   const item = order.items?.[0];
                   return (
                     <tr key={order.id} className="hover:bg-[var(--surface-elevated)] transition-colors">
                       <td className="p-3.5 font-bold text-[var(--accent-gold-text)] tracking-wider">
-                        {order.codigoContrato}
+                        <div>{order.codigoContrato}</div>
+                        <div className="flex items-center gap-1 mt-1 font-normal">
+                          {order.firmaClienteDataUrl && (
+                            <span title="Contrato firmado digitalmente" className="text-[9px] text-[var(--accent-sage)] flex items-center gap-0.5">
+                              <CheckCircle2 className="w-3 h-3" /> Firmado
+                            </span>
+                          )}
+                          {order.evidenciaFotos && order.evidenciaFotos.length > 0 && (
+                            <span title="Fotos de devolución adjuntas" className="text-[9px] text-[var(--text-tertiary)] flex items-center gap-0.5">
+                              <Camera className="w-3 h-3" /> {order.evidenciaFotos.length}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 font-sans-editorial text-[var(--text-primary)] font-medium">
                         <div>{order.clienteNombreCompleto}</div>
-                        {order.clienteDocumento && (
+                        {order.grupoEvento ? (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[9px] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/30">
+                            {order.grupoEvento}
+                          </span>
+                        ) : order.clienteDocumento ? (
                           <div className="text-[10px] text-[var(--text-tertiary)] font-mono">Doc: {order.clienteDocumento}</div>
-                        )}
+                        ) : null}
                       </td>
-                      <td className="p-3.5 text-[var(--text-secondary)] max-w-xs truncate font-serif-editorial text-sm italic">
-                        {item?.garmentName || 'Prenda de Gala'}
+                      <td className="p-3.5 text-[var(--text-secondary)] max-w-xs font-serif-editorial text-sm italic">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{item?.garmentName || 'Prenda de Gala'}</span>
+                          {order.items && order.items.length > 1 && (
+                            <span className="shrink-0 px-1.5 py-0.5 not-italic text-[9px] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/35">
+                              +{order.items.length - 1} más
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)]">
                         {new Date(order.fechaEntregaAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -384,7 +675,21 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         {new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
                       <td className="p-3.5 text-right font-serif-editorial text-sm italic font-medium text-[var(--text-primary)]">
-                        S/ {order.subtotal.toFixed(2)}
+                        <div>S/ {order.subtotal.toFixed(2)}</div>
+                        {(order.saldoPendiente || 0) > 0 && (
+                          <div className="not-italic font-mono text-[10px] text-[var(--accent-burgundy)] flex items-center justify-end gap-1.5 mt-0.5">
+                            <span>Saldo S/ {(order.saldoPendiente || 0).toFixed(2)}</span>
+                            {onSaveOrderPayment && (
+                              <button
+                                type="button"
+                                onClick={() => void onSaveOrderPayment(order.id, { liquidarSaldo: true })}
+                                className="px-1.5 py-0.5 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] text-[9px] font-bold uppercase"
+                              >
+                                Liquidar
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="p-3.5 text-right text-[var(--accent-sage)] font-semibold">
                         S/ {order.montoGarantiaTotal.toFixed(2)}
@@ -453,7 +758,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   </h3>
                 </div>
                 <button
-                  onClick={() => setIsOpenNewModal(false)}
+                  onClick={closeNewModal}
                   className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   aria-label="Cerrar modal"
                 >
@@ -494,7 +799,10 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   </label>
                   <select
                     value={effectiveGarmentId}
-                    onChange={(e) => setSelectedGarmentId(Number(e.target.value))}
+                    onChange={(e) => {
+                      setGarmentOverride({ propId: initialGarmentId, value: Number(e.target.value) });
+                      setSelectedComplementIds([]);
+                    }}
                     className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono text-xs focus:outline-none focus:border-[var(--accent-gold)]"
                   >
                     {garments.map((g) => (
@@ -505,18 +813,109 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   </select>
                 </div>
 
+                {/* Completa el Look Complements Multi-Select */}
+                {recommendedComplements.length > 0 && (
+                  <div className="border border-[var(--accent-gold)]/35 bg-[var(--surface-elevated)] p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent-gold-text)] shrink-0" />
+                        <span className="text-[10px] uppercase tracking-[0.18em] font-mono text-[var(--accent-gold-text)] font-semibold">
+                          Complementos Sugeridos para Ofrecer (Opcional)
+                        </span>
+                      </div>
+                      {selectedComplements.length > 0 && (
+                        <span className="px-1.5 py-0.5 text-[9px] font-mono bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/40">
+                          {selectedComplements.length} {selectedComplements.length === 1 ? 'adicional' : 'adicionales'}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory touch-pan-x scrollbar-none pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
+                      {recommendedComplements.map((rec) => {
+                        const isChecked = selectedComplementIds.includes(rec.id);
+                        return (
+                          <button
+                            key={rec.id}
+                            type="button"
+                            onClick={() => toggleComplement(rec.id)}
+                            className={`w-[224px] shrink-0 snap-start sm:w-auto p-2.5 border text-left flex items-center gap-2.5 active:scale-[0.98] transition-transform ${
+                              isChecked
+                                ? 'bg-[var(--accent-gold-light)] border-[var(--accent-gold)] text-[var(--text-primary)]'
+                                : 'bg-[var(--surface-card)] border-[var(--border-subtle)] hover:border-[var(--accent-gold)]/60 text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <div className="relative w-10 h-12 shrink-0 border border-[var(--border-subtle)] overflow-hidden">
+                              <GarmentImage
+                                src={rec.imageUrl}
+                                alt={rec.nombre}
+                                sizes="40px"
+                              />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span className="text-[8px] uppercase tracking-wider font-mono text-[var(--accent-gold-text)] block truncate">
+                                {rec.complementCategory} · {rec.matchTag}
+                              </span>
+                              <span className="font-serif-editorial text-xs font-medium text-[var(--text-primary)] line-clamp-1 block mt-0.5">
+                                {rec.nombre}
+                              </span>
+                              <span className="text-[10px] font-mono font-semibold text-[var(--text-primary)] block mt-0.5">
+                                + S/ {rec.precioAlquiler.toFixed(2)}
+                              </span>
+                            </div>
+                            <span
+                              className={`w-5 h-5 shrink-0 border flex items-center justify-center ${
+                                isChecked
+                                  ? 'bg-[var(--accent-gold)] border-[var(--accent-gold)] text-[var(--ink-on-gold)]'
+                                  : 'border-[var(--border-subtle)] text-transparent'
+                              }`}
+                            >
+                              <Check className="w-3 h-3" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Calendar Section */}
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-[var(--accent-gold-text)]" />
                       <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
-                        Fechas del Alquiler
+                        Evento, Grupo y Fechas del Alquiler
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-[var(--accent-sage)]">
                       Lavandería: 24-48h tras devolución
                     </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-[0.14em] text-[var(--accent-gold-text)] mb-1">
+                        ¿Cuándo es tu evento? (Auto-calcula)
+                      </label>
+                      <input
+                        type="date"
+                        value={fechaEvento}
+                        onChange={(e) => handleEventDateChange(e.target.value)}
+                        className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)] mb-1">
+                        Grupo / Evento (Novios / Padrinos)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej. Boda Quispe & Salas"
+                        value={grupoEvento}
+                        onChange={(e) => setGrupoEvento(e.target.value)}
+                        className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-sans-editorial focus:outline-none focus:border-[var(--accent-gold)]"
+                      />
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -528,7 +927,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         type="date"
                         required
                         value={fechaEntrega}
-                        onChange={(e) => setFechaEntrega(e.target.value)}
+                        onChange={(e) => setDeliveryOverride({ propVal: initialDeliveryDate, value: e.target.value })}
                         className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
@@ -540,7 +939,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         type="date"
                         required
                         value={fechaDevolucion}
-                        onChange={(e) => setFechaDevolucion(e.target.value)}
+                        onChange={(e) => setReturnOverride({ propVal: initialReturnDate, value: e.target.value })}
                         className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
@@ -557,11 +956,22 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
                 {/* Tailoring Section */}
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Scissors className="w-4 h-4 text-[var(--accent-gold-text)]" />
-                    <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
-                      Medidas para Ajuste en Sastrería (Opcional)
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Scissors className="w-4 h-4 text-[var(--accent-gold-text)]" />
+                      <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
+                        Medidas para Ajuste en Sastrería (Opcional)
+                      </span>
+                    </div>
+                    {selectedCustomerObj?.medidas && (
+                      <button
+                        type="button"
+                        onClick={() => applySavedCustomerMeasurements(selectedCustomerObj)}
+                        className="px-2 py-1 text-[10px] font-mono bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/40 hover:opacity-90"
+                      >
+                        Aplicar medidas guardadas ✓
+                      </button>
+                    )}
                   </div>
 
                   <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial leading-relaxed">
@@ -618,19 +1028,101 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   </label>
                 </div>
 
-                {/* Financial Breakdown */}
-                <div className="border-t border-[var(--border-subtle)] pt-3 flex items-center justify-between text-xs font-mono">
-                  <div>
-                    <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Precio de Alquiler:</span>
-                    <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
-                      S/ {selectedGarment ? Number(selectedGarment.precioAlquiler).toFixed(2) : '280.00'}
+                {/* Seguro & Pago Parcial */}
+                <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+                  <label className="flex items-center justify-between gap-2 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer text-xs">
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={includeDamageWaiver}
+                        onChange={(e) => setIncludeDamageWaiver(e.target.checked)}
+                        className="accent-[var(--accent-gold)]"
+                      />
+                      <span className="font-sans-editorial text-[var(--text-primary)]">
+                        Incluir Seguro contra Daños Menores (cubre manchas leves y costuras)
+                      </span>
                     </span>
+                    <span className="font-mono font-semibold text-[var(--accent-gold-text)] shrink-0">+ S/ 15.00</span>
+                  </label>
+
+                  <div className="grid grid-cols-2 p-0.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[10px] font-mono uppercase">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentPlan('FULL')}
+                      className={`py-2 ${
+                        paymentPlan === 'FULL'
+                          ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Pago Completo (100%)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentPlan('ADVANCE')}
+                      className={`py-2 ${
+                        paymentPlan === 'ADVANCE'
+                          ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Separar con Adelanto
+                    </button>
                   </div>
-                  <div className="text-right">
-                    <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Garantía Reembolsable:</span>
-                    <span className="font-mono text-xs font-semibold text-[var(--accent-sage)]">
-                      S/ {selectedGarment ? Number(selectedGarment.depositoGarantia).toFixed(2) : '100.00'}
-                    </span>
+
+                  {paymentPlan === 'ADVANCE' && (
+                    <div className="p-3 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)]/35 grid grid-cols-2 gap-3 items-center text-xs font-mono">
+                      <div>
+                        <label className="block text-[10px] uppercase text-[var(--text-secondary)] mb-1">
+                          Adelanto Hoy (S/)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={netPayableTotal}
+                          step="1"
+                          value={effectiveAdvance}
+                          onChange={(e) => setCustomAdvance(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                        />
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[10px] uppercase text-[var(--text-secondary)]">Saldo Pendiente</span>
+                        <span className="text-base font-bold text-[var(--accent-burgundy)]">
+                          S/ {pendingBalance.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Financial Breakdown */}
+                <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2 text-xs font-mono">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] uppercase text-[var(--text-secondary)] block">
+                        Alquiler {allSelectedItems.length > 1 ? `(${allSelectedItems.length} prendas)` : ''}:
+                      </span>
+                      <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
+                        S/ {effectiveAdvance.toFixed(2)}
+                      </span>
+                      {paymentPlan === 'ADVANCE' && (
+                        <span className="text-[10px] text-[var(--text-tertiary)] block">
+                          (Total contrato: S/ {netPayableTotal.toFixed(2)})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-right space-y-0.5">
+                      {descuentoPack > 0 && (
+                        <span className="text-[10px] text-[var(--accent-sage)] block">
+                          Desc. Pack Look: - S/ {descuentoPack.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="text-[10px] uppercase text-[var(--text-secondary)] block">Garantía Reembolsable:</span>
+                      <span className="font-mono text-xs font-semibold text-[var(--accent-sage)]">
+                        S/ {(allSelectedItems.length > 0 ? totalDepositAmount : 100).toFixed(2)}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -638,7 +1130,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 <div className="flex justify-end gap-3 pt-2 border-t border-[var(--border-subtle)]">
                   <button
                     type="button"
-                    onClick={() => setIsOpenNewModal(false)}
+                    onClick={closeNewModal}
                     className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono uppercase tracking-wider"
                   >
                     Cerrar

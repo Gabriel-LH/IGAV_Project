@@ -3,6 +3,7 @@
 import React from 'react';
 import { RotateCcw, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
+import { GarmentImage } from './ui/GarmentImage';
 import { formatSize } from '../lib/formatters';
 
 interface RotationAlertsViewProps {
@@ -68,11 +69,11 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
               >
                 <div className="space-y-4">
                   <div className="flex items-start gap-4">
-                    <div className="w-20 aspect-[3/4] bg-[var(--surface-elevated)] border border-[var(--border-subtle)] overflow-hidden shrink-0">
-                      <img
-                        src={garment.imageUrl || 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=400'}
+                    <div className="relative w-20 aspect-[3/4] bg-[var(--surface-elevated)] border border-[var(--border-subtle)] overflow-hidden shrink-0">
+                      <GarmentImage
+                        src={garment.imageUrl}
                         alt={garment.nombre}
-                        className="w-full h-full object-cover"
+                        sizes="80px"
                       />
                     </div>
                     <div className="space-y-1 min-w-0">

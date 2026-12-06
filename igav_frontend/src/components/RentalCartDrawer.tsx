@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ShoppingBag,
   X,
@@ -15,21 +15,34 @@ import {
   ShieldCheck,
   CheckCircle2,
   Sparkles,
+  Plus,
   ArrowRight,
   AlertOctagon,
   Search,
   Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Garment, Customer, Order, OrderItem } from '../lib/types';
-import { lookupDocumentApi } from '../lib/api';
+import { Garment, GarmentRecommendation, Customer, Order, OrderItem } from '../lib/types';
+import { lookupDocumentApi, fetchGarmentRecommendationsApi } from '../lib/api';
+import { getLookRecommendations, classifyGarmentArchetype, isComplementGarment } from '../lib/recommendations';
+import { GarmentImage } from './ui/GarmentImage';
 import { formatSize } from '../lib/formatters';
 import { toast } from 'sonner';
+
+function addDaysToIso(isoDate: string, delta: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  dt.setDate(dt.getDate() + delta);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
 
 interface RentalCartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cart: Garment[];
+  allGarments: Garment[];
+  storeId?: number;
+  onAddToCart: (garment: Garment) => void;
   onRemoveFromCart: (garmentId: number) => void;
   onClearCart: () => void;
   customers: Customer[];
@@ -42,6 +55,9 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   isOpen,
   onClose,
   cart,
+  allGarments,
+  storeId,
+  onAddToCart,
   onRemoveFromCart,
   onClearCart,
   customers,
@@ -53,6 +69,47 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
     selectedCustomerId && customers.some((c) => c.id === selectedCustomerId)
       ? selectedCustomerId
       : (customers[0]?.id || 0);
+
+  const cartIdsKey = useMemo(() => cart.map((g) => g.id).sort((a, b) => a - b).join(','), [cart]);
+  const [remoteRecsState, setRemoteRecsState] = useState<{
+    key: string;
+    items: GarmentRecommendation[];
+  } | null>(null);
+
+  const localCartRecommendations = useMemo(
+    () => getLookRecommendations(cart, allGarments, 4),
+    [cart, allGarments]
+  );
+
+  useEffect(() => {
+    if (!isOpen || cart.length === 0) return;
+    let active = true;
+    const ids = cart.map((g) => g.id);
+    const reqKey = `${ids.slice().sort((a, b) => a - b).join(',')}:${storeId ?? 'all'}`;
+    void fetchGarmentRecommendationsApi(ids, storeId, 4).then((items) => {
+      if (active && items.length > 0) {
+        setRemoteRecsState({ key: reqKey, items });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, cart, storeId]);
+
+  const cartRecommendations = useMemo(() => {
+    if (cart.length === 0) return [];
+    const cartIdSet = new Set(cart.map((g) => g.id));
+    const currentKey = `${cartIdsKey}:${storeId ?? 'all'}`;
+    const validRemote =
+      remoteRecsState && remoteRecsState.key === currentKey
+        ? remoteRecsState.items.filter((item) => {
+            if (cartIdSet.has(item.id)) return false;
+            const live = allGarments.find((g) => g.id === item.id);
+            return live ? live.estado === 'DISPONIBLE' : item.estado === 'DISPONIBLE';
+          })
+        : [];
+    return validRemote.length > 0 ? validRemote : localCartRecommendations;
+  }, [cart, cartIdsKey, storeId, remoteRecsState, allGarments, localCartRecommendations]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -123,19 +180,48 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
     }
   };
 
-  // Dates (lazy initializers keep render pure)
+  // Dates & Event group (lazy initializers keep render pure)
+  const [fechaEvento, setFechaEvento] = useState('');
+  const [grupoEvento, setGrupoEvento] = useState('');
   const [fechaEntrega, setFechaEntrega] = useState(() => new Date().toISOString().split('T')[0]);
   const [fechaDevolucion, setFechaDevolucion] = useState(
     () => new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
   );
 
-  // Payment Method
+  // Payment, Damage Waiver & Partial Advance
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('BILLETERA_DIGITAL_YAPE_PLIN');
+  const [includeDamageWaiver, setIncludeDamageWaiver] = useState(false);
+  const [paymentPlan, setPaymentPlan] = useState<'FULL' | 'ADVANCE'>('FULL');
+  const [customAdvance, setCustomAdvance] = useState<number | null>(null);
+
+  const hasPrimaryOutfit = cart.some((g) => {
+    const t = classifyGarmentArchetype(g);
+    return t === 'DRESS' || t === 'SUIT';
+  });
+  const complementSubtotal = cart
+    .filter((g) => isComplementGarment(g))
+    .reduce((acc, g) => acc + g.precioAlquiler, 0);
+  const descuentoPack = hasPrimaryOutfit && complementSubtotal > 0
+    ? Math.round(complementSubtotal * 0.1 * 100) / 100
+    : 0;
+  const seguroDanosFee = includeDamageWaiver ? 15 : 0;
 
   // Summary totals
   const subtotalAlquiler = cart.reduce((acc, item) => acc + item.precioAlquiler, 0);
   const totalGarantia = cart.reduce((acc, item) => acc + item.depositoGarantia, 0);
-  const montoTotal = subtotalAlquiler + totalGarantia;
+  const montoTotal = Math.max(0, subtotalAlquiler - descuentoPack) + seguroDanosFee + totalGarantia;
+  const effectiveAdvance = paymentPlan === 'FULL'
+    ? montoTotal
+    : Math.min(montoTotal, Math.max(0, customAdvance ?? Math.round(montoTotal * 0.5)));
+  const saldoPendiente = Math.max(0, montoTotal - effectiveAdvance);
+
+  const handleEventDateChange = (iso: string) => {
+    setFechaEvento(iso);
+    if (iso) {
+      setFechaEntrega(addDaysToIso(iso, -2));
+      setFechaDevolucion(addDaysToIso(iso, 2));
+    }
+  };
 
   const isInvalidDates = Boolean(
     fechaEntrega && fechaDevolucion && new Date(fechaDevolucion).getTime() <= new Date(fechaEntrega).getTime()
@@ -241,11 +327,23 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
       garantiaDevueltaNeta: totalGarantia,
       estado: 'EN_ALQUILAR',
       metodoPago: paymentMethod,
+      grupoEvento: grupoEvento.trim() || undefined,
+      fechaEvento: fechaEvento || undefined,
+      descuentoPack,
+      seguroDanos: seguroDanosFee,
+      tieneSeguroDanos: includeDamageWaiver,
+      montoAdelanto: effectiveAdvance,
+      saldoPendiente,
       items: orderItems
     };
 
     try {
       await onCheckoutComplete(newOrder, createdCustomer);
+      setGrupoEvento('');
+      setFechaEvento('');
+      setIncludeDamageWaiver(false);
+      setPaymentPlan('FULL');
+      setCustomAdvance(null);
       onClearCart();
       onClose();
     } catch {
@@ -371,11 +469,13 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                         key={item.id}
                         className="p-3 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] flex items-center gap-3.5 transition-colors"
                       >
-                        <img
-                          src={item.imageUrl || 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800'}
-                          alt={item.nombre}
-                          className="w-12 h-16 object-cover shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-card)]"
-                        />
+                        <div className="relative w-12 h-16 shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-card)] overflow-hidden">
+                          <GarmentImage
+                            src={item.imageUrl}
+                            alt={item.nombre}
+                            sizes="48px"
+                          />
+                        </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] bg-[var(--accent-gold-light)] border border-[var(--accent-gold)]/30 px-1.5 py-0.5">
@@ -412,6 +512,67 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Completa el Look Cross-Sell Strip */}
+              {cart.length > 0 && cartRecommendations.length > 0 && (
+                <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] flex items-center gap-1.5 font-semibold">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>Completa el Look · Sugerencias</span>
+                      </h4>
+                      <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                        Para combinar con {cart[0].nombre}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory touch-pan-x scrollbar-none -mx-1 px-1 pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible sm:mx-0 sm:px-0 sm:pb-0">
+                    {cartRecommendations.map((rec) => (
+                      <div
+                        key={rec.id}
+                        className="w-[232px] shrink-0 snap-start sm:w-auto p-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] flex flex-col justify-between gap-2 transition-colors"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div className="relative w-11 h-14 shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-card)] overflow-hidden">
+                            <GarmentImage
+                              src={rec.imageUrl}
+                              alt={rec.nombre}
+                              sizes="44px"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <span className="inline-block px-1.5 py-0.5 text-[8px] font-mono uppercase tracking-wider bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/30">
+                              {rec.complementCategory}
+                            </span>
+                            <h5 className="font-serif-editorial text-xs font-medium text-[var(--text-primary)] line-clamp-2 leading-snug mt-1">
+                              {rec.nombre}
+                            </h5>
+                            <span className="text-[9px] font-mono text-[var(--accent-sage)] block mt-0.5">
+                              {rec.matchTag}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70">
+                          <span className="text-xs font-mono font-semibold text-[var(--accent-gold-text)]">
+                            S/ {rec.precioAlquiler.toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onAddToCart(rec)}
+                            className="min-h-[34px] px-2.5 py-1 bg-[var(--surface-card)] hover:bg-[var(--accent-gold)] hover:text-[var(--ink-on-gold)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[10px] font-mono uppercase tracking-wider font-semibold flex items-center gap-1 active:scale-[0.97] transition-transform"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Agregar</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* STEP 2: Customer Selection */}
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
@@ -562,12 +723,37 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 )}
               </div>
 
-              {/* STEP 3: Dates */}
+              {/* STEP 3: Dates & Event */}
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
                 <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-secondary)] flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                  <span>3. Fechas de Alquiler</span>
+                  <span>3. Fecha del Evento y Alquiler</span>
                 </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[var(--surface-elevated)] p-3 border border-[var(--border-subtle)]">
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] mb-1">
+                      ¿Cuándo es tu evento? (Opcional)
+                    </label>
+                    <input
+                      type="date"
+                      value={fechaEvento}
+                      onChange={(e) => handleEventDateChange(e.target.value)}
+                      className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                      Evento / Grupo (Bodas/Padrinos)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej. Boda Quispe & Salas"
+                      value={grupoEvento}
+                      onChange={(e) => setGrupoEvento(e.target.value)}
+                      className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    />
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
@@ -638,12 +824,95 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 </div>
               </div>
 
+              {/* Protection & Payment Schedule */}
+              <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
+                <label className="flex items-start gap-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    checked={includeDamageWaiver}
+                    onChange={(e) => setIncludeDamageWaiver(e.target.checked)}
+                    className="mt-0.5 accent-[var(--accent-gold)]"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between font-mono font-semibold text-[var(--text-primary)]">
+                      <span>Seguro contra daños menores y manchas</span>
+                      <span className="text-[var(--accent-gold-text)]">+ S/ 15.00</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      Cubre lavado especial de manchas leves o botones sueltos sin descuento en garantía.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="grid grid-cols-2 p-0.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[10px] font-mono uppercase">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentPlan('FULL')}
+                    className={`py-2 tracking-wider ${
+                      paymentPlan === 'FULL'
+                        ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Pago Completo (100%)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentPlan('ADVANCE')}
+                    className={`py-2 tracking-wider ${
+                      paymentPlan === 'ADVANCE'
+                        ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Separar con Adelanto
+                  </button>
+                </div>
+
+                {paymentPlan === 'ADVANCE' && (
+                  <div className="p-3 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)]/35 grid grid-cols-2 gap-3 items-center text-xs font-mono">
+                    <div>
+                      <label className="block text-[10px] uppercase text-[var(--text-secondary)] mb-1">
+                        Adelanto Hoy (S/)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={montoTotal}
+                        step="1"
+                        value={effectiveAdvance}
+                        onChange={(e) => setCustomAdvance(Number(e.target.value))}
+                        className="w-full px-2.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                      />
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] uppercase text-[var(--text-secondary)]">Saldo al Recoger</span>
+                      <span className="text-base font-bold text-[var(--accent-burgundy)]">
+                        S/ {saldoPendiente.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* STEP 5: Financial Breakdown */}
               <div className="p-4 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2.5 text-xs">
                 <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
                   <span>Subtotal de Alquiler ({cart.length} {cart.length === 1 ? 'prenda' : 'prendas'}):</span>
                   <span className="font-semibold text-[var(--text-primary)]">S/ {subtotalAlquiler.toFixed(2)}</span>
                 </div>
+                {descuentoPack > 0 && (
+                  <div className="flex justify-between text-[var(--accent-sage)] font-mono text-[11px] font-semibold">
+                    <span>Descuento Pack «Completa el Look» (10%):</span>
+                    <span>- S/ {descuentoPack.toFixed(2)}</span>
+                  </div>
+                )}
+                {seguroDanosFee > 0 && (
+                  <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
+                    <span>Seguro Daños Menores:</span>
+                    <span className="font-semibold text-[var(--text-primary)]">+ S/ {seguroDanosFee.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
@@ -653,10 +922,10 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 </div>
                 <div className="pt-2.5 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
                   <span className="font-serif-editorial text-base font-medium text-[var(--text-primary)]">
-                    Total a Pagar:
+                    {paymentPlan === 'ADVANCE' ? 'Adelanto a Pagar Hoy:' : 'Total a Pagar:'}
                   </span>
                   <span className="font-serif-editorial text-2xl italic font-semibold text-[var(--accent-gold-text)]">
-                    S/ {montoTotal.toFixed(2)}
+                    S/ {effectiveAdvance.toFixed(2)}
                   </span>
                 </div>
               </div>

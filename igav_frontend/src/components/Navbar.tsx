@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useSyncExternalStore } from 'react';
-import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, Menu, X, KeyRound } from 'lucide-react';
+import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, Menu, X, KeyRound, Search, QrCode } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { formatRole } from '../lib/formatters';
 
@@ -26,6 +26,8 @@ interface NavbarProps {
   onOpenChangePassword?: () => void;
   isMobileMenuOpen?: boolean;
   onToggleMobileMenu?: () => void;
+  onOpenGlobalSearch?: () => void;
+  onOpenQrScanner?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -39,7 +41,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogout,
   onOpenChangePassword,
   isMobileMenuOpen,
-  onToggleMobileMenu
+  onToggleMobileMenu,
+  onOpenGlobalSearch,
+  onOpenQrScanner
 }) => {
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -88,7 +92,37 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Right: Controls & Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Global Quick Search (Ctrl+K) */}
+          {userSession && onOpenGlobalSearch && (
+            <button
+              type="button"
+              onClick={onOpenGlobalSearch}
+              className="h-9 sm:h-8 px-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1.5 text-[11px] font-mono shrink-0"
+              title="Búsqueda Global (Ctrl+K)"
+              aria-label="Búsqueda Global"
+            >
+              <Search className="w-3.5 h-3.5 text-[var(--accent-gold-text)] shrink-0" />
+              <span className="hidden lg:inline">Buscar</span>
+              <kbd className="hidden lg:inline px-1 py-0.5 text-[9px] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-tertiary)]">
+                ⌘K
+              </kbd>
+            </button>
+          )}
+
+          {/* QR / Barcode Quick Scanner */}
+          {userSession && onOpenQrScanner && (
+            <button
+              type="button"
+              onClick={onOpenQrScanner}
+              className="w-9 h-9 sm:w-8 sm:h-8 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] flex items-center justify-center shrink-0"
+              title="Escanear QR de prenda"
+              aria-label="Escanear QR de prenda"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+            </button>
+          )}
+
           {/* Shopping Cart Drawer Trigger Button (Salón Privado) */}
           <button
             type="button"

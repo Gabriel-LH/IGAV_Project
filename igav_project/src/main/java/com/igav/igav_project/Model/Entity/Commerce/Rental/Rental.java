@@ -1,5 +1,7 @@
 package com.igav.igav_project.Model.Entity.Commerce.Rental;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -84,6 +86,27 @@ public class Rental {
 
     @Column(name = "notes", length = 500)
     private String notes;
+
+    @Column(name = "event_group_name", length = 160)
+    private String eventGroupName;
+
+    @Column(name = "event_date")
+    private LocalDate eventDate;
+
+    @Column(name = "advance_paid", precision = 12, scale = 2)
+    private BigDecimal advancePaid;
+
+    @Column(name = "bundle_discount", precision = 12, scale = 2)
+    private BigDecimal bundleDiscount;
+
+    @Column(name = "damage_waiver_fee", precision = 12, scale = 2)
+    private BigDecimal damageWaiverFee;
+
+    @Column(name = "customer_signature", columnDefinition = "TEXT")
+    private String customerSignatureDataUrl;
+
+    @Column(name = "return_evidence_photos", columnDefinition = "TEXT")
+    private String returnEvidencePhotosJson;
 
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted;

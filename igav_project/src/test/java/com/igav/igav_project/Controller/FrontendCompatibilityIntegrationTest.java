@@ -56,7 +56,7 @@ class FrontendCompatibilityIntegrationTest {
 
         mockMvc.perform(get("/api/v1/garments/store/1").header("Authorization", adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(20))))
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(26))))
                 .andExpect(jsonPath("$[0].codigoUnico", startsWith("SKU-GAL-")))
                 .andExpect(jsonPath("$[0].estado", is("DISPONIBLE")))
                 .andExpect(jsonPath("$[0].imageUrl", startsWith("https://")));
@@ -77,7 +77,7 @@ class FrontendCompatibilityIntegrationTest {
 
         mockMvc.perform(get("/api/v1/dashboard/counts").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.garmentsCount", greaterThanOrEqualTo(20)))
+                .andExpect(jsonPath("$.garmentsCount", greaterThanOrEqualTo(26)))
                 .andExpect(jsonPath("$.laundryCount", greaterThanOrEqualTo(2)))
                 .andExpect(jsonPath("$.rotationAlertCount", greaterThanOrEqualTo(2)))
                 .andExpect(jsonPath("$.customersCount", greaterThanOrEqualTo(3)))
@@ -448,5 +448,176 @@ class FrontendCompatibilityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Debe recomendar calzado y accesorios compatibles para vestido y para terno (Completa el Look)")
+    void recommendsComplementsForDressAndSuit() throws Exception {
+        MvcResult garmentsRes = mockMvc.perform(get("/api/v1/garments/store/1").header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode garmentsNode = objectMapper.readTree(garmentsRes.getResponse().getContentAsString());
+        Long dressId = null;
+        Long suitId = null;
+        for (JsonNode g : garmentsNode) {
+            String sku = g.path("codigoUnico").asText("");
+            if ("SKU-GAL-006".equals(sku)) {
+                dressId = g.get("id").asLong();
+            } else if ("SKU-GAL-011".equals(sku)) {
+                suitId = g.get("id").asLong();
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(dressId).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(suitId).isNotNull();
+
+        mockMvc.perform(get("/api/v1/garments/recommendations")
+                        .header("Authorization", sellerToken)
+                        .param("garmentIds", String.valueOf(dressId))
+                        .param("storeId", "1")
+                        .param("limit", "4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))))
+                .andExpect(jsonPath("$[*].estado", everyItem(is("DISPONIBLE"))))
+                .andExpect(jsonPath("$[*].complementCategory", everyItem(not(emptyOrNullString()))))
+                .andExpect(jsonPath("$[*].matchTag", everyItem(not(emptyOrNullString()))))
+                .andExpect(jsonPath("$[*].recommendationReason", everyItem(not(emptyOrNullString()))))
+                .andExpect(jsonPath("$[?(@.codigoUnico == 'SKU-GAL-024')]", hasSize(0)))
+                .andExpect(jsonPath("$[?(@.codigoUnico == 'SKU-GAL-025')]", hasSize(0)));
+
+        mockMvc.perform(get("/api/v1/garments/recommendations")
+                        .header("Authorization", sellerToken)
+                        .param("garmentIds", String.valueOf(suitId))
+                        .param("storeId", "1")
+                        .param("limit", "4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))))
+                .andExpect(jsonPath("$[*].estado", everyItem(is("DISPONIBLE"))))
+                .andExpect(jsonPath("$[?(@.codigoUnico == 'SKU-GAL-021')]", hasSize(0)))
+                .andExpect(jsonPath("$[?(@.codigoUnico == 'SKU-GAL-022')]", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("Debe soportar ficha de medidas, consulta QR, adelantos, seguro, firma digital y fotos de devolucion")
+    void supportsFullRentalLifecycleWithMeasurementsQrSignaturePartialPaymentAndPhotos() throws Exception {
+        // 1. Ficha histórica de medidas del cliente
+        String measurementsJson = """
+                {
+                  "bustoCm": 90,
+                  "cinturaCm": 67,
+                  "caderaCm": 95,
+                  "alturaConTaconCm": 170,
+                  "notasCalce": "Ajuste fino en bastas"
+                }
+                """;
+        mockMvc.perform(patch("/api/v1/customers/1/measurements")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(measurementsJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.metadata", containsString("medidas")))
+                .andExpect(jsonPath("$.metadata", containsString("Ajuste fino en bastas")));
+
+        // 2. Consulta QR en estado disponible
+        mockMvc.perform(get("/api/v1/garments/qr/IGAV:SKU-GAL-015")
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.garment.codigoUnico", is("SKU-GAL-015")))
+                .andExpect(jsonPath("$.suggestedAction", is("CHECKOUT")));
+
+        MvcResult qrRes = mockMvc.perform(get("/api/v1/garments/qr/SKU-GAL-015")
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long garmentId = objectMapper.readTree(qrRes.getResponse().getContentAsString())
+                .get("garment").get("id").asLong();
+
+        // 3. Crear orden con grupo de evento, adelanto, descuento pack, seguro de daños y firma inicial
+        LocalDateTime delivery = LocalDateTime.now().plusHours(2).withNano(0);
+        LocalDateTime expectedReturn = delivery.plusDays(4);
+        String orderPayload = """
+                {
+                  "storeId": 1,
+                  "customerId": 1,
+                  "tipo": "ALQUILER",
+                  "fechaEntregaAcordada": "%s",
+                  "fechaDevolucionAcordada": "%s",
+                  "grupoEvento": "Boda Familia Valdivia",
+                  "fechaEvento": "%s",
+                  "descuentoPack": 10.00,
+                  "seguroDanos": 15.00,
+                  "montoAdelanto": 100.00,
+                  "firmaClienteDataUrl": "data:image/png;base64,iVBORw0KGgo=",
+                  "items": [
+                    {
+                      "garmentId": %d,
+                      "tipoItem": "ALQUILER",
+                      "precioAplicado": 195.00,
+                      "garantiaAplicada": 97.50
+                    }
+                  ],
+                  "createdBy": "VENDEDOR"
+                }
+                """.formatted(
+                delivery.toString(),
+                expectedReturn.toString(),
+                delivery.plusDays(2).toLocalDate().toString(),
+                garmentId
+        );
+
+        MvcResult createdRes = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.grupoEvento", is("Boda Familia Valdivia")))
+                .andExpect(jsonPath("$.tieneSeguroDanos", is(true)))
+                .andExpect(jsonPath("$.montoAdelanto", is(100.0)))
+                .andExpect(jsonPath("$.saldoPendiente", greaterThan(0.0)))
+                .andExpect(jsonPath("$.firmaClienteDataUrl", startsWith("data:image/png")))
+                .andReturn();
+        long orderId = objectMapper.readTree(createdRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // 4. Consulta QR ahora debe sugerir RETURN con la orden activa vinculada
+        mockMvc.perform(get("/api/v1/garments/qr/SKU-GAL-015")
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestedAction", is("RETURN")))
+                .andExpect(jsonPath("$.activeOrder.id", is((int) orderId)));
+
+        // 5. Liquidar saldo pendiente
+        mockMvc.perform(patch("/api/v1/orders/" + orderId + "/payment")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"liquidarSaldo\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.saldoPendiente", is(0.0)));
+
+        // 6. Actualizar firma digital
+        mockMvc.perform(patch("/api/v1/orders/" + orderId + "/signature")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firmaClienteDataUrl\":\"data:image/png;base64,UPDATEDSIGN=\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firmaClienteDataUrl", is("data:image/png;base64,UPDATEDSIGN=")));
+
+        // 7. Procesar devolución con evidencia fotográfica
+        String returnPayload = """
+                {
+                  "orderId": %d,
+                  "montoPenalizacionMora": 0,
+                  "incidencias": [],
+                  "evidenciaFotos": ["data:image/jpeg;base64,AAAA"],
+                  "updatedBy": "Recepción"
+                }
+                """.formatted(orderId);
+        mockMvc.perform(post("/api/v1/orders/return")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(returnPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.order.evidenciaFotos", hasSize(1)))
+                .andExpect(jsonPath("$.order.evidenciaFotos[0]", is("data:image/jpeg;base64,AAAA")));
     }
 }

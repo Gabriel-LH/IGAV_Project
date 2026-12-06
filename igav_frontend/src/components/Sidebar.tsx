@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Shirt,
   CalendarCheck,
+  CalendarDays,
   Sparkles,
   AlertTriangle,
   Clock,
@@ -23,7 +24,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatRole } from '../lib/formatters';
 
-export type TabType = 'dashboard' | 'garments' | 'customers' | 'orders' | 'tailoring' | 'laundry' | 'alerts' | 'stores' | 'users' | 'whatsapp';
+export type TabType = 'dashboard' | 'garments' | 'customers' | 'orders' | 'calendar' | 'tailoring' | 'laundry' | 'alerts' | 'stores' | 'users' | 'whatsapp';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -48,12 +49,12 @@ interface SidebarProps {
 }
 
 export const roleAccessMap: Record<string, TabType[]> = {
-  SUPER_ADMIN: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'],
-  ADMIN_SAAS: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'],
-  ADMIN_TIENDA: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'whatsapp'],
-  VENDEDOR: ['dashboard', 'garments', 'customers', 'orders', 'tailoring'],
-  ENCARGADO_ALMACEN_TINTORERIA: ['dashboard', 'garments', 'laundry', 'alerts'],
-  ENCARGADO_TINTORERIA: ['dashboard', 'garments', 'laundry', 'alerts']
+  SUPER_ADMIN: ['dashboard', 'garments', 'customers', 'orders', 'calendar', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'],
+  ADMIN_SAAS: ['dashboard', 'garments', 'customers', 'orders', 'calendar', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'],
+  ADMIN_TIENDA: ['dashboard', 'garments', 'customers', 'orders', 'calendar', 'tailoring', 'laundry', 'alerts', 'stores', 'whatsapp'],
+  VENDEDOR: ['dashboard', 'garments', 'customers', 'orders', 'calendar', 'tailoring'],
+  ENCARGADO_ALMACEN_TINTORERIA: ['dashboard', 'garments', 'calendar', 'laundry', 'alerts'],
+  ENCARGADO_TINTORERIA: ['dashboard', 'garments', 'calendar', 'laundry', 'alerts']
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -112,6 +113,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'orders' as TabType,
       label: 'Alquileres y Reservas',
       icon: CalendarCheck,
+      badge: null,
+      badgeColor: ''
+    },
+    {
+      id: 'calendar' as TabType,
+      label: 'Calendario Visual',
+      icon: CalendarDays,
       badge: null,
       badgeColor: ''
     },

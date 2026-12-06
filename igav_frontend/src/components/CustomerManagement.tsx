@@ -9,10 +9,12 @@ import {
   MapPin,
   X,
   ArrowRight,
-  Loader2
+  Loader2,
+  Ruler,
+  CheckCircle2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Customer } from '../lib/types';
+import { Customer, CustomerMeasurements } from '../lib/types';
 import { lookupDocumentApi } from '../lib/api';
 import { toast } from 'sonner';
 
@@ -20,16 +22,48 @@ interface CustomerManagementProps {
   customers: Customer[];
   onAddCustomer: (customer: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>) => Promise<void>;
   onSelectCustomerForOrder?: (customer: Customer) => void;
+  onSaveMeasurements?: (customerId: number, measurements: CustomerMeasurements) => Promise<void>;
 }
 
 export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   customers,
   onAddCustomer,
-  onSelectCustomerForOrder
+  onSelectCustomerForOrder,
+  onSaveMeasurements
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingMeasuresCustomer, setEditingMeasuresCustomer] = useState<Customer | null>(null);
+  const [measuresForm, setMeasuresForm] = useState<CustomerMeasurements>({});
+  const [isSavingMeasures, setIsSavingMeasures] = useState(false);
+
+  const openMeasurementsModal = (customer: Customer) => {
+    setEditingMeasuresCustomer(customer);
+    setMeasuresForm({
+      bustoCm: customer.medidas?.bustoCm ?? 88,
+      cinturaCm: customer.medidas?.cinturaCm ?? 68,
+      caderaCm: customer.medidas?.caderaCm ?? 94,
+      alturaConTaconCm: customer.medidas?.alturaConTaconCm ?? 170,
+      hombroCm: customer.medidas?.hombroCm ?? 42,
+      largoMangaCm: customer.medidas?.largoMangaCm ?? 60,
+      bastaPantalonCm: customer.medidas?.bastaPantalonCm ?? 102,
+      talleSacoCm: customer.medidas?.talleSacoCm ?? 40,
+      notasCalce: customer.medidas?.notasCalce ?? ''
+    });
+  };
+
+  const handleSubmitMeasurements = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMeasuresCustomer || !onSaveMeasurements) return;
+    setIsSavingMeasures(true);
+    try {
+      await onSaveMeasurements(editingMeasuresCustomer.id, measuresForm);
+      setEditingMeasuresCustomer(null);
+    } finally {
+      setIsSavingMeasures(false);
+    }
+  };
 
   // Form State
   const [tipoDocumento, setTipoDocumento] = useState<'DNI' | 'RUC' | 'PASAPORTE' | 'CARNET_EXTRANJERIA'>('DNI');
@@ -311,20 +345,47 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
               </div>
 
               {/* Bottom Meta & Actions */}
-              <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
-                <span className="text-[10px] font-mono text-[var(--text-tertiary)]">
-                  {customer.totalAlquileres} alquileres realizados
-                </span>
-
-                {onSelectCustomerForOrder && (
-                  <button
-                    onClick={() => onSelectCustomerForOrder(customer)}
-                    className="text-xs font-mono uppercase tracking-wider text-[var(--accent-gold-text)] hover:underline font-medium flex items-center gap-1"
-                  >
-                    <span>Iniciar Reserva</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
+              <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+                {customer.medidas && (
+                  <div className="px-2 py-1 bg-[var(--accent-sage-light)]/50 border border-[var(--accent-sage)]/35 text-[10px] font-mono text-[var(--accent-sage)] flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>Medidas guardadas</span>
+                    </span>
+                    <span>
+                      B:{customer.medidas.bustoCm || '-'} · C:{customer.medidas.cinturaCm || '-'} · Cad:{customer.medidas.caderaCm || '-'}
+                    </span>
+                  </div>
                 )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono text-[var(--text-tertiary)]">
+                    {customer.totalAlquileres} alquileres
+                  </span>
+
+                  <div className="flex items-center gap-3">
+                    {onSaveMeasurements && (
+                      <button
+                        type="button"
+                        onClick={() => openMeasurementsModal(customer)}
+                        className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] flex items-center gap-1"
+                      >
+                        <Ruler className="w-3 h-3" />
+                        <span>Medidas</span>
+                      </button>
+                    )}
+
+                    {onSelectCustomerForOrder && (
+                      <button
+                        onClick={() => onSelectCustomerForOrder(customer)}
+                        className="text-xs font-mono uppercase tracking-wider text-[var(--accent-gold-text)] hover:underline font-medium flex items-center gap-1"
+                      >
+                        <span>Reservar</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           );
@@ -514,6 +575,147 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
                   >
                     Guardar Cliente
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Customer Historical Measurements Modal */}
+      <AnimatePresence>
+        {editingMeasuresCustomer && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-5 sm:p-6 space-y-5 shadow-[var(--shadow-lg)] max-h-[90dvh] overflow-y-auto overscroll-contain"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] flex items-center gap-1.5">
+                    <Ruler className="w-3.5 h-3.5" />
+                    <span>Perfil Histórico de Medidas</span>
+                  </span>
+                  <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                    {editingMeasuresCustomer.nombreCompleto}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingMeasuresCustomer(null)}
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitMeasurements} className="space-y-4 text-xs font-mono">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Busto (cm)</label>
+                    <input
+                      type="number"
+                      value={measuresForm.bustoCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, bustoCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Cintura (cm)</label>
+                    <input
+                      type="number"
+                      value={measuresForm.cinturaCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, cinturaCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Cadera (cm)</label>
+                    <input
+                      type="number"
+                      value={measuresForm.caderaCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, caderaCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Alt.+Tacón</label>
+                    <input
+                      type="number"
+                      value={measuresForm.alturaConTaconCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, alturaConTaconCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Hombro (cm)</label>
+                    <input
+                      type="number"
+                      value={measuresForm.hombroCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, hombroCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Manga (cm)</label>
+                    <input
+                      type="number"
+                      value={measuresForm.largoMangaCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, largoMangaCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Basta (cm)</label>
+                    <input
+                      type="number"
+                      value={measuresForm.bastaPantalonCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, bastaPantalonCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">Talle Saco</label>
+                    <input
+                      type="number"
+                      value={measuresForm.talleSacoCm ?? ''}
+                      onChange={(e) => setMeasuresForm((p) => ({ ...p, talleSacoCm: Number(e.target.value) }))}
+                      className="w-full px-2.5 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-center"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[9px] uppercase text-[var(--text-secondary)] mb-1">
+                    Notas de calce y sastrería
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Prefiere bastas holgadas, ajuste en cintura..."
+                    value={measuresForm.notasCalce ?? ''}
+                    onChange={(e) => setMeasuresForm((p) => ({ ...p, notasCalce: e.target.value }))}
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs font-sans-editorial"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border-subtle)] flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingMeasuresCustomer(null)}
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] text-xs uppercase"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingMeasures}
+                    className="px-4 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-semibold uppercase"
+                  >
+                    {isSavingMeasures ? 'Guardando...' : 'Guardar Ficha'}
                   </button>
                 </div>
               </form>

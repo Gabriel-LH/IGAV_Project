@@ -1,5 +1,5 @@
-import { Garment, Order, Customer, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, OrderItem } from './types';
-export type { Garment, Order, Customer, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, GarmentStatus } from './types';
+import { Garment, GarmentRecommendation, Order, Customer, CustomerMeasurements, QrLookupResult, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, OrderItem } from './types';
+export type { Garment, GarmentRecommendation, Order, Customer, CustomerMeasurements, QrLookupResult, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, GarmentStatus } from './types';
 
 export const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) 
   ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1` 
@@ -138,6 +138,31 @@ function normalizeCustomer(raw: unknown): Customer {
     ? `${addrObj.calle || ''}, ${addrObj.distrito || ''}`.trim()
     : (typeof c.direccion === 'string' ? c.direccion : 'San Isidro, Lima');
 
+  let parsedMedidas: CustomerMeasurements | undefined = undefined;
+  let metaObj = asRecord(c.metadata);
+  if (!metaObj && typeof c.metadata === 'string' && c.metadata.trim()) {
+    try {
+      metaObj = asRecord(JSON.parse(c.metadata));
+    } catch {
+      metaObj = null;
+    }
+  }
+  const rawMedidas = metaObj ? asRecord(metaObj.medidas) : null;
+  if (rawMedidas) {
+    parsedMedidas = {
+      bustoCm: rawMedidas.bustoCm != null ? Number(rawMedidas.bustoCm) : undefined,
+      cinturaCm: rawMedidas.cinturaCm != null ? Number(rawMedidas.cinturaCm) : undefined,
+      caderaCm: rawMedidas.caderaCm != null ? Number(rawMedidas.caderaCm) : undefined,
+      alturaConTaconCm: rawMedidas.alturaConTaconCm != null ? Number(rawMedidas.alturaConTaconCm) : undefined,
+      hombroCm: rawMedidas.hombroCm != null ? Number(rawMedidas.hombroCm) : undefined,
+      largoMangaCm: rawMedidas.largoMangaCm != null ? Number(rawMedidas.largoMangaCm) : undefined,
+      bastaPantalonCm: rawMedidas.bastaPantalonCm != null ? Number(rawMedidas.bastaPantalonCm) : undefined,
+      talleSacoCm: rawMedidas.talleSacoCm != null ? Number(rawMedidas.talleSacoCm) : undefined,
+      notasCalce: typeof rawMedidas.notasCalce === 'string' ? rawMedidas.notasCalce : undefined,
+      updatedAt: typeof rawMedidas.updatedAt === 'string' ? rawMedidas.updatedAt : undefined,
+    };
+  }
+
   return {
     id: Number(c.id || 0),
     tipoDocumento: tipoDoc,
@@ -151,7 +176,8 @@ function normalizeCustomer(raw: unknown): Customer {
     categoriaCliente: (c.categoriaCliente || 'REGULAR') as Customer['categoriaCliente'],
     totalAlquileres: Number(c.totalAlquileres || 1),
     calificacion: Number(c.calificacion || 5.0),
-    fechaRegistro: String(c.fechaRegistro || '2026-09-28')
+    fechaRegistro: String(c.fechaRegistro || '2026-09-28'),
+    medidas: parsedMedidas
   };
 }
 
@@ -558,6 +584,15 @@ export async function fetchOrders(): Promise<Order[]> {
             garantiaDevueltaNeta: Number(o.garantiaDevueltaNeta || 0),
             estado: (o.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : (o.estado || 'CONFIRMADA')) as Order['estado'],
             metodoPago: 'TARJETA_CREDITO_DEBITO',
+            grupoEvento: typeof o.grupoEvento === 'string' ? o.grupoEvento : undefined,
+            fechaEvento: typeof o.fechaEvento === 'string' ? o.fechaEvento : undefined,
+            descuentoPack: o.descuentoPack != null ? Number(o.descuentoPack) : 0,
+            seguroDanos: o.seguroDanos != null ? Number(o.seguroDanos) : 0,
+            tieneSeguroDanos: o.tieneSeguroDanos === true,
+            montoAdelanto: o.montoAdelanto != null ? Number(o.montoAdelanto) : undefined,
+            saldoPendiente: o.saldoPendiente != null ? Number(o.saldoPendiente) : 0,
+            firmaClienteDataUrl: typeof o.firmaClienteDataUrl === 'string' ? o.firmaClienteDataUrl : undefined,
+            evidenciaFotos: Array.isArray(o.evidenciaFotos) ? o.evidenciaFotos.filter((p): p is string => typeof p === 'string') : [],
             items: Array.isArray(o.items) && o.items.length > 0
               ? o.items.map((rawItem: unknown): OrderItem => {
                   const i = asRecord(rawItem) ?? {};
@@ -599,6 +634,12 @@ export async function createOrderApi(order: Order): Promise<Order> {
       fechaEntregaAcordada: fEntrega,
       fechaDevolucionAcordada: fDevolucion,
       observaciones: `Contrato de Alquiler de Gala ${order.codigoContrato}`,
+      grupoEvento: order.grupoEvento,
+      fechaEvento: order.fechaEvento,
+      descuentoPack: order.descuentoPack,
+      seguroDanos: order.seguroDanos,
+      montoAdelanto: order.montoAdelanto,
+      firmaClienteDataUrl: order.firmaClienteDataUrl,
       items: (order.items || []).map(i => ({
         garmentId: i.garmentId,
         tipoItem: i.tipoItem === 'VENTA' ? 'VENTA' : 'ALQUILER',
@@ -619,6 +660,15 @@ export async function createOrderApi(order: Order): Promise<Order> {
       subtotal: Number(data.subtotal || order.subtotal),
       montoGarantiaTotal: Number(data.montoGarantiaTotal || order.montoGarantiaTotal),
       montoTotal: Number(data.montoTotal || order.montoTotal),
+      grupoEvento: typeof data.grupoEvento === 'string' ? data.grupoEvento : order.grupoEvento,
+      fechaEvento: typeof data.fechaEvento === 'string' ? data.fechaEvento : order.fechaEvento,
+      descuentoPack: data.descuentoPack != null ? Number(data.descuentoPack) : (order.descuentoPack || 0),
+      seguroDanos: data.seguroDanos != null ? Number(data.seguroDanos) : (order.seguroDanos || 0),
+      tieneSeguroDanos: data.tieneSeguroDanos === true || Boolean(order.seguroDanos && order.seguroDanos > 0),
+      montoAdelanto: data.montoAdelanto != null ? Number(data.montoAdelanto) : order.montoAdelanto,
+      saldoPendiente: data.saldoPendiente != null ? Number(data.saldoPendiente) : (order.saldoPendiente || 0),
+      firmaClienteDataUrl: typeof data.firmaClienteDataUrl === 'string' ? data.firmaClienteDataUrl : order.firmaClienteDataUrl,
+      evidenciaFotos: Array.isArray(data.evidenciaFotos) ? data.evidenciaFotos : [],
       items: Array.isArray(data.items) && data.items.length > 0
         ? data.items.map((rawItem: unknown): OrderItem => {
             const i = asRecord(rawItem) ?? {};
@@ -842,4 +892,115 @@ export async function sendWhatsAppReceiptApi(orderId: number): Promise<{
     return await res.json();
   }
   throw new Error(await extractErrorMessage(res, 'No se pudo enviar la boleta PDF por WhatsApp'));
+}
+
+export async function fetchGarmentRecommendationsApi(
+  garmentIds: number[],
+  storeId?: number,
+  limit = 4
+): Promise<GarmentRecommendation[]> {
+  const validIds = garmentIds.filter((id) => Number.isFinite(id) && id > 0);
+  if (validIds.length === 0) return [];
+
+  const params = new URLSearchParams();
+  params.set('garmentIds', validIds.join(','));
+  if (storeId && Number.isFinite(storeId)) {
+    params.set('storeId', String(storeId));
+  }
+  params.set('limit', String(Math.max(1, Math.min(limit, 8))));
+
+  try {
+    const res = await fetch(`${API_BASE}/garments/recommendations?${params.toString()}`, {
+      headers: getAuthHeaders()
+    });
+    notifyIfUnauthorized(res);
+    if (!res.ok) return [];
+
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+
+    return data.map((raw) => {
+      const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+      return {
+        id: Number(r.id || 0),
+        codigoUnico: String(r.codigoUnico || ''),
+        nombre: String(r.nombre || 'Complemento de Gala'),
+        descripcion: String(r.descripcion || ''),
+        color: String(r.color || 'Clásico'),
+        talla: String(r.talla || 'MEDIDA_CUSTOM') as Garment['talla'],
+        precioAlquiler: Number(r.precioAlquiler || 0),
+        precioVenta: r.precioVenta !== undefined ? Number(r.precioVenta) : undefined,
+        depositoGarantia: Number(r.depositoGarantia || 0),
+        estado: String(r.estado || 'DISPONIBLE') as Garment['estado'],
+        usosAcumulados: Number(r.usosAcumulados || 0),
+        maxUsosRecomendados: Number(r.maxUsosRecomendados || 12),
+        horasTintoreriaBloqueo: Number(r.horasTintoreriaBloqueo || 24),
+        categoryName: typeof r.categoryName === 'string' ? r.categoryName : undefined,
+        imageUrl: typeof r.imageUrl === 'string' ? r.imageUrl : undefined,
+        complementCategory: String(r.complementCategory || 'Complemento de Gala'),
+        matchTag: String(r.matchTag || 'Complemento esencial'),
+        recommendationReason: String(r.recommendationReason || 'Sugerido para completar el look.'),
+        compatibilityScore: Number(r.compatibilityScore || 90)
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCustomerMeasurementsApi(
+  customerId: number,
+  measurements: CustomerMeasurements
+): Promise<Customer> {
+  const res = await fetch(`${API_BASE}/customers/${customerId}/measurements`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(measurements)
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeCustomer(data);
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudieron guardar las medidas del cliente'));
+}
+
+export async function saveOrderSignatureApi(
+  orderId: number,
+  firmaClienteDataUrl: string
+): Promise<Order> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/signature`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ firmaClienteDataUrl })
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo guardar la firma digital'));
+}
+
+export async function registerOrderPaymentApi(
+  orderId: number,
+  payload: { montoPagoAdicional?: number; liquidarSaldo?: boolean }
+): Promise<Order> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/payment`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar el pago del contrato'));
+}
+
+export async function lookupGarmentByQrApi(serialCode: string): Promise<QrLookupResult> {
+  const clean = serialCode.trim().replace(/^IGAV:/i, '');
+  const res = await fetch(`${API_BASE}/garments/qr/${encodeURIComponent(clean)}`, {
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se encontró ninguna prenda para este código QR'));
 }

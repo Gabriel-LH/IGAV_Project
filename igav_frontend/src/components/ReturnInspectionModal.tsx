@@ -1,9 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import {
   X,
-  CheckCircle2
+  CheckCircle2,
+  Camera,
+  Trash2,
+  ShieldCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Order, ReturnOrderRequest } from '../lib/types';
@@ -11,12 +15,44 @@ import { processReturn } from '../lib/api';
 import { isActiveRentalOrder } from '../lib/formatters';
 import { toast } from 'sonner';
 
+async function compressEvidenceFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onerror = () => reject(new Error('Formato de imagen inválido.'));
+      img.onload = () => {
+        const maxW = 720;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas no disponible.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 interface ReturnInspectionModalProps {
   isOpen: boolean;
   onClose: () => void;
   orders: Order[];
   selectedOrderId?: number;
-  onReturnProcessed: (updatedOrderId: number, deductedDeposit: number, horasBloqueo: number) => void;
+  onReturnProcessed: (
+    updatedOrderId: number,
+    deductedDeposit: number,
+    horasBloqueo: number,
+    evidenciaFotos?: string[]
+  ) => void;
 }
 
 export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
@@ -55,15 +91,33 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
 
   const [hasDelay, setHasDelay] = useState(false);
   const [delayPenalty] = useState(40);
+  const [evidencePhotos, setEvidencePhotos] = useState<string[]>([]);
 
   const currentOrder = orders.find(o => o.id === Number(orderId)) || orders[0];
   const initialDeposit = currentOrder?.montoGarantiaTotal || 150;
+  const hasWaiver = Boolean(currentOrder?.tieneSeguroDanos || (currentOrder?.seguroDanos && currentOrder.seguroDanos > 0));
+  const effectiveStainDeduction = hasWaiver ? 0 : stainDeduction;
 
-  const totalDeductions = (hasStain ? stainDeduction : 0) +
+  const totalDeductions = (hasStain ? effectiveStainDeduction : 0) +
                           (hasDamage ? damageDeduction : 0) +
                           (hasDelay ? delayPenalty : 0);
 
   const netRefund = Math.max(0, initialDeposit - totalDeductions);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const remainingSlots = Math.max(0, 3 - evidencePhotos.length);
+    const toProcess = files.slice(0, remainingSlots);
+    try {
+      const compressed = await Promise.all(toProcess.map(compressEvidenceFile));
+      setEvidencePhotos((prev) => [...prev, ...compressed].slice(0, 3));
+    } catch {
+      toast.error('No se pudo procesar una de las fotografías.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleSubmitReturn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,8 +128,10 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
       incidencias.push({
         garmentId: currentOrder?.items?.[0]?.garmentId || 1,
         tipoIncidencia: 'MANCHA' as const,
-        montoDescuentoGarantia: stainDeduction,
-        descripcion: 'Limpieza especializada de seda por mancha.'
+        montoDescuentoGarantia: effectiveStainDeduction,
+        descripcion: hasWaiver
+          ? 'Limpieza especializada cubierta por Seguro de Daños Menores.'
+          : 'Limpieza especializada de seda por mancha.'
       });
     }
     if (hasDamage) {
@@ -91,6 +147,7 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
       orderId: currentOrder.id,
       montoPenalizacionMora: hasDelay ? delayPenalty : 0,
       incidencias,
+      evidenciaFotos: evidencePhotos,
       updatedBy: 'Recepción'
     };
 
@@ -104,11 +161,12 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
 
     const laundryHours = (hasStain || hasDamage) ? 48 : 24;
 
-    onReturnProcessed(currentOrder.id, totalDeductions, laundryHours);
+    onReturnProcessed(currentOrder.id, totalDeductions, laundryHours, evidencePhotos);
 
     toast.success(`Devolución de ${currentOrder.codigoContrato} registrada.`, {
       description: `Garantía a devolver: S/ ${netRefund.toFixed(2)}. Prenda en lavandería (${laundryHours}h).`
     });
+    setEvidencePhotos([]);
     onClose();
   };
 
@@ -197,10 +255,14 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                         <span className="font-sans-editorial font-medium text-[var(--text-primary)]">
                           Mancha que requiere lavado especial
                         </span>
-                        <span className="font-mono text-[var(--accent-burgundy)] font-semibold shrink-0">- S/ {stainDeduction.toFixed(2)}</span>
+                        <span className={`font-mono font-semibold shrink-0 ${hasWaiver ? 'text-[var(--accent-sage)]' : 'text-[var(--accent-burgundy)]'}`}>
+                          {hasWaiver ? 'S/ 0.00 (Seguro)' : `- S/ ${stainDeduction.toFixed(2)}`}
+                        </span>
                       </div>
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                        Requiere desmanchado especial y planchado en tintorería.
+                        {hasWaiver
+                          ? 'El contrato cuenta con Seguro de Daños Menores: desmanchado sin cobro al cliente.'
+                          : 'Requiere desmanchado especial y planchado en tintorería.'}
                       </p>
                     </div>
                   </label>
@@ -251,6 +313,60 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
                     </div>
                   </label>
                 </div>
+              </div>
+
+              {hasWaiver && (
+                <div className="p-3 border border-[var(--accent-sage)]/45 bg-[var(--accent-sage-light)]/45 flex items-center gap-2 text-[11px] font-mono text-[var(--accent-sage)]">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Este contrato incluye Seguro de Daños Menores (+S/ 15): manchas leves exentas de descuento.</span>
+                </div>
+              )}
+
+              {/* Evidencia Fotográfica (hasta 3 fotos comprimidas) */}
+              <div className="space-y-2.5 p-3.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                    <span>Evidencia Fotográfica de Estado ({evidencePhotos.length}/3)</span>
+                  </span>
+                  {evidencePhotos.length < 3 && (
+                    <label className="cursor-pointer px-2.5 py-1 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[10px] font-mono uppercase text-[var(--accent-gold-text)]">
+                      <span>+ Tomar / Subir Foto</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        multiple
+                        onChange={(e) => void handlePhotoUpload(e)}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {evidencePhotos.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {evidencePhotos.map((photo, idx) => (
+                      <div key={idx} className="relative aspect-square border border-[var(--border-subtle)] overflow-hidden bg-[var(--surface-card)]">
+                        <Image
+                          src={photo}
+                          alt={`Evidencia ${idx + 1}`}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEvidencePhotos((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute top-1 right-1 w-6 h-6 bg-black/70 text-white flex items-center justify-center"
+                          aria-label="Eliminar foto"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Liquidación de Garantía */}

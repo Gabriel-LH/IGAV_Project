@@ -7,6 +7,7 @@ import { DashboardOverview } from '@/components/DashboardOverview';
 import { GarmentCatalog } from '@/components/GarmentCatalog';
 import { CustomerManagement } from '@/components/CustomerManagement';
 import { OrderManagement } from '@/components/OrderManagement';
+import { AvailabilityCalendar } from '@/components/AvailabilityCalendar';
 import { TailoringManagement } from '@/components/TailoringManagement';
 import { LaundryManagement } from '@/components/LaundryManagement';
 import { RotationAlertsView } from '@/components/RotationAlertsView';
@@ -18,19 +19,26 @@ import { ContractPdfModal } from '@/components/ContractPdfModal';
 import { WhatsAppNotificationModal } from '@/components/WhatsAppNotificationModal';
 import { WhatsAppSettings } from '@/components/WhatsAppSettings';
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
+import { GlobalSearchModal } from '@/components/GlobalSearchModal';
+import { QrScannerModal } from '@/components/QrScannerModal';
+import { GarmentDetailModal } from '@/components/GarmentDetailModal';
+import { QrLabelModal } from '@/components/QrLabelModal';
+import { LookSuggestionsModal } from '@/components/LookSuggestionsModal';
 import { AppShellSkeleton, TabSkeleton } from '@/components/ui/Skeleton';
 import { LoginScreen, AuthSession } from '@/components/LoginScreen';
 import { 
   API_BASE,
   DashboardCounts,
-  Garment, Customer, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
+  Garment, Customer, CustomerMeasurements, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
   fetchDashboardCounts, fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
-  createUserApi, updateUserApi, resetUserPasswordApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi,
+  createUserApi, updateUserApi, resetUserPasswordApi, toggleUserStatusApi, createCustomerApi, saveCustomerMeasurementsApi,
+  createStoreApi, createOrderApi, registerOrderPaymentApi,
   createGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
   createTailoringApi, updateTailoringStatusApi
 } from '@/lib/api';
 import { UserRole } from '@/lib/types';
 import { formatSize } from '@/lib/formatters';
+import { getComplementCount } from '@/lib/recommendations';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 
@@ -83,11 +91,20 @@ export default function AppHome() {
   const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
   const [isOpenNewOrderModal, setIsOpenNewOrderModal] = useState<boolean>(false);
   const [preselectedCustomerId, setPreselectedCustomerId] = useState<number | undefined>(undefined);
+  const [preselectedGarmentId, setPreselectedGarmentId] = useState<number | undefined>(undefined);
+  const [preselectedDeliveryDate, setPreselectedDeliveryDate] = useState<string | undefined>(undefined);
+  const [preselectedReturnDate, setPreselectedReturnDate] = useState<string | undefined>(undefined);
+  const [preselectedEventDate, setPreselectedEventDate] = useState<string | undefined>(undefined);
   const [isOpenReturnModal, setIsOpenReturnModal] = useState<boolean>(false);
   const [selectedReturnOrderId, setSelectedReturnOrderId] = useState<number | undefined>(undefined);
   const [cart, setCart] = useState<Garment[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState<boolean>(false);
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState<boolean>(false);
+  const [inspectedGarment, setInspectedGarment] = useState<Garment | null>(null);
+  const [qrLabelGarment, setQrLabelGarment] = useState<Garment | null>(null);
+  const [lookSuggestionsGarment, setLookSuggestionsGarment] = useState<Garment | null>(null);
 
   // Estados para las nuevas funcionalidades: JWT, PDF y WhatsApp (wsp-js)
   const [userSession, setUserSession] = useState<AuthSession | null>(null);
@@ -140,7 +157,8 @@ export default function AppHome() {
           if (counts) setDashboardCounts(counts);
           break;
         }
-        case 'orders': {
+        case 'orders':
+        case 'calendar': {
           const [oData, gData, cData, counts] = await Promise.all([
             fetchOrders(),
             fetchGarmentsByStore(activeStoreId),
@@ -321,22 +339,58 @@ export default function AppHome() {
     return () => window.clearTimeout(timer);
   }, [userSession, activeTab, allowedTabs, loadTabData]);
 
-  // Asegura clientes disponibles si se abre el carrito desde el catálogo o panel
+  // Atajo global Ctrl+K / Cmd+K para Búsqueda Global
   useEffect(() => {
-    if (!userSession || !isCartOpen || loadedTabs.customers) return;
-    let active = true;
-    const loadCustomersForCart = async () => {
-      const cData = await fetchCustomers();
-      if (active) {
-        setCustomers(Array.isArray(cData) ? cData : []);
-        setLoadedTabs((prev) => ({ ...prev, customers: true }));
+    if (!userSession) return;
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsGlobalSearchOpen((prev) => !prev);
       }
     };
-    void loadCustomersForCart();
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [userSession]);
+
+  // Asegura clientes/ordenes disponibles si se abre el carrito, buscador global o escáner QR
+  useEffect(() => {
+    const needsLookupData = isCartOpen || isGlobalSearchOpen || isQrScannerOpen;
+    if (!userSession || !needsLookupData) return;
+    let active = true;
+    const loadQuickData = async () => {
+      if (!loadedTabs.customers) {
+        const cData = await fetchCustomers();
+        if (active) {
+          setCustomers(Array.isArray(cData) ? cData : []);
+          setLoadedTabs((prev) => ({ ...prev, customers: true }));
+        }
+      }
+      if ((isGlobalSearchOpen || isQrScannerOpen) && !loadedTabs.orders) {
+        const [oData, gData] = await Promise.all([
+          fetchOrders(),
+          garments.length === 0 ? fetchGarmentsByStore(activeStoreId) : Promise.resolve(null)
+        ]);
+        if (active) {
+          setOrders(Array.isArray(oData) ? oData : []);
+          if (Array.isArray(gData)) setGarments(gData);
+          setLoadedTabs((prev) => ({ ...prev, orders: true }));
+        }
+      }
+    };
+    void loadQuickData();
     return () => {
       active = false;
     };
-  }, [userSession, isCartOpen, loadedTabs.customers]);
+  }, [
+    userSession,
+    isCartOpen,
+    isGlobalSearchOpen,
+    isQrScannerOpen,
+    loadedTabs.customers,
+    loadedTabs.orders,
+    garments.length,
+    activeStoreId
+  ]);
 
   const handleAddGarment = async (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
     try {
@@ -502,7 +556,8 @@ export default function AppHome() {
   const handleReturnProcessed = (
     updatedOrderId: number,
     deductedDeposit: number,
-    laundryHours: number
+    laundryHours: number,
+    evidenciaFotos?: string[]
   ) => {
     setOrders((prev) =>
       prev.map((o) => {
@@ -511,18 +566,19 @@ export default function AppHome() {
             ...o,
             descuentoGarantia: deductedDeposit,
             garantiaDevueltaNeta: Math.max(0, o.montoGarantiaTotal - deductedDeposit),
-            estado: 'DEVUELTO_PENDIENTE_TINTORERIA'
+            estado: 'DEVUELTO_PENDIENTE_TINTORERIA',
+            evidenciaFotos: evidenciaFotos && evidenciaFotos.length > 0 ? evidenciaFotos : o.evidenciaFotos
           };
         }
         return o;
       })
     );
     const orderObj = orders.find((o) => o.id === updatedOrderId);
-    const garmentId = orderObj?.items?.[0]?.garmentId;
-    if (garmentId) {
+    const returnedGarmentIds = new Set((orderObj?.items || []).map((i) => i.garmentId));
+    if (returnedGarmentIds.size > 0) {
       setGarments((prev) =>
         prev.map((g) =>
-          g.id === garmentId
+          returnedGarmentIds.has(g.id)
             ? {
                 ...g,
                 estado: 'EN_TINTORERIA',
@@ -532,6 +588,54 @@ export default function AppHome() {
         )
       );
     }
+  };
+
+  const handleSaveCustomerMeasurements = async (
+    customerId: number,
+    measurements: CustomerMeasurements
+  ) => {
+    try {
+      const updated = await saveCustomerMeasurementsApi(customerId, measurements);
+      setCustomers((prev) => prev.map((c) => (c.id === customerId ? updated : c)));
+      toast.success(`Medidas de ${updated.nombreCompleto} guardadas correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudieron guardar las medidas.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleOrderUpdated = (updatedOrder: Order) => {
+    setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? { ...o, ...updatedOrder } : o)));
+    setSelectedOrderForPdf((prev) => (prev && prev.id === updatedOrder.id ? { ...prev, ...updatedOrder } : prev));
+  };
+
+  const handleRegisterOrderPayment = async (
+    orderId: number,
+    payload: { montoPagoAdicional?: number; liquidarSaldo?: boolean }
+  ) => {
+    try {
+      const updated = await registerOrderPaymentApi(orderId, payload);
+      handleOrderUpdated(updated);
+      toast.success('Saldo del contrato actualizado correctamente.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar el pago.';
+      toast.error(message);
+    }
+  };
+
+  const handleQuickBookFromCalendar = (
+    garmentId: number,
+    deliveryDateIso: string,
+    returnDateIso?: string,
+    eventDateIso?: string
+  ) => {
+    setPreselectedGarmentId(garmentId);
+    setPreselectedDeliveryDate(deliveryDateIso);
+    setPreselectedReturnDate(returnDateIso);
+    setPreselectedEventDate(eventDateIso);
+    setActiveTab('orders');
+    setIsOpenNewOrderModal(true);
   };
 
   const handleReleaseGarment = async (garmentId: number) => {
@@ -583,10 +687,34 @@ export default function AppHome() {
       toast.info(`La prenda "${garment.nombre}" ya se encuentra en tu carrito.`);
       return;
     }
+    const nextCartIds = [...cart.map(g => g.id), garment.id];
+    const suggestionsCount = getComplementCount(garment, garments, nextCartIds);
     setCart(prev => [...prev, garment]);
     toast.success(`"${garment.nombre}" agregada al carrito de alquileres.`, {
-      description: `Talla ${formatSize(garment.talla)} • Alquiler S/ ${garment.precioAlquiler.toFixed(2)}`
+      description: `Talla ${formatSize(garment.talla)} • Alquiler S/ ${garment.precioAlquiler.toFixed(2)}`,
+      action: suggestionsCount > 0
+        ? {
+            label: 'Ver complementos',
+            onClick: () => setIsCartOpen(true)
+          }
+        : undefined
     });
+  };
+
+  const handleAddLookToCart = (items: Garment[]) => {
+    const existingIds = new Set(cart.map((g) => g.id));
+    const toAdd = items.filter((g) => g.estado === 'DISPONIBLE' && !existingIds.has(g.id));
+    if (toAdd.length === 0) {
+      setIsCartOpen(true);
+      return;
+    }
+    setCart((prev) => [...prev, ...toAdd]);
+    toast.success(
+      toAdd.length === 1
+        ? `"${toAdd[0].nombre}" agregada al carrito.`
+        : `Look completo agregado (${toAdd.length} prendas nuevas en carrito).`
+    );
+    setIsCartOpen(true);
   };
 
   const handleRemoveFromCart = (garmentId: number) => {
@@ -677,6 +805,8 @@ export default function AppHome() {
         onOpenChangePassword={() => setIsChangePasswordOpen(true)}
         isMobileMenuOpen={isMobileMenuOpen}
         onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
+        onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
+        onOpenQrScanner={() => setIsQrScannerOpen(true)}
       />
 
       <div className="flex-1 flex w-full items-start">
@@ -722,18 +852,24 @@ export default function AppHome() {
               onNavigate={(tab) => setActiveTab(tab)}
               onOpenNewOrder={() => handleOpenNewOrder()}
               onOpenReturnModal={openReturnForOrder}
+              onSendWhatsApp={(order) => setSelectedOrderForWhatsApp(order)}
+              onInspectGarment={(garment) => setInspectedGarment(garment)}
             />
           )}
 
           {activeTab === 'garments' && allowedTabs.includes('garments') && (
             <GarmentCatalog
               garments={garments}
+              orders={orders}
+              storeId={activeStoreId}
               onAddGarment={handleAddGarment}
               onBookGarment={(garment) => {
                 handleAddToCart(garment);
                 setIsCartOpen(true);
               }}
               onAddToCart={handleAddToCart}
+              onAddLookToCart={handleAddLookToCart}
+              onOpenCart={() => setIsCartOpen(true)}
               cartGarmentIds={cart.map(g => g.id)}
             />
           )}
@@ -742,6 +878,7 @@ export default function AppHome() {
             <CustomerManagement
               customers={customers}
               onAddCustomer={handleAddCustomer}
+              onSaveMeasurements={handleSaveCustomerMeasurements}
               onSelectCustomerForOrder={(customer) => {
                 handleOpenNewOrder(customer.id);
                 toast.info(`Iniciando nueva reserva para ${customer.nombreCompleto}.`);
@@ -755,14 +892,35 @@ export default function AppHome() {
               garments={garments}
               customers={customers}
               initialCustomerId={preselectedCustomerId}
+              initialGarmentId={preselectedGarmentId}
+              initialDeliveryDate={preselectedDeliveryDate}
+              initialReturnDate={preselectedReturnDate}
+              initialEventDate={preselectedEventDate}
               isOpenNewModal={isOpenNewOrderModal}
               setIsOpenNewModal={(open) => {
                 setIsOpenNewOrderModal(open);
-                if (!open) setPreselectedCustomerId(undefined);
+                if (!open) {
+                  setPreselectedCustomerId(undefined);
+                  setPreselectedGarmentId(undefined);
+                  setPreselectedDeliveryDate(undefined);
+                  setPreselectedReturnDate(undefined);
+                  setPreselectedEventDate(undefined);
+                }
               }}
               onAddOrder={handleAddOrder}
+              onSaveOrderPayment={handleRegisterOrderPayment}
               onDownloadPdf={(order) => setSelectedOrderForPdf(order)}
               onSendWhatsApp={(order) => setSelectedOrderForWhatsApp(order)}
+            />
+          )}
+
+          {activeTab === 'calendar' && allowedTabs.includes('calendar') && (
+            <AvailabilityCalendar
+              garments={garments}
+              orders={orders}
+              onQuickBookDate={handleQuickBookFromCalendar}
+              onSelectOrder={(order) => setSelectedOrderForPdf(order)}
+              onInspectGarment={(garment) => setInspectedGarment(garment)}
             />
           )}
 
@@ -845,6 +1003,9 @@ export default function AppHome() {
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         cart={cart}
+        allGarments={garments}
+        storeId={activeStoreId}
+        onAddToCart={handleAddToCart}
         onRemoveFromCart={handleRemoveFromCart}
         onClearCart={handleClearCart}
         customers={customers}
@@ -866,10 +1027,69 @@ export default function AppHome() {
         order={selectedOrderForPdf}
         customer={customers.find(c => c.id === selectedOrderForPdf?.customerId)}
         store={stores.find(s => s.id === selectedOrderForPdf?.storeId) || currentStore}
+        onOrderUpdated={handleOrderUpdated}
         onSendWhatsApp={(order) => {
           setSelectedOrderForPdf(null);
           setSelectedOrderForWhatsApp(order);
         }}
+      />
+
+      <GlobalSearchModal
+        isOpen={isGlobalSearchOpen}
+        onClose={() => setIsGlobalSearchOpen(false)}
+        garments={garments}
+        customers={customers}
+        orders={orders}
+        onSelectGarment={(garment) => setInspectedGarment(garment)}
+        onSelectCustomer={(customer) => {
+          handleOpenNewOrder(customer.id);
+          toast.info(`Iniciando nueva reserva para ${customer.nombreCompleto}.`);
+        }}
+        onSelectOrder={(order) => setSelectedOrderForPdf(order)}
+      />
+
+      <QrScannerModal
+        isOpen={isQrScannerOpen}
+        onClose={() => setIsQrScannerOpen(false)}
+        garments={garments}
+        orders={orders}
+        onAddToCart={(garment) => {
+          handleAddToCart(garment);
+          setIsCartOpen(true);
+        }}
+        onOpenReturnForOrder={openReturnForOrder}
+        onReleaseLaundry={handleReleaseGarment}
+        onInspectGarment={(garment) => setInspectedGarment(garment)}
+      />
+
+      <GarmentDetailModal
+        garment={inspectedGarment}
+        orders={orders}
+        isInCart={inspectedGarment ? cart.some((g) => g.id === inspectedGarment.id) : false}
+        onClose={() => setInspectedGarment(null)}
+        onBookNow={(garment) => {
+          handleAddToCart(garment);
+          setIsCartOpen(true);
+        }}
+        onAddToCart={handleAddToCart}
+        onSuggestLook={(garment) => setLookSuggestionsGarment(garment)}
+        onShowQr={(garment) => setQrLabelGarment(garment)}
+      />
+
+      <LookSuggestionsModal
+        baseGarment={lookSuggestionsGarment}
+        allGarments={garments}
+        cartGarmentIds={cart.map((g) => g.id)}
+        storeId={activeStoreId}
+        onClose={() => setLookSuggestionsGarment(null)}
+        onAddToCart={handleAddToCart}
+        onAddLookToCart={handleAddLookToCart}
+        onOpenCart={() => setIsCartOpen(true)}
+      />
+
+      <QrLabelModal
+        garment={qrLabelGarment}
+        onClose={() => setQrLabelGarment(null)}
       />
 
       <WhatsAppNotificationModal

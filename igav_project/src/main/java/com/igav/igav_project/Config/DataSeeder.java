@@ -764,6 +764,42 @@ public class DataSeeder implements CommandLineRunner {
                         new BigDecimal("95.00"), new BigDecimal("460.00"),
                         "Set de collar y aretes en cristal facetado acompañados de cartera clutch metálica dorada.",
                         "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?q=80&w=800&auto=format&fit=crop",
+                        InventoryStatus.Disponible, 2),
+                new CatalogGarmentSeed("SKU-GAL-021", "ZAP-JC-021", "Tacones Stiletto Dorados Gala",
+                        "Zapatos", "Jimmy Choo", "MEDIDA_CUSTOM", "Dorado",
+                        new BigDecimal("90.00"), new BigDecimal("440.00"),
+                        "Tacones stiletto metálicos dorados con pulsera fina al tobillo, ideales para vestidos largos y cóctel.",
+                        "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?q=80&w=800&auto=format&fit=crop",
+                        InventoryStatus.Disponible, 2),
+                new CatalogGarmentSeed("SKU-GAL-022", "ACC-CH-022", "Estola de Seda Champán Gala",
+                        "Accesorios de Gala", "Carolina Herrera", "MEDIDA_CUSTOM", "Champán",
+                        new BigDecimal("70.00"), new BigDecimal("320.00"),
+                        "Estola ligera en seda satinada tono champán para cubrir hombros en recepciones nocturnas.",
+                        "https://images.unsplash.com/photo-1549062572-544a64fb0c56?q=80&w=800&auto=format&fit=crop",
+                        InventoryStatus.Disponible, 1),
+                new CatalogGarmentSeed("SKU-GAL-023", "ACC-DIOR-023", "Clutch Terciopelo Negro con Pedrería",
+                        "Accesorios de Gala", "Dior", "MEDIDA_CUSTOM", "Negro",
+                        new BigDecimal("75.00"), new BigDecimal("360.00"),
+                        "Cartera de mano rígida en terciopelo negro con broche de pedrería y cadena oculta dorada.",
+                        "https://images.unsplash.com/photo-1584917865442-de89df76afd3?q=80&w=800&auto=format&fit=crop",
+                        InventoryStatus.Disponible, 3),
+                new CatalogGarmentSeed("SKU-GAL-024", "ACC-ARM-024", "Set Corbatín y Pañuelo de Seda Negro",
+                        "Accesorios de Gala", "Armani", "MEDIDA_CUSTOM", "Negro",
+                        new BigDecimal("45.00"), new BigDecimal("210.00"),
+                        "Corbatín de seda italiana y pañuelo de bolsillo coordinado para esmoquin y terno de etiqueta.",
+                        "https://images.unsplash.com/photo-1507679799987-c73779587ccf?q=80&w=800&auto=format&fit=crop",
+                        InventoryStatus.Disponible, 2),
+                new CatalogGarmentSeed("SKU-GAL-025", "ACC-HB-025", "Mancuernillas Plata & Ónix Etiqueta",
+                        "Accesorios de Gala", "Hugo Boss", "MEDIDA_CUSTOM", "Plata Ónix",
+                        new BigDecimal("40.00"), new BigDecimal("190.00"),
+                        "Gemelos de acero rodinado con incrustación de ónix negro para camisas de puño francés.",
+                        "https://images.unsplash.com/photo-1535632787350-4e68ef0ac584?q=80&w=800&auto=format&fit=crop",
+                        InventoryStatus.Disponible, 1),
+                new CatalogGarmentSeed("SKU-GAL-026", "SAC-ARM-026", "Chaleco de Gala Marfil Entallado",
+                        "Sacos y Trajes", "Armani", "M", "Marfil",
+                        new BigDecimal("85.00"), new BigDecimal("390.00"),
+                        "Chaleco cruzado tono marfil con espalda satinada ajustable, ideal para novios y esmoquin.",
+                        "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?q=80&w=800&auto=format&fit=crop",
                         InventoryStatus.Disponible, 2)
         );
 
@@ -896,7 +932,9 @@ public class DataSeeder implements CommandLineRunner {
                 new String[]{"Armani", "armani", "Sastrería italiana de etiqueta", "Black Tie 2026"},
                 new String[]{"Carolina Herrera", "carolina-herrera", "Moda femenina de gala y cóctel", "Gala Nocturna"},
                 new String[]{"Dior", "dior", "Atelier francés de lujo y ceremonia", "Atelier Paris"},
-                new String[]{"Swarovski", "swarovski", "Joyería fina y accesorios de cristal", "Brillo Real"}
+                new String[]{"Swarovski", "swarovski", "Joyería fina y accesorios de cristal", "Brillo Real"},
+                new String[]{"Jimmy Choo", "jimmy-choo", "Calzado de lujo para gala y ceremonia", "Premium 2026"},
+                new String[]{"Hugo Boss", "hugo-boss", "Sastrería y accesorios ejecutivos", "Executive 2026"}
         );
 
         for (String[] entry : requiredBrands) {

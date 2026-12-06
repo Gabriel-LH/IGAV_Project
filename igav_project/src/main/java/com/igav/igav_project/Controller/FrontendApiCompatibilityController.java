@@ -1,5 +1,7 @@
 package com.igav.igav_project.Controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.igav.igav_project.DTO.CreateRentalRequestDTO;
 import com.igav.igav_project.DTO.GuaranteeRequestDTO;
 import com.igav.igav_project.DTO.RentalItemRequestDTO;
@@ -40,6 +42,7 @@ import com.igav.igav_project.Repository.RentalRepository;
 import com.igav.igav_project.Repository.TailoringRecordRepository;
 import com.igav.igav_project.Repository.TenantRepository;
 import com.igav.igav_project.Repository.UserRepository;
+import com.igav.igav_project.Service.GarmentRecommendationService;
 import com.igav.igav_project.Service.RentalResponseMapper;
 import com.igav.igav_project.Service.RentalReturnService;
 import com.igav.igav_project.Service.RentalService;
@@ -86,6 +89,8 @@ public class FrontendApiCompatibilityController {
     private final RentalService rentalService;
     private final RentalReturnService rentalReturnService;
     private final RentalResponseMapper rentalResponseMapper;
+    private final GarmentRecommendationService garmentRecommendationService;
+    private final ObjectMapper objectMapper;
 
     @Autowired(required = false)
     private WhatsAppGatewayService whatsAppGatewayService;
@@ -104,7 +109,9 @@ public class FrontendApiCompatibilityController {
             TailoringRecordRepository tailoringRecordRepository,
             RentalService rentalService,
             RentalReturnService rentalReturnService,
-            RentalResponseMapper rentalResponseMapper
+            RentalResponseMapper rentalResponseMapper,
+            GarmentRecommendationService garmentRecommendationService,
+            ObjectMapper objectMapper
     ) {
         this.branchRepository = branchRepository;
         this.tenantRepository = tenantRepository;
@@ -120,6 +127,8 @@ public class FrontendApiCompatibilityController {
         this.rentalService = rentalService;
         this.rentalReturnService = rentalReturnService;
         this.rentalResponseMapper = rentalResponseMapper;
+        this.garmentRecommendationService = garmentRecommendationService;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping("/stores")
@@ -187,6 +196,117 @@ public class FrontendApiCompatibilityController {
                 .map(this::toFrontendGarment)
                 .toList();
         return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/garments/recommendations")
+    @Transactional(readOnly = true)
+    @Operation(
+            summary = "Recomendar complementos (Completa el Look)",
+            description = "Sugiere calzado, joyería y accesorios disponibles compatibles con las prendas seleccionadas"
+    )
+    public ResponseEntity<List<Map<String, Object>>> getGarmentRecommendations(
+            @RequestParam(required = false) List<Long> garmentIds,
+            @RequestParam(required = false) Long storeId,
+            @RequestParam(defaultValue = "4") int limit
+    ) {
+        if (garmentIds == null || garmentIds.isEmpty()) {
+            return ResponseEntity.ok(List.of());
+        }
+
+        List<InventoryItem> pool = storeId != null
+                ? inventoryRepository.findByBranchId(storeId)
+                : inventoryRepository.findAll();
+        if (pool.isEmpty() && storeId != null) {
+            pool = inventoryRepository.findAll();
+        }
+
+        Map<Long, InventoryItem> poolById = new LinkedHashMap<>();
+        for (InventoryItem item : pool) {
+            if (item.getId() != null) {
+                poolById.put(item.getId(), item);
+            }
+        }
+
+        List<InventoryItem> selectedItems = new ArrayList<>();
+        List<Long> missingIds = new ArrayList<>();
+        for (Long id : garmentIds) {
+            if (id == null) {
+                continue;
+            }
+            InventoryItem found = poolById.get(id);
+            if (found != null) {
+                selectedItems.add(found);
+            } else {
+                missingIds.add(id);
+            }
+        }
+        if (!missingIds.isEmpty()) {
+            selectedItems.addAll(inventoryRepository.findAllById(missingIds));
+        }
+
+        List<GarmentRecommendationService.RecommendationResult> recommendations =
+                garmentRecommendationService.recommend(selectedItems, pool, limit);
+
+        List<Map<String, Object>> result = recommendations.stream()
+                .map(rec -> {
+                    Map<String, Object> map = toFrontendGarment(rec.item());
+                    map.put("complementCategory", rec.complementCategory());
+                    map.put("matchTag", rec.matchTag());
+                    map.put("recommendationReason", rec.recommendationReason());
+                    map.put("compatibilityScore", rec.compatibilityScore());
+                    return map;
+                })
+                .toList();
+
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/garments/qr/{serialCode}")
+    @Transactional(readOnly = true)
+    @Operation(
+            summary = "Consultar prenda por código QR / SKU",
+            description = "Identifica una prenda escaneada y sugiere la siguiente acción operativa (Entrega, Devolución o Lavandería)"
+    )
+    public ResponseEntity<Map<String, Object>> lookupGarmentByQr(@PathVariable String serialCode) {
+        String cleanCode = serialCode != null ? serialCode.trim() : "";
+        if (cleanCode.toUpperCase(Locale.ROOT).startsWith("IGAV:")) {
+            cleanCode = cleanCode.substring(5).trim();
+        }
+        final String lookupCode = cleanCode;
+        InventoryItem item = inventoryRepository.findBySerialCode(lookupCode)
+                .or(() -> inventoryRepository.findAll().stream()
+                        .filter(i -> i.getSerialCode() != null && i.getSerialCode().equalsIgnoreCase(lookupCode))
+                        .findFirst())
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda no encontrada para el código QR: " + lookupCode));
+
+        Map<String, Object> activeOrderMap = null;
+        if (item.getId() != null) {
+            for (Rental rental : rentalRepository.findAll()) {
+                if (rental.getStatus() == RentalStatus.ALQUILADO
+                        || rental.getStatus() == RentalStatus.RESERVADO_FISICO
+                        || rental.getStatus() == RentalStatus.ATRASADO) {
+                    boolean matchesItem = rental.getRentalItems().stream()
+                            .anyMatch(ri -> ri.getInventoryItem() != null && item.getId().equals(ri.getInventoryItem().getId()));
+                    if (matchesItem) {
+                        activeOrderMap = toFrontendOrder(rental, rentalResponseMapper.toResponse(rental));
+                        break;
+                    }
+                }
+            }
+        }
+
+        String suggestedAction = switch (item.getInventoryStatus()) {
+            case Disponible -> "CHECKOUT";
+            case Alquilado, Reservado, AlquiladoPendienteEntrega -> "RETURN";
+            case EnLavanderia -> "RELEASE_LAUNDRY";
+            default -> "VIEW";
+        };
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("garment", toFrontendGarment(item));
+        response.put("activeOrder", activeOrderMap);
+        response.put("suggestedAction", suggestedAction);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/garments")
@@ -378,6 +498,33 @@ public class FrontendApiCompatibilityController {
         RentalResponseDTO createdDto = rentalService.createRental(createRequest);
         Rental persisted = rentalRepository.findById(createdDto.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Alquiler recién creado no encontrado: " + createdDto.id()));
+
+        String eventGroup = asString(body.get("grupoEvento"));
+        if (eventGroup != null && !eventGroup.isBlank()) {
+            persisted.setEventGroupName(eventGroup.length() > 160 ? eventGroup.substring(0, 160) : eventGroup);
+        }
+        LocalDate parsedEventDate = parseLocalDate(asString(body.get("fechaEvento")));
+        if (parsedEventDate != null) {
+            persisted.setEventDate(parsedEventDate);
+        }
+        BigDecimal bundleDiscount = asBigDecimal(body.get("descuentoPack"), null);
+        if (bundleDiscount != null && bundleDiscount.signum() > 0) {
+            persisted.setBundleDiscount(bundleDiscount);
+        }
+        BigDecimal damageWaiver = asBigDecimal(body.get("seguroDanos"), null);
+        if (damageWaiver != null && damageWaiver.signum() > 0) {
+            persisted.setDamageWaiverFee(damageWaiver);
+        }
+        BigDecimal advancePaid = asBigDecimal(body.get("montoAdelanto"), null);
+        if (advancePaid != null && advancePaid.signum() >= 0) {
+            persisted.setAdvancePaid(advancePaid);
+        }
+        String signatureDataUrl = sanitizeImageDataUrl(asString(body.get("firmaClienteDataUrl")));
+        if (signatureDataUrl != null) {
+            persisted.setCustomerSignatureDataUrl(signatureDataUrl);
+        }
+        persisted = rentalRepository.save(persisted);
+
         if (whatsAppGatewayService != null) {
             try {
                 whatsAppGatewayService.sendOrderReceiptAsync(persisted, createdDto);
@@ -386,6 +533,59 @@ public class FrontendApiCompatibilityController {
             }
         }
         return new ResponseEntity<>(toFrontendOrder(persisted, createdDto), HttpStatus.CREATED);
+    }
+
+    @PatchMapping("/orders/{id}/signature")
+    @Transactional
+    @Operation(summary = "Guardar firma digital del cliente", description = "Adjunta la firma capturada en pantalla al contrato de alquiler")
+    public ResponseEntity<Map<String, Object>> saveOrderSignature(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        Rental rental = rentalRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada con ID: " + id));
+        String signatureDataUrl = sanitizeImageDataUrl(asString(body.get("firmaClienteDataUrl")));
+        if (signatureDataUrl == null) {
+            throw new IllegalArgumentException("Se requiere una firma digital válida en formato data:image.");
+        }
+        rental.setCustomerSignatureDataUrl(signatureDataUrl);
+        Rental saved = rentalRepository.save(rental);
+        return ResponseEntity.ok(toFrontendOrder(saved, rentalResponseMapper.toResponse(saved)));
+    }
+
+    @PatchMapping("/orders/{id}/payment")
+    @Transactional
+    @Operation(summary = "Registrar pago de saldo pendiente", description = "Registra un abono adicional o liquida el saldo pendiente del contrato")
+    public ResponseEntity<Map<String, Object>> registerOrderPayment(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        Rental rental = rentalRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada con ID: " + id));
+        RentalResponseDTO dto = rentalResponseMapper.toResponse(rental);
+
+        BigDecimal baseSubtotal = dto.subtotal() != null ? dto.subtotal() : BigDecimal.ZERO;
+        BigDecimal garantiaTotal = dto.garantiaTotal() != null ? dto.garantiaTotal() : BigDecimal.ZERO;
+        BigDecimal bundleDiscount = rental.getBundleDiscount() != null ? rental.getBundleDiscount() : BigDecimal.ZERO;
+        BigDecimal damageWaiver = rental.getDamageWaiverFee() != null ? rental.getDamageWaiverFee() : BigDecimal.ZERO;
+        BigDecimal netPayable = baseSubtotal.subtract(bundleDiscount).max(BigDecimal.ZERO)
+                .add(damageWaiver)
+                .add(garantiaTotal);
+
+        boolean settleAll = Boolean.TRUE.equals(body.get("liquidarSaldo"));
+        if (settleAll) {
+            rental.setAdvancePaid(netPayable);
+        } else {
+            BigDecimal currentPaid = rental.getAdvancePaid() != null ? rental.getAdvancePaid() : BigDecimal.ZERO;
+            BigDecimal addPayment = asBigDecimal(body.get("montoPagoAdicional"), BigDecimal.ZERO);
+            if (addPayment.signum() <= 0) {
+                throw new IllegalArgumentException("El monto del pago adicional debe ser mayor a cero.");
+            }
+            rental.setAdvancePaid(currentPaid.add(addPayment).min(netPayable));
+        }
+
+        Rental saved = rentalRepository.save(rental);
+        return ResponseEntity.ok(toFrontendOrder(saved, rentalResponseMapper.toResponse(saved)));
     }
 
     @PostMapping("/orders/return")
@@ -431,6 +631,16 @@ public class FrontendApiCompatibilityController {
         RentalResponseDTO updated = rentalReturnService.processReturn(
                 orderId, new RentalReturnRequestDTO(returnItems, inspectedBy));
         Rental persisted = rentalRepository.findById(orderId).orElse(rental);
+
+        List<String> validPhotos = extractValidPhotos(body.get("evidenciaFotos"));
+        if (!validPhotos.isEmpty()) {
+            try {
+                persisted.setReturnEvidencePhotosJson(objectMapper.writeValueAsString(validPhotos));
+                persisted = rentalRepository.save(persisted);
+            } catch (Exception ignored) {
+                // No bloquear devolución por serialización de fotos
+            }
+        }
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("success", true);
@@ -608,6 +818,19 @@ public class FrontendApiCompatibilityController {
             orderItems.add(itemMap);
         }
 
+        BigDecimal baseSubtotal = dto.subtotal() != null ? dto.subtotal() : BigDecimal.ZERO;
+        BigDecimal garantiaTotal = dto.garantiaTotal() != null ? dto.garantiaTotal() : BigDecimal.ZERO;
+        BigDecimal bundleDiscount = rental.getBundleDiscount() != null ? rental.getBundleDiscount() : BigDecimal.ZERO;
+        BigDecimal damageWaiver = rental.getDamageWaiverFee() != null ? rental.getDamageWaiverFee() : BigDecimal.ZERO;
+        BigDecimal netPayable = baseSubtotal.subtract(bundleDiscount).max(BigDecimal.ZERO)
+                .add(damageWaiver)
+                .add(garantiaTotal);
+        BigDecimal advancePaid = rental.getAdvancePaid() != null ? rental.getAdvancePaid() : netPayable;
+        BigDecimal pendingBalance = netPayable.subtract(advancePaid).max(BigDecimal.ZERO);
+        BigDecimal totalDisplay = (bundleDiscount.signum() > 0 || damageWaiver.signum() > 0)
+                ? netPayable
+                : dto.totalCargos();
+
         Map<String, Object> order = new LinkedHashMap<>();
         order.put("id", dto.id());
         order.put("codigoContrato", dto.codigoAlquiler());
@@ -619,13 +842,22 @@ public class FrontendApiCompatibilityController {
         order.put("tipo", "ALQUILAR");
         order.put("fechaEntregaAcordada", dto.fechaSalida() != null ? dto.fechaSalida().toString() : LocalDateTime.now().toString());
         order.put("fechaDevolucionAcordada", dto.fechaDevolucionPrevista() != null ? dto.fechaDevolucionPrevista().toString() : LocalDateTime.now().plusDays(3).toString());
-        order.put("subtotal", dto.subtotal());
-        order.put("montoGarantiaTotal", dto.garantiaTotal());
+        order.put("subtotal", baseSubtotal);
+        order.put("montoGarantiaTotal", garantiaTotal);
         order.put("descuentoGarantia", dto.garantiaAplicada());
         order.put("montoPenalizacion", dto.mora());
-        order.put("montoTotal", dto.totalCargos());
+        order.put("montoTotal", totalDisplay);
         order.put("garantiaDevueltaNeta", dto.garantiaDevuelta());
         order.put("estado", mapRentalStatus(dto.status()));
+        order.put("grupoEvento", rental.getEventGroupName());
+        order.put("fechaEvento", rental.getEventDate() != null ? rental.getEventDate().toString() : null);
+        order.put("descuentoPack", bundleDiscount);
+        order.put("seguroDanos", damageWaiver);
+        order.put("tieneSeguroDanos", damageWaiver.signum() > 0);
+        order.put("montoAdelanto", advancePaid);
+        order.put("saldoPendiente", pendingBalance);
+        order.put("firmaClienteDataUrl", rental.getCustomerSignatureDataUrl());
+        order.put("evidenciaFotos", parsePhotosJson(rental.getReturnEvidencePhotosJson()));
         order.put("items", orderItems);
         return order;
     }
@@ -797,5 +1029,58 @@ public class FrontendApiCompatibilityController {
             }
         }
         return "";
+    }
+
+    private LocalDate parseLocalDate(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.length() > 10 ? raw.substring(0, 10) : raw);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String sanitizeImageDataUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("data:image/") && trimmed.length() <= 250_000) {
+            return trimmed;
+        }
+        return null;
+    }
+
+    private List<String> extractValidPhotos(Object rawVal) {
+        if (!(rawVal instanceof List<?> list)) {
+            return List.of();
+        }
+        List<String> valid = new ArrayList<>();
+        for (Object elem : list) {
+            if (elem instanceof String str) {
+                String clean = sanitizeImageDataUrl(str);
+                if (clean != null) {
+                    valid.add(clean);
+                    if (valid.size() >= 4) {
+                        break;
+                    }
+                }
+            }
+        }
+        return valid;
+    }
+
+    private List<String> parsePhotosJson(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<String> parsed = objectMapper.readValue(json, new TypeReference<>() {});
+            return parsed != null ? parsed : List.of();
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 }

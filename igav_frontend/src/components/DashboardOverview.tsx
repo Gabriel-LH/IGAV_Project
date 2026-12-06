@@ -12,9 +12,13 @@ import {
   ArrowRight,
   ShieldCheck,
   Feather,
-  Coins
+  Coins,
+  Send,
+  CalendarDays,
+  AlertOctagon
 } from 'lucide-react';
 import { Garment, Order } from '../lib/types';
+import { GarmentImage } from './ui/GarmentImage';
 import { formatOrderStatus, formatSize, isActiveRentalOrder } from '../lib/formatters';
 import { TabType } from './Sidebar';
 
@@ -24,6 +28,16 @@ interface DashboardOverviewProps {
   onNavigate: (tab: TabType) => void;
   onOpenNewOrder: () => void;
   onOpenReturnModal: (orderId?: number) => void;
+  onSendWhatsApp?: (order: Order) => void;
+  onInspectGarment?: (garment: Garment) => void;
+}
+
+function getTodayIsoLocal(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -31,15 +45,25 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   orders,
   onNavigate,
   onOpenNewOrder,
-  onOpenReturnModal
+  onOpenReturnModal,
+  onSendWhatsApp,
+  onInspectGarment
 }) => {
   const totalGarments = garments.length;
   const activeRentals = garments.filter(g => g.estado === 'ALQUILADO').length;
   const inLaundry = garments.filter(g => g.estado === 'EN_TINTORERIA').length;
   const rotationAlerts = garments.filter(g => g.usosAcumulados >= g.maxUsosRecomendados).length;
+  const utilizationRate = totalGarments > 0 ? Math.round((activeRentals / totalGarments) * 100) : 0;
   const totalDepositHeld = orders
     .filter(o => isActiveRentalOrder(o.estado))
     .reduce((acc, curr) => acc + (curr.montoGarantiaTotal || 0), 0);
+
+  const todayIso = getTodayIsoLocal();
+  const activeOrderList = orders.filter((o) => isActiveRentalOrder(o.estado) || o.estado === 'CONFIRMADA');
+  const dueOutToday = activeOrderList.filter((o) => o.fechaEntregaAcordada.slice(0, 10) === todayIso);
+  const dueBackToday = activeOrderList.filter((o) => o.fechaDevolucionAcordada.slice(0, 10) === todayIso);
+  const overdueOrders = activeOrderList.filter((o) => o.fechaDevolucionAcordada.slice(0, 10) < todayIso);
+  const totalPendingBalance = activeOrderList.reduce((acc, o) => acc + Number(o.saldoPendiente || 0), 0);
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -175,6 +199,112 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       </section>
 
+      {/* Hoy en Tienda · Operación Diaria */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-4 shadow-[var(--shadow-sm)] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] font-semibold">
+              Hoy · Entregas Programadas
+            </span>
+            <span className="px-2 py-0.5 text-[10px] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/35 font-bold">
+              {dueOutToday.length}
+            </span>
+          </div>
+          {dueOutToday.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              Sin entregas programadas para hoy. Ocupación actual: <strong className="font-mono text-[var(--text-primary)]">{utilizationRate}%</strong>.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {dueOutToday.slice(0, 2).map((o) => (
+                <div key={o.id} className="flex items-center justify-between gap-2 text-xs font-mono bg-[var(--surface-elevated)] p-2 border border-[var(--border-subtle)]">
+                  <span className="truncate text-[var(--text-primary)]">{o.codigoContrato} · {o.clienteNombreCompleto}</span>
+                  {onSendWhatsApp && (
+                    <button
+                      type="button"
+                      onClick={() => onSendWhatsApp(o)}
+                      className="text-[10px] text-[var(--accent-sage)] hover:underline shrink-0 flex items-center gap-1"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>Avisar</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-4 shadow-[var(--shadow-sm)] space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-sage)] font-semibold">
+              Hoy · Devoluciones Esperadas
+            </span>
+            <span className="px-2 py-0.5 text-[10px] font-mono bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/35 font-bold">
+              {dueBackToday.length}
+            </span>
+          </div>
+          {dueBackToday.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              Sin devoluciones pendientes para hoy. Revisa la agenda semanal en el calendario visual.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {dueBackToday.slice(0, 2).map((o) => (
+                <div key={o.id} className="flex items-center justify-between gap-2 text-xs font-mono bg-[var(--surface-elevated)] p-2 border border-[var(--border-subtle)]">
+                  <span className="truncate text-[var(--text-primary)]">{o.codigoContrato} · {o.clienteNombreCompleto}</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenReturnModal(o.id)}
+                    className="text-[10px] text-[var(--accent-gold-text)] hover:underline shrink-0"
+                  >
+                    Recibir →
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className={`bg-[var(--surface-card)] border p-4 shadow-[var(--shadow-sm)] space-y-2.5 ${overdueOrders.length > 0 ? 'border-[var(--accent-burgundy)]/55' : 'border-[var(--border-subtle)]'}`}>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-burgundy)] font-semibold flex items-center gap-1">
+              <AlertOctagon className="w-3.5 h-3.5" />
+              <span>Vencidos y Saldos</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('calendar')}
+              className="text-[10px] font-mono text-[var(--accent-gold-text)] hover:underline flex items-center gap-1"
+            >
+              <CalendarDays className="w-3 h-3" />
+              <span>Calendario</span>
+            </button>
+          </div>
+          {overdueOrders.length > 0 ? (
+            <div className="flex items-center justify-between gap-2 text-xs font-mono bg-[var(--accent-burgundy-light)]/50 p-2 border border-[var(--accent-burgundy)]/35">
+              <span className="text-[var(--text-primary)] truncate">
+                {overdueOrders.length} contrato(s) vencido(s)
+              </span>
+              {onSendWhatsApp && (
+                <button
+                  type="button"
+                  onClick={() => onSendWhatsApp(overdueOrders[0])}
+                  className="text-[10px] text-[var(--accent-burgundy)] font-semibold hover:underline shrink-0"
+                >
+                  Cobrar / Recordar
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--text-secondary)]">
+              Sin retrasos activos. Saldo pendiente por cobrar en reservas:{' '}
+              <strong className="font-mono text-[var(--text-primary)]">S/ {totalPendingBalance.toFixed(2)}</strong>
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* Rotation & Inspection Alert if threshold met */}
       {rotationAlerts > 0 && (
         <section className="bg-[var(--surface-card)] border border-[var(--accent-burgundy)]/45 shadow-[var(--shadow-sm)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -225,14 +355,16 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {garments.slice(0, 6).map((garment) => (
               <div
                 key={garment.id}
-                className="editorial-card flex flex-col group overflow-hidden"
+                onClick={() => onInspectGarment?.(garment)}
+                className="editorial-card flex flex-col group overflow-hidden cursor-pointer"
               >
                 {/* 3:4 Vertical Image Frame */}
                 <div className="relative aspect-[3/4] bg-[var(--surface-elevated)] overflow-hidden">
-                  <img
-                    src={garment.imageUrl || 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=600'}
+                  <GarmentImage
+                    src={garment.imageUrl}
                     alt={garment.nombre}
-                    className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
+                    sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 25vw"
+                    className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
 

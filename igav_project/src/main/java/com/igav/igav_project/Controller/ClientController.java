@@ -1,5 +1,7 @@
 package com.igav.igav_project.Controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.igav.igav_project.DTO.CreateClientDTO;
 import com.igav.igav_project.DTO.DocumentLookupResponseDTO;
 import com.igav.igav_project.Model.Entity.Client.Client;
@@ -25,7 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controlador REST para la gestión y consulta del directorio maestro de clientes (RF-06).
@@ -43,24 +48,22 @@ public class ClientController {
     private final BranchRepository branchRepository;
     private final ClientReportService clientReportService;
     private final DocumentLookupService documentLookupService;
+    private final ObjectMapper objectMapper;
 
     /**
      * Constructor con inyección de dependencias para los repositorios y servicios.
-     *
-     * @param clientRepository Repositorio JPA de {@link Client}.
-     * @param branchRepository Repositorio JPA de {@link Branch}.
-     * @param clientReportService Servicio de exportación Excel.
-     * @param documentLookupService Servicio de consulta rápida por DNI/RUC.
      */
     public ClientController(
             ClientRepository clientRepository,
             BranchRepository branchRepository,
             ClientReportService clientReportService,
-            DocumentLookupService documentLookupService) {
+            DocumentLookupService documentLookupService,
+            ObjectMapper objectMapper) {
         this.clientRepository = clientRepository;
         this.branchRepository = branchRepository;
         this.clientReportService = clientReportService;
         this.documentLookupService = documentLookupService;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -192,5 +195,49 @@ public class ClientController {
 
         Client saved = clientRepository.save(client);
         return new ResponseEntity<>(saved, HttpStatus.CREATED);
+    }
+
+    /**
+     * Actualiza y persiste la ficha histórica de medidas corporales de un cliente en su metadata JSON.
+     */
+    @PatchMapping("/{id}/measurements")
+    @Transactional
+    @Operation(summary = "Guardar ficha de medidas del cliente", description = "Persiste las medidas corporales para reutilizarlas en futuras reservas")
+    public ResponseEntity<Client> updateCustomerMeasurements(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> measurements
+    ) {
+        Client client = clientRepository.findById(id)
+                .orElseThrow(() -> new com.igav.igav_project.Exception.ResourceNotFoundException(
+                        "Cliente no encontrado con ID: " + id));
+
+        Map<String, Object> metaMap = new LinkedHashMap<>();
+        String existingMeta = client.getMetadata();
+        if (existingMeta != null && !existingMeta.isBlank()) {
+            try {
+                metaMap = objectMapper.readValue(existingMeta, new TypeReference<>() {});
+            } catch (Exception ignored) {
+                metaMap = new LinkedHashMap<>();
+            }
+        }
+
+        Map<String, Object> cleanMeasurements = new LinkedHashMap<>();
+        if (measurements != null) {
+            for (Map.Entry<String, Object> entry : measurements.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    cleanMeasurements.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        cleanMeasurements.put("updatedAt", LocalDateTime.now().toString());
+        metaMap.put("medidas", cleanMeasurements);
+
+        try {
+            client.setMetadata(objectMapper.writeValueAsString(metaMap));
+        } catch (Exception ex) {
+            throw new IllegalStateException("No se pudieron serializar las medidas del cliente.", ex);
+        }
+
+        return ResponseEntity.ok(clientRepository.save(client));
     }
 }

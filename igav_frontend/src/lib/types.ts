@@ -26,6 +26,26 @@ export interface Garment {
   imageUrl?: string;
 }
 
+export interface GarmentRecommendation extends Garment {
+  complementCategory: string;
+  matchTag: string;
+  recommendationReason: string;
+  compatibilityScore: number;
+}
+
+export interface CustomerMeasurements {
+  bustoCm?: number;
+  cinturaCm?: number;
+  caderaCm?: number;
+  alturaConTaconCm?: number;
+  hombroCm?: number;
+  largoMangaCm?: number;
+  bastaPantalonCm?: number;
+  talleSacoCm?: number;
+  notasCalce?: string;
+  updatedAt?: string;
+}
+
 export interface Customer {
   id: number;
   tipoDocumento: 'DNI' | 'RUC' | 'PASAPORTE' | 'CARNET_EXTRANJERIA';
@@ -40,6 +60,7 @@ export interface Customer {
   totalAlquileres: number;
   calificacion: number;
   fechaRegistro: string;
+  medidas?: CustomerMeasurements;
 }
 
 export interface Store {
@@ -129,7 +150,22 @@ export interface Order {
   garantiaDevueltaNeta: number;
   estado: OrderStatus;
   metodoPago?: 'TARJETA_CREDITO_DEBITO' | 'BILLETERA_DIGITAL_YAPE_PLIN' | 'EFECTIVO' | 'TRANSFERENCIA';
+  grupoEvento?: string;
+  fechaEvento?: string;
+  descuentoPack?: number;
+  seguroDanos?: number;
+  tieneSeguroDanos?: boolean;
+  montoAdelanto?: number;
+  saldoPendiente?: number;
+  firmaClienteDataUrl?: string;
+  evidenciaFotos?: string[];
   items?: OrderItem[];
+}
+
+export interface QrLookupResult {
+  garment: Garment;
+  activeOrder?: Order | null;
+  suggestedAction: 'CHECKOUT' | 'RETURN' | 'RELEASE_LAUNDRY' | 'VIEW';
 }
 
 export interface IncidentRequest {
@@ -143,5 +179,6 @@ export interface ReturnOrderRequest {
   orderId: number;
   montoPenalizacionMora: number;
   incidencias: IncidentRequest[];
+  evidenciaFotos?: string[];
   updatedBy: string;
 }

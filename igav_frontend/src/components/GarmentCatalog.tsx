@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
   Plus,
@@ -12,23 +12,47 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment } from '../lib/types';
+import { getComplementCount, isComplementGarment } from '../lib/recommendations';
 import { DressRentalCard } from './ui/DressRentalCard';
+import { LookSuggestionsModal } from './LookSuggestionsModal';
+import { GarmentDetailModal } from './GarmentDetailModal';
+import { QrLabelModal } from './QrLabelModal';
+import { Order } from '../lib/types';
 import { toast } from 'sonner';
 
 interface GarmentCatalogProps {
   garments: Garment[];
+  orders?: Order[];
+  storeId?: number;
   onAddGarment: (garment: Omit<Garment, 'id' | 'usosAcumulados'>) => Promise<void>;
   onBookGarment?: (garment: Garment) => void;
   onAddToCart?: (garment: Garment) => void;
+  onAddLookToCart?: (items: Garment[]) => void;
+  onOpenCart?: () => void;
   cartGarmentIds?: number[];
 }
 
-export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddGarment, onBookGarment, onAddToCart, cartGarmentIds }) => {
+export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
+  garments,
+  orders = [],
+  storeId,
+  onAddGarment,
+  onBookGarment,
+  onAddToCart,
+  onAddLookToCart,
+  onOpenCart,
+  cartGarmentIds
+}) => {
   const [search, setSearch] = useState('');
   const [occasionFilter, setOccasionFilter] = useState<string>('TODAS');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [sizeFilter, setSizeFilter] = useState<string>('ALL');
+  const [colorFilter, setColorFilter] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'ASYMMETRIC' | 'GRID'>('ASYMMETRIC');
+  const [lookModalGarment, setLookModalGarment] = useState<Garment | null>(null);
+  const [detailGarment, setDetailGarment] = useState<Garment | null>(null);
+  const [qrLabelGarment, setQrLabelGarment] = useState<Garment | null>(null);
 
   // Form State
   const [nombre, setNombre] = useState('');
@@ -63,6 +87,36 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
     { id: 'VANGUARDIA', label: 'Fiesta Moderna', note: 'Cortes modernos, tacones y accesorios de fiesta.' },
     { id: 'BLACK_TIE', label: 'Etiqueta y Novios', note: 'Ternos elegantes y esmóquines de etiqueta.' },
     { id: 'COCKTAIL', label: 'Cóctel', note: 'Vestidos cóctel y sacos versátiles para eventos.' },
+    { id: 'COMPLEMENTOS', label: 'Zapatos y Accesorios', note: 'Tacones, calzado formal, joyería, carteras clutch, estolas y detalles de etiqueta.' },
+  ];
+
+  const complementCounts = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const g of garments) {
+      map.set(g.id, getComplementCount(g, garments, cartGarmentIds || []));
+    }
+    return map;
+  }, [garments, cartGarmentIds]);
+
+  const sizeFilters = [
+    { id: 'ALL', label: 'Todas' },
+    { id: 'XS', label: 'XS' },
+    { id: 'S', label: 'S' },
+    { id: 'M', label: 'M' },
+    { id: 'L', label: 'L' },
+    { id: 'XL', label: 'XL' },
+    { id: 'MEDIDA_CUSTOM', label: 'Única' }
+  ];
+
+  const colorSwatches = [
+    { id: 'ALL', label: 'Todos', hex: 'conic-gradient(#C8A96A, #1A1715, #14532D, #7F1D1D, #C8A96A)' },
+    { id: 'NEGRO', label: 'Negro', hex: '#1A1715', match: ['negro', 'onix', 'charol'] },
+    { id: 'DORADO', label: 'Dorado', hex: '#D4AF37', match: ['dorado'] },
+    { id: 'MARFIL', label: 'Champán / Marfil', hex: '#E8DFC5', match: ['champán', 'champan', 'marfil', 'blanco'] },
+    { id: 'ROJO', label: 'Rojo / Borgoña', hex: '#881337', match: ['rojo', 'rubí', 'rubi', 'borgoña', 'borgona', 'vino', 'rosa'] },
+    { id: 'ESMERALDA', label: 'Esmeralda', hex: '#065F46', match: ['esmeralda', 'verde'] },
+    { id: 'AZUL', label: 'Azul', hex: '#1E3A8A', match: ['azul', 'zafiro', 'medianoche'] },
+    { id: 'PLATA', label: 'Gris / Plata', hex: '#71717A', match: ['gris', 'grafito', 'plata'] }
   ];
 
   const filteredGarments = garments.filter((g) => {
@@ -71,6 +125,14 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                           (g.color && g.color.toLowerCase().includes(search.toLowerCase()));
 
     const matchesStatus = statusFilter === 'ALL' || g.estado === statusFilter;
+    const matchesSize = sizeFilter === 'ALL' || g.talla === sizeFilter;
+
+    let matchesColor = true;
+    if (colorFilter !== 'ALL') {
+      const swatch = colorSwatches.find((s) => s.id === colorFilter);
+      const lowerColor = (g.color || '').toLowerCase();
+      matchesColor = Boolean(swatch?.match?.some((m) => lowerColor.includes(m)));
+    }
 
     let matchesOccasion = true;
     const lowerName = g.nombre.toLowerCase();
@@ -82,10 +144,20 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
       matchesOccasion = lowerName.includes('terno') || lowerName.includes('esmoquin') || lowerName.includes('novio') || lowerName.includes('clásico');
     } else if (occasionFilter === 'COCKTAIL') {
       matchesOccasion = lowerName.includes('cocktail') || lowerName.includes('cóctel') || lowerName.includes('saco') || lowerName.includes('marfil');
+    } else if (occasionFilter === 'COMPLEMENTOS') {
+      matchesOccasion = isComplementGarment(g);
     }
 
-    return matchesSearch && matchesStatus && matchesOccasion;
+    return matchesSearch && matchesStatus && matchesSize && matchesColor && matchesOccasion;
   });
+
+  const resetAllFilters = () => {
+    setSearch('');
+    setOccasionFilter('TODAS');
+    setStatusFilter('ALL');
+    setSizeFilter('ALL');
+    setColorFilter('ALL');
+  };
 
   const handleSubmitNewGarment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,17 +310,69 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
         </div>
       </div>
 
+      {/* Visual Size Chips & Color Swatches Strip */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 py-2.5 px-3.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] text-xs font-mono">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none touch-pan-x pb-1 md:pb-0">
+          <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)] mr-1 shrink-0">Talla:</span>
+          {sizeFilters.map((sz) => (
+            <button
+              key={sz.id}
+              type="button"
+              onClick={() => setSizeFilter(sz.id)}
+              className={`px-2.5 py-1 text-[11px] font-mono border shrink-0 transition-colors ${
+                sizeFilter === sz.id
+                  ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] border-[var(--accent-gold)] font-semibold'
+                  : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent-gold)]'
+              }`}
+            >
+              {sz.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none touch-pan-x pb-1 md:pb-0">
+          <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)] shrink-0">Tono:</span>
+          {colorSwatches.map((sw) => (
+            <button
+              key={sw.id}
+              type="button"
+              onClick={() => setColorFilter(sw.id)}
+              title={sw.label}
+              aria-label={`Filtrar color ${sw.label}`}
+              className={`flex items-center gap-1.5 px-2 py-1 border text-[10px] font-mono shrink-0 transition-colors ${
+                colorFilter === sw.id
+                  ? 'border-[var(--accent-gold)] bg-[var(--accent-gold-light)] text-[var(--text-primary)] font-semibold'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <span
+                className="w-3 h-3 rounded-full border border-black/20 shrink-0"
+                style={{ background: sw.hex }}
+              />
+              <span className="hidden xl:inline">{sw.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Garments Display */}
       {viewMode === 'ASYMMETRIC' ? (
         <div className="space-y-10">
           {filteredGarments.length === 0 ? (
-            <div className="p-16 text-center editorial-card space-y-2">
+            <div className="p-16 text-center editorial-card space-y-3">
               <p className="font-serif-editorial text-xl italic text-[var(--text-secondary)]">
                 No se encontraron prendas que coincidan con la búsqueda.
               </p>
               <p className="text-xs font-mono text-[var(--text-tertiary)]">
-                Prueba seleccionando otra ocasión o limpiando los filtros aplicados.
+                Prueba seleccionando otra talla, tono u ocasión.
               </p>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="px-4 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] text-xs font-mono font-semibold uppercase tracking-wider"
+              >
+                Limpiar todos los filtros
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6 items-start">
@@ -262,6 +386,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     item={filteredGarments[0]}
                     onBookNow={onBookGarment}
                     onAddToCart={onAddToCart}
+                    onSuggestLook={setLookModalGarment}
+                    onInspectGarment={setDetailGarment}
+                    onShowQr={setQrLabelGarment}
+                    complementCount={complementCounts.get(filteredGarments[0].id) ?? 0}
                     isInCart={cartGarmentIds?.includes(filteredGarments[0].id)}
                   />
                 </div>
@@ -287,6 +415,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                       item={filteredGarments[1]}
                       onBookNow={onBookGarment}
                       onAddToCart={onAddToCart}
+                      onSuggestLook={setLookModalGarment}
+                      onInspectGarment={setDetailGarment}
+                      onShowQr={setQrLabelGarment}
+                      complementCount={complementCounts.get(filteredGarments[1].id) ?? 0}
                       isInCart={cartGarmentIds?.includes(filteredGarments[1].id)}
                     />
                   </div>
@@ -300,6 +432,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                     item={garment}
                     onBookNow={onBookGarment}
                     onAddToCart={onAddToCart}
+                    onSuggestLook={setLookModalGarment}
+                    onInspectGarment={setDetailGarment}
+                    onShowQr={setQrLabelGarment}
+                    complementCount={complementCounts.get(garment.id) ?? 0}
                     isInCart={cartGarmentIds?.includes(garment.id)}
                   />
                 </div>
@@ -315,6 +451,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               item={garment}
               onBookNow={onBookGarment}
               onAddToCart={onAddToCart}
+              onSuggestLook={setLookModalGarment}
+              onInspectGarment={setDetailGarment}
+              onShowQr={setQrLabelGarment}
+              complementCount={complementCounts.get(garment.id) ?? 0}
               isInCart={cartGarmentIds?.includes(garment.id)}
             />
           ))}
@@ -535,6 +675,40 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
           </div>
         )}
       </AnimatePresence>
+
+      <LookSuggestionsModal
+        baseGarment={lookModalGarment}
+        allGarments={garments}
+        cartGarmentIds={cartGarmentIds || []}
+        storeId={storeId}
+        onClose={() => setLookModalGarment(null)}
+        onAddToCart={(g) => onAddToCart?.(g)}
+        onAddLookToCart={(items) => {
+          if (onAddLookToCart) {
+            onAddLookToCart(items);
+          } else {
+            items.forEach((it) => onAddToCart?.(it));
+            onOpenCart?.();
+          }
+        }}
+        onOpenCart={() => onOpenCart?.()}
+      />
+
+      <GarmentDetailModal
+        garment={detailGarment}
+        orders={orders}
+        isInCart={detailGarment ? cartGarmentIds?.includes(detailGarment.id) : false}
+        onClose={() => setDetailGarment(null)}
+        onBookNow={(g) => onBookGarment?.(g)}
+        onAddToCart={(g) => onAddToCart?.(g)}
+        onSuggestLook={(g) => setLookModalGarment(g)}
+        onShowQr={(g) => setQrLabelGarment(g)}
+      />
+
+      <QrLabelModal
+        garment={qrLabelGarment}
+        onClose={() => setQrLabelGarment(null)}
+      />
     </div>
   );
 };
