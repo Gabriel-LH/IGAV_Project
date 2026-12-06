@@ -344,6 +344,7 @@ export const TabSkeleton: React.FC<{ tab: TabType }> = ({ tab }) => {
       case 'alerts':
         return <CareCardsSkeleton />;
       case 'stores':
+      case 'whatsapp':
         return <StoresSkeleton />;
     }
   })();

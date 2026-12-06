@@ -43,8 +43,10 @@ import com.igav.igav_project.Repository.UserRepository;
 import com.igav.igav_project.Service.RentalResponseMapper;
 import com.igav.igav_project.Service.RentalReturnService;
 import com.igav.igav_project.Service.RentalService;
+import com.igav.igav_project.Service.WhatsAppGatewayService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,6 +86,9 @@ public class FrontendApiCompatibilityController {
     private final RentalService rentalService;
     private final RentalReturnService rentalReturnService;
     private final RentalResponseMapper rentalResponseMapper;
+
+    @Autowired(required = false)
+    private WhatsAppGatewayService whatsAppGatewayService;
 
     public FrontendApiCompatibilityController(
             BranchRepository branchRepository,
@@ -373,6 +378,13 @@ public class FrontendApiCompatibilityController {
         RentalResponseDTO createdDto = rentalService.createRental(createRequest);
         Rental persisted = rentalRepository.findById(createdDto.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Alquiler recién creado no encontrado: " + createdDto.id()));
+        if (whatsAppGatewayService != null) {
+            try {
+                whatsAppGatewayService.sendOrderReceiptAsync(persisted, createdDto);
+            } catch (Exception ignored) {
+                // No interrumpir el registro del alquiler si WhatsApp falla
+            }
+        }
         return new ResponseEntity<>(toFrontendOrder(persisted, createdDto), HttpStatus.CREATED);
     }
 

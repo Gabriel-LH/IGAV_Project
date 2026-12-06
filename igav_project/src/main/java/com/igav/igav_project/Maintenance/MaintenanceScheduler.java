@@ -11,6 +11,7 @@ import com.igav.igav_project.Monitoring.IgavMetricsService;
 import com.igav.igav_project.Repository.InventoryRepository;
 import com.igav.igav_project.Repository.RentalRepository;
 import com.igav.igav_project.Repository.ReservationRepository;
+import com.igav.igav_project.Service.WhatsAppGatewayService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,8 +60,12 @@ public class MaintenanceScheduler {
     private final String cronLaundryRelease;
     private final String cronDbBackup;
     private final String cronCleanup;
+    private final String cronWhatsappReminders;
     private final String logsDir;
     private final int logsRetentionDays;
+
+    @Autowired(required = false)
+    private WhatsAppGatewayService whatsAppGatewayService;
 
     private final Map<String, JobExecutionStatus> jobStatuses = new ConcurrentHashMap<>();
 
@@ -87,6 +92,7 @@ public class MaintenanceScheduler {
             @Value("${igav.maintenance.cron.laundry-release:0 */30 * * * *}") String cronLaundryRelease,
             @Value("${igav.maintenance.cron.db-backup:0 0 2 * * *}") String cronDbBackup,
             @Value("${igav.maintenance.cron.cleanup:0 30 3 * * 0}") String cronCleanup,
+            @Value("${igav.maintenance.cron.whatsapp-reminders:0 0 9 * * *}") String cronWhatsappReminders,
             @Value("${igav.maintenance.logs.dir:logs}") String logsDir,
             @Value("${igav.maintenance.logs.retention-days:30}") int logsRetentionDays
     ) {
@@ -100,6 +106,7 @@ public class MaintenanceScheduler {
         this.cronLaundryRelease = cronLaundryRelease;
         this.cronDbBackup = cronDbBackup;
         this.cronCleanup = cronCleanup;
+        this.cronWhatsappReminders = cronWhatsappReminders;
         this.logsDir = logsDir;
         this.logsRetentionDays = Math.max(logsRetentionDays, 1);
     }
@@ -121,6 +128,7 @@ public class MaintenanceScheduler {
                 "0 */30 * * * *",
                 "0 0 2 * * *",
                 "0 30 3 * * 0",
+                "0 0 9 * * *",
                 "logs",
                 30
         );
@@ -245,6 +253,26 @@ public class MaintenanceScheduler {
         }
     }
 
+    @Scheduled(cron = "${igav.maintenance.cron.whatsapp-reminders:0 0 9 * * *}")
+    @Transactional(readOnly = true)
+    public int sendUpcomingReturnWhatsAppReminders() {
+        long start = System.nanoTime();
+        String jobName = "sendUpcomingReturnWhatsAppReminders";
+        if (whatsAppGatewayService == null) {
+            return 0;
+        }
+        try {
+            Map<String, Object> summary = whatsAppGatewayService.sendUpcomingReturnReminders(rentalRepository.findAll());
+            int sent = ((Number) summary.getOrDefault("sent", 0)).intValue();
+            String message = String.valueOf(summary.getOrDefault("message", "Recordatorios ejecutados"));
+            recordSuccess(jobName, cronWhatsappReminders, sent, elapsedMs(start), message);
+            return sent;
+        } catch (Exception ex) {
+            recordFailure(jobName, cronWhatsappReminders, elapsedMs(start), ex);
+            return 0;
+        }
+    }
+
     /**
      * Ejecuta manualmente todas las tareas de mantenimiento operativas y retorna sus resultados.
      *
@@ -272,6 +300,7 @@ public class MaintenanceScheduler {
         schedules.put("releaseCompletedLaundryItems", cronLaundryRelease);
         schedules.put("scheduledDatabaseBackup", cronDbBackup);
         schedules.put("cleanupOldFiles", cronCleanup);
+        schedules.put("sendUpcomingReturnWhatsAppReminders", cronWhatsappReminders);
         return schedules;
     }
 

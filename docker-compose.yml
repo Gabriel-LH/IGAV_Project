@@ -35,11 +35,26 @@ services:
       PORT: 8080
       PERU_API_PROVIDER: ${PERU_API_PROVIDER:-apisperu}
       PERU_API_TOKEN: ${PERU_API_TOKEN:-}
+      WSP_SERVICE_URL: ${WSP_SERVICE_URL:-http://igav-wsp:5001}
     ports:
       - "8080:8080"
     volumes:
       - ./igav_project/logs:/app/logs
       - ./backups:/app/backups
+    restart: unless-stopped
+
+  igav-wsp:
+    build:
+      context: ./wsp_service
+      dockerfile: Dockerfile
+    container_name: igav-wsp
+    environment:
+      PORT: 5001
+      WSP_AUTH_DIR: /app/.wsp_auth
+    volumes:
+      - igav_wsp_auth:/app/.wsp_auth
+    ports:
+      - "5001:5001"
     restart: unless-stopped
 
   prometheus:
@@ -79,3 +94,4 @@ volumes:
   igav_pg_data:
   igav_prometheus_data:
   igav_grafana_data:
+  igav_wsp_auth:

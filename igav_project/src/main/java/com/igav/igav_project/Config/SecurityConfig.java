@@ -84,6 +84,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Control de acceso basado en roles (RBAC)
                 .requestMatchers("/api/v1/users/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS", "ADMIN_TIENDA")
+                .requestMatchers(
+                    "/api/v1/whatsapp/connect",
+                    "/api/v1/whatsapp/pairing-code",
+                    "/api/v1/whatsapp/disconnect",
+                    "/api/v1/whatsapp/test",
+                    "/api/v1/whatsapp/reminders/**"
+                ).hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS", "ADMIN_TIENDA")
                 .requestMatchers(HttpMethod.POST, "/api/v1/stores/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/stores/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS")
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/stores/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS")

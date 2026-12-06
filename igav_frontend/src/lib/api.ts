@@ -688,3 +688,158 @@ export async function downloadInventoryExcelReport(): Promise<void> {
   a.remove();
   window.URL.revokeObjectURL(downloadUrl);
 }
+
+// ============================================================================
+// WhatsApp (Baileys): Vinculación por QR / Código, Boletas PDF y Avisos
+// ============================================================================
+
+export interface WhatsAppRecentMessage {
+  id: string;
+  timestamp: string;
+  phone: string;
+  contractCode: string;
+  type: string;
+  pdfAttached: boolean;
+  mode: string;
+}
+
+export interface WhatsAppStatus {
+  status: 'DISCONNECTED' | 'CONNECTING' | 'WAITING_QR' | 'PAIRING_CODE' | 'CONNECTED' | 'OFFLINE';
+  engine: string;
+  reachable: boolean;
+  hasQr: boolean;
+  qrDataUrl: string | null;
+  pairingCode: string | null;
+  connectedPhone: string | null;
+  connectedName: string | null;
+  lastError: string | null;
+  recentMessages: WhatsAppRecentMessage[];
+  timestamp?: string;
+}
+
+export async function getWhatsAppStatusApi(): Promise<WhatsAppStatus> {
+  const res = await fetch(`${API_BASE}/whatsapp/status`, {
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo consultar el estado de WhatsApp'));
+}
+
+export async function connectWhatsAppQrApi(forceReset: boolean = false): Promise<WhatsAppStatus> {
+  const res = await fetch(`${API_BASE}/whatsapp/connect`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ forceReset })
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo generar el código QR de WhatsApp'));
+}
+
+export async function requestWhatsAppPairingCodeApi(phone: string): Promise<WhatsAppStatus & { success?: boolean; phone?: string }> {
+  const res = await fetch(`${API_BASE}/whatsapp/pairing-code`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ phone })
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo generar el código de 8 dígitos'));
+}
+
+export async function disconnectWhatsAppApi(): Promise<WhatsAppStatus> {
+  const res = await fetch(`${API_BASE}/whatsapp/disconnect`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo desvincular la sesión de WhatsApp'));
+}
+
+export async function sendWhatsAppTestApi(
+  phone: string,
+  message?: string
+): Promise<{ success: boolean; mode: string; phone: string }> {
+  const res = await fetch(`${API_BASE}/whatsapp/test`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ phone, message })
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo enviar el mensaje de prueba'));
+}
+
+export async function runWhatsAppRemindersApi(): Promise<{
+  eligible: number;
+  connected: boolean;
+  sent: number;
+  skipped: number;
+  message: string;
+}> {
+  const res = await fetch(`${API_BASE}/whatsapp/reminders/run`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudieron ejecutar los recordatorios de vencimiento'));
+}
+
+export async function sendWhatsAppAlertApi(payload: {
+  phone: string;
+  type: 'EVENT_REMINDER' | 'RETURN_ALERT' | 'CONTRACT_CONFIRMATION';
+  clientName: string;
+  clientDocument?: string;
+  contractCode: string;
+  date: string;
+  eventDate?: string;
+  returnDate?: string;
+  garmentName: string;
+  depositAmount: number;
+  subtotal?: number;
+  totalAmount?: number;
+  storeName?: string;
+  attachPdf?: boolean;
+  items?: Array<{ garmentSku?: string; garmentName: string; precioAplicado: number }>;
+}): Promise<{
+  success: boolean;
+  mode: string;
+  engine?: string;
+  pdfAttached?: boolean;
+  directWhatsAppUrl?: string;
+}> {
+  const res = await fetch(`${API_BASE}/whatsapp/send-alert`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo enviar el comunicado por WhatsApp'));
+}
+
+export async function sendWhatsAppReceiptApi(orderId: number): Promise<{
+  success: boolean;
+  mode: string;
+  pdfAttached?: boolean;
+  directWhatsAppUrl?: string;
+}> {
+  const res = await fetch(`${API_BASE}/whatsapp/send-receipt/${orderId}`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo enviar la boleta PDF por WhatsApp'));
+}

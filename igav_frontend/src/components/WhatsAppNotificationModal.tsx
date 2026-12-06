@@ -11,10 +11,12 @@ import {
   Copy,
   Check,
   ExternalLink,
-  Bot
+  Bot,
+  FileText
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Order, Customer } from '@/lib/types';
+import { sendWhatsAppAlertApi } from '@/lib/api';
 import { toast } from 'sonner';
 
 interface WhatsAppNotificationModalProps {
@@ -35,6 +37,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
   storeName = 'Sede Principal San Isidro'
 }) => {
   const [selectedType, setSelectedType] = useState<NotificationType>('RETURN_ALERT');
+  const [attachPdf, setAttachPdf] = useState<boolean>(true);
   const [isSendingBot, setIsSendingBot] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -117,29 +120,37 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
     if (!order) return;
     setIsSendingBot(true);
     try {
-      const wspBase = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_WSP_URL) || 'http://localhost:5001';
-      const response = await fetch(`${wspBase}/api/wsp/send-alert`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: clientPhone,
-          type: selectedType,
-          clientName,
-          contractCode: order.codigoContrato,
-          date: selectedType === 'RETURN_ALERT' ? returnDate : eventDate,
-          garmentName,
-          depositAmount,
-          storeName
-        })
+      const data = await sendWhatsAppAlertApi({
+        phone: clientPhone,
+        type: selectedType,
+        clientName,
+        clientDocument: order.clienteDocumento || customer?.numeroDocumento,
+        contractCode: order.codigoContrato,
+        date: selectedType === 'RETURN_ALERT' ? returnDate : eventDate,
+        eventDate,
+        returnDate,
+        garmentName,
+        depositAmount,
+        subtotal: order.subtotal,
+        totalAmount: order.montoTotal,
+        storeName,
+        attachPdf,
+        items: (order.items || []).map((item) => ({
+          garmentSku: item.garmentSku,
+          garmentName: item.garmentName,
+          precioAplicado: item.precioAplicado
+        }))
       });
 
-      const data = await response.json();
-
-      if (data.mode === 'WHATSAPP_WEB_JS') {
-        toast.success(`Comunicado enviado por whatsapp-web.js a ${clientPhone}`);
+      if (data.mode === 'BAILEYS' || data.mode === 'WHATSAPP_WEB_JS') {
+        toast.success(
+          data.pdfAttached
+            ? `Mensaje y Boleta PDF enviados por WhatsApp a ${clientPhone}`
+            : `Comunicado enviado por WhatsApp a ${clientPhone}`
+        );
         onClose();
-      } else if (data.mode === 'FALLBACK_URL') {
-        toast.info('Redirigiendo a WhatsApp Web directo para entrega inmediata.');
+      } else if (data.mode === 'FALLBACK_URL' && data.directWhatsAppUrl) {
+        toast.info('Número de tienda aún no vinculado. Abriendo WhatsApp Web directo.');
         window.open(data.directWhatsAppUrl, '_blank');
         onClose();
       } else {
@@ -147,7 +158,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
         onClose();
       }
     } catch {
-      toast.warning('Servicio wsp-js en puerto 5001 no detectado. Despachando vía enlace directo Web.');
+      toast.warning('No se pudo usar el bot WhatsApp. Despachando vía enlace directo Web.');
       handleDirectWhatsApp();
       onClose();
     } finally {
@@ -277,22 +288,29 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
                 </div>
               </div>
 
-              {/* Microservicio Bot Info */}
-              <div className="bg-[var(--surface-elevated)] p-3.5 border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              {/* Microservicio Bot Info + Opción Boleta PDF */}
+              <div className="bg-[var(--surface-elevated)] p-3.5 border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2.5">
                   <Bot className="w-4 h-4 text-[var(--accent-sage)] shrink-0" />
                   <div>
                     <span className="font-mono font-semibold text-[11px] text-[var(--text-primary)]">
-                      Servicio de Mensajería WhatsApp
+                      Motor WhatsApp IGAV (Baileys)
                     </span>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Conexión local: <code className="font-mono text-[var(--accent-gold-text)]">http://localhost:5001</code> | Script: <code className="font-mono text-[var(--text-primary)]">start_wsp.bat</code>
+                      Envío seguro vía backend sin depender del navegador cliente.
                     </p>
                   </div>
                 </div>
-                <span className="text-[9px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/30">
-                  Canal Activo
-                </span>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none px-2.5 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)]">
+                  <input
+                    type="checkbox"
+                    checked={attachPdf}
+                    onChange={(e) => setAttachPdf(e.target.checked)}
+                    className="accent-[var(--accent-gold)]"
+                  />
+                  <FileText className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                  <span className="text-[11px] font-mono text-[var(--text-primary)]">Adjuntar Boleta PDF</span>
+                </label>
               </div>
 
               {/* Acciones */}

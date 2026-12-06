@@ -1,24 +1,27 @@
 {
   "name": "igav-wsp-service",
-  "version": "1.0.0",
-  "description": "Microservicio de notificaciones automáticas por WhatsApp para IGAV SaaS con whatsapp-web.js (wsp-js)",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Microservicio liviano de notificaciones y boletas PDF por WhatsApp para IGAV SaaS usando @whiskeysockets/baileys",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js"
   },
   "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^7.1.0",
     "cors": "^2.8.5",
     "express": "^4.19.2",
-    "puppeteer": "^25.12.0",
-    "puppeteer-core": "^25.12.0",
-    "qrcode-terminal": "^0.12.0",
-    "whatsapp-web.js": "^1.26.0"
+    "pdfkit": "^0.21.0",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0"
   },
   "keywords": [
     "whatsapp",
-    "wsp-js",
-    "whatsapp-web.js",
+    "baileys",
+    "pdfkit",
     "notifications",
     "igav-saas"
   ],

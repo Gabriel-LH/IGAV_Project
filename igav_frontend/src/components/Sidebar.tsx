@@ -13,12 +13,13 @@ import {
   Building2,
   Shield,
   Scissors,
-  Crown
+  Crown,
+  MessageSquare
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatRole } from '../lib/formatters';
 
-export type TabType = 'dashboard' | 'garments' | 'customers' | 'orders' | 'tailoring' | 'laundry' | 'alerts' | 'stores' | 'users';
+export type TabType = 'dashboard' | 'garments' | 'customers' | 'orders' | 'tailoring' | 'laundry' | 'alerts' | 'stores' | 'users' | 'whatsapp';
 
 interface SidebarProps {
   activeTab: TabType;
@@ -34,9 +35,9 @@ interface SidebarProps {
 }
 
 export const roleAccessMap: Record<string, TabType[]> = {
-  SUPER_ADMIN: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users'],
-  ADMIN_SAAS: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users'],
-  ADMIN_TIENDA: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores'],
+  SUPER_ADMIN: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'],
+  ADMIN_SAAS: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'],
+  ADMIN_TIENDA: ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'whatsapp'],
   VENDEDOR: ['dashboard', 'garments', 'customers', 'orders', 'tailoring'],
   ENCARGADO_ALMACEN_TINTORERIA: ['dashboard', 'garments', 'laundry', 'alerts'],
   ENCARGADO_TINTORERIA: ['dashboard', 'garments', 'laundry', 'alerts']
@@ -126,6 +127,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Shield,
       badge: userCount > 0 ? userCount : null,
       badgeColor: 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+    },
+    {
+      id: 'whatsapp' as TabType,
+      label: 'WhatsApp y Avisos',
+      icon: MessageSquare,
+      badge: null,
+      badgeColor: ''
     }
   ];
 

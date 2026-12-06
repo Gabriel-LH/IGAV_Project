@@ -16,6 +16,7 @@ import { ReturnInspectionModal } from '@/components/ReturnInspectionModal';
 import { RentalCartDrawer } from '@/components/RentalCartDrawer';
 import { ContractPdfModal } from '@/components/ContractPdfModal';
 import { WhatsAppNotificationModal } from '@/components/WhatsAppNotificationModal';
+import { WhatsAppSettings } from '@/components/WhatsAppSettings';
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { AppShellSkeleton, TabSkeleton } from '@/components/ui/Skeleton';
 import { LoginScreen, AuthSession } from '@/components/LoginScreen';
@@ -58,7 +59,7 @@ export default function AppHome() {
     const handleHash = () => {
       if (typeof window !== 'undefined') {
         const hash = window.location.hash.replace('#', '') as TabType;
-        const validTabs: TabType[] = ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users'];
+        const validTabs: TabType[] = ['dashboard', 'garments', 'customers', 'orders', 'tailoring', 'laundry', 'alerts', 'stores', 'users', 'whatsapp'];
         if (validTabs.includes(hash)) {
           setActiveTabState(hash);
         }
@@ -180,6 +181,11 @@ export default function AppHome() {
           ]);
           setUsers(Array.isArray(uData) ? uData : []);
           setStores(Array.isArray(sData) ? sData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'whatsapp': {
+          const counts = await countsPromise;
           if (counts) setDashboardCounts(counts);
           break;
         }
@@ -791,6 +797,10 @@ export default function AppHome() {
               onResetUserPassword={handleResetUserPassword}
               onToggleUserStatus={handleToggleUserStatus}
             />
+          )}
+
+          {activeTab === 'whatsapp' && allowedTabs.includes('whatsapp') && (
+            <WhatsAppSettings />
           )}
 
           {!allowedTabs.includes(activeTab) && (

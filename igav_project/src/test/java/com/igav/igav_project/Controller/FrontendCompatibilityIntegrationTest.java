@@ -436,5 +436,17 @@ class FrontendCompatibilityIntegrationTest {
                         .param("tipo", "DNI")
                         .param("numero", "123"))
                 .andExpect(status().isBadRequest());
+
+        // 6. WhatsApp Baileys Gateway & RBAC
+        mockMvc.perform(get("/api/v1/whatsapp/status")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.engine", is("BAILEYS")));
+
+        mockMvc.perform(post("/api/v1/whatsapp/connect")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
     }
 }
