@@ -56,9 +56,10 @@ class FrontendCompatibilityIntegrationTest {
 
         mockMvc.perform(get("/api/v1/garments/store/1").header("Authorization", adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(5))))
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(20))))
                 .andExpect(jsonPath("$[0].codigoUnico", startsWith("SKU-GAL-")))
-                .andExpect(jsonPath("$[0].estado", is("DISPONIBLE")));
+                .andExpect(jsonPath("$[0].estado", is("DISPONIBLE")))
+                .andExpect(jsonPath("$[0].imageUrl", startsWith("https://")));
 
         mockMvc.perform(get("/api/v1/customers").header("Authorization", adminToken))
                 .andExpect(status().isOk())
@@ -76,7 +77,9 @@ class FrontendCompatibilityIntegrationTest {
 
         mockMvc.perform(get("/api/v1/dashboard/counts").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.garmentsCount", greaterThanOrEqualTo(5)))
+                .andExpect(jsonPath("$.garmentsCount", greaterThanOrEqualTo(20)))
+                .andExpect(jsonPath("$.laundryCount", greaterThanOrEqualTo(2)))
+                .andExpect(jsonPath("$.rotationAlertCount", greaterThanOrEqualTo(2)))
                 .andExpect(jsonPath("$.customersCount", greaterThanOrEqualTo(3)))
                 .andExpect(jsonPath("$.usersCount", greaterThanOrEqualTo(3)));
     }

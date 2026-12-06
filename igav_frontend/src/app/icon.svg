@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="8" fill="#141312" stroke="#C4A47C" stroke-width="2.5" />
+  <rect x="6.5" y="6.5" width="51" height="51" rx="5" fill="none" stroke="#D4B58E" stroke-opacity="0.35" stroke-width="1" />
+  <text
+    x="32"
+    y="40"
+    text-anchor="middle"
+    fill="#E5C9A4"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="27"
+    font-weight="700"
+    letter-spacing="1.5"
+  >IG</text>
+  <polygon points="32,46 34.5,49 32,52 29.5,49" fill="#C4A47C" />
+</svg>

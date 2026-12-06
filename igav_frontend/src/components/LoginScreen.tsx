@@ -8,9 +8,14 @@ import {
   Eye,
   EyeOff,
   Sun,
-  Moon
+  Moon,
+  ShieldCheck,
+  AlertCircle,
+  Loader2,
+  CheckCircle2,
+  ArrowLeft
 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 import { API_BASE, activatePasswordApi } from '../lib/api';
@@ -28,12 +33,18 @@ interface LoginScreenProps {
   onLoginSuccess: (session: AuthSession) => void;
 }
 
+const HERO_EDITORIAL_IMAGE =
+  'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=1400&auto=format&fit=crop';
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showActivationPassword, setShowActivationPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [pendingActivation, setPendingActivation] = useState<{
     token: string;
@@ -47,10 +58,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
+  const handlePasswordKeyState = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'));
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username || !password) {
-      toast.error('Ingrese su usuario o correo y contraseña.');
+    setErrorMessage(null);
+
+    if (!username.trim() || !password) {
+      const msg = 'Ingrese su usuario o correo y contraseña.';
+      setErrorMessage(msg);
+      toast.error(msg);
       return;
     }
 
@@ -60,7 +81,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       const response = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username: username.trim(), password })
       });
 
       if (response.ok) {
@@ -76,6 +97,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
         if (data.mustChangePassword) {
           setPendingActivation({ ...session, currentPassword: password });
+          setErrorMessage(null);
           toast.info('Primer ingreso detectado. Crea una nueva contraseña para activar tu cuenta.');
           return;
         }
@@ -84,15 +106,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         localStorage.setItem('igav_user', JSON.stringify(session));
         onLoginSuccess(session);
         toast.success(`Bienvenido/a, ${session.nombreCompleto}`, {
-          description: `Sesión iniciada correctamente`
+          description: 'Sesión iniciada correctamente'
         });
         return;
       } else {
         const errData = await response.json().catch(() => ({}));
-        toast.error(errData.message || 'Usuario o contraseña incorrectos.');
+        const msg = errData.message || 'Usuario o contraseña incorrectos.';
+        setErrorMessage(msg);
+        toast.error(msg);
       }
     } catch {
-      toast.error('No se pudo conectar con el servidor de autenticación.');
+      const msg = 'No se pudo conectar con el servidor de autenticación.';
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -101,12 +127,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const handleActivateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingActivation) return;
+    setErrorMessage(null);
+
     if (newPassword.length < 6) {
-      toast.error('La nueva contraseña debe tener al menos 6 caracteres.');
+      const msg = 'La nueva contraseña debe tener al menos 6 caracteres.';
+      setErrorMessage(msg);
+      toast.error(msg);
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      toast.error('Las contraseñas no coinciden.');
+      const msg = 'Las contraseñas no coinciden.';
+      setErrorMessage(msg);
+      toast.error(msg);
       return;
     }
 
@@ -130,201 +162,463 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       setPendingActivation(null);
       setNewPassword('');
       setConfirmNewPassword('');
+      setShowActivationPassword(false);
       onLoginSuccess(session);
       toast.success('Cuenta activada correctamente. ¡Bienvenido/a!');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo activar la cuenta.';
+      setErrorMessage(message);
       toast.error(message);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const hasMinLength = newPassword.length >= 6;
+  const passwordsMatch = confirmNewPassword.length > 0 && newPassword === confirmNewPassword;
+
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[var(--bg-main)] text-[var(--text-primary)] relative overflow-hidden px-4 py-12 transition-[background-color,color] duration-200">
-      {/* Selector de Atmósfera Día / Noche en Esquina Superior */}
-      {mounted && (
-        <div className="absolute top-5 right-5 z-20">
-          <button
-            type="button"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            className="h-9 px-3 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] shadow-[var(--shadow-sm)] flex items-center gap-2 text-[11px] font-mono text-[var(--text-primary)]"
-            title={theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                <span>Modo Claro</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                <span>Modo Oscuro</span>
-              </>
-            )}
-          </button>
-        </div>
-      )}
+    <div className="min-h-screen w-full lg:grid lg:grid-cols-12 bg-[var(--bg-main)] text-[var(--text-primary)] transition-[background-color,color] duration-200">
+      {/* Left Editorial Showcase Column (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-7 relative overflow-hidden bg-[#141312] text-[#F6F4EE] flex-col justify-between p-12 xl:p-16">
+        {/* Full-bleed gala photograph */}
+        <motion.img
+          src={HERO_EDITORIAL_IMAGE}
+          alt="Colección de alta costura IGAV"
+          initial={{ scale: 1.04, opacity: 0.75 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.7, ease: [0.23, 1, 0.32, 1] }}
+          className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
+        />
 
-      {/* Subtle Warm Atmospheric Glow */}
-      <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-[var(--accent-gold)]/10 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/3 w-80 h-80 bg-[var(--accent-burgundy-solid)]/10 rounded-full blur-[120px] pointer-events-none" />
+        {/* Layered gradient overlays for crisp legibility */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#121110]/95 via-[#121110]/45 to-[#121110]/70 pointer-events-none" />
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 22% 25%, rgba(196, 164, 124, 0.16), transparent 55%)'
+          }}
+        />
 
-      <motion.div
-        initial={{ opacity: 0, transform: 'translateY(12px)' }}
-        animate={{ opacity: 1, transform: 'translateY(0px)' }}
-        transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-        className="w-full max-w-md relative z-10 space-y-8"
-      >
-        {/* Brand Emblem */}
-        <div className="text-center space-y-3">
-          <div className="inline-flex items-center justify-center w-14 h-14 border border-[var(--accent-gold)] bg-[var(--surface-card)] text-[var(--accent-gold-text)] font-cinzel text-xl font-bold tracking-widest shadow-[var(--shadow-sm)]">
-            IG
+        {/* Architectural hairline inner frame */}
+        <div className="pointer-events-none absolute inset-6 border border-[#F6F4EE]/15" />
+
+        {/* Top Bar inside Stage */}
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 border border-[#E5C9A4]/70 bg-[#121110]/65 backdrop-blur-sm flex items-center justify-center font-cinzel text-base font-bold tracking-widest text-[#E5C9A4]">
+              IG
+            </div>
+            <div>
+              <span className="block text-[11px] font-mono tracking-[0.26em] uppercase text-[#E5C9A4]">
+                I.G.A.V. Atelier
+              </span>
+              <span className="block text-xs text-[#EDE9E1]/75 font-sans-editorial">
+                Lima, Perú
+              </span>
+            </div>
           </div>
 
-          <div className="space-y-1">
-            <span className="text-[9px] font-mono tracking-[0.28em] uppercase text-[var(--accent-gold-text)] block">
-              I.G.A.V. — Lima, Perú
-            </span>
-            <h1 className="font-serif-editorial text-3xl sm:text-4xl text-[var(--text-primary)] font-light tracking-tight">
-              Sistema de <span className="italic text-[var(--accent-gold-text)]">Alquiler</span>
-            </h1>
-            <p className="text-xs text-[var(--text-secondary)] font-sans-editorial">
-              Gestión integral de vestidos de gala, ternos, sastrería y lavandería
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 border border-[#F6F4EE]/20 bg-[#121110]/60 backdrop-blur-sm text-[10px] font-mono tracking-[0.2em] uppercase text-[#F6F4EE]/90">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#C4A47C]" />
+            <span>Temporada 2026 / 2027</span>
+          </div>
+        </div>
+
+        {/* Bottom Editorial Manifesto */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.1, ease: [0.23, 1, 0.32, 1] }}
+          className="relative z-10 max-w-xl space-y-6"
+        >
+          <div className="space-y-3">
+            <h2 className="font-serif-editorial text-4xl xl:text-[46px] font-light leading-[1.08] tracking-tight text-[#F6F4EE]">
+              Alta costura y etiqueta,
+              <br />
+              <span className="italic text-[#E5C9A4]">bajo control preciso.</span>
+            </h2>
+            <p className="text-sm text-[#EDE9E1]/80 font-light leading-relaxed max-w-lg">
+              Plataforma operativa para alquiler de vestidos de gala y ternos, contratos con garantía, lavandería trazable y sastrería a medida.
             </p>
           </div>
-        </div>
 
-        {/* Login Box */}
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)]">
-          {pendingActivation ? (
-            <form onSubmit={handleActivateAccount} className="space-y-4">
-              <div className="space-y-1 pb-2 border-b border-[var(--border-subtle)]">
-                <span className="text-[9px] font-mono tracking-widest uppercase text-[var(--accent-gold-text)] block">
-                  Activación de Cuenta — Primer Ingreso
-                </span>
-                <h2 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                  Hola, {pendingActivation.nombreCompleto}
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Por seguridad, cambia tu contraseña temporal por una contraseña personal para activar tu acceso.
-                </p>
-              </div>
+          <div className="grid grid-cols-3 gap-5 pt-6 border-t border-white/15">
+            <div>
+              <span className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#E5C9A4]">
+                01 · Catálogo
+              </span>
+              <span className="block text-xs text-[#EDE9E1]/85 mt-1 font-light">
+                Vestidos de gala y ternos
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#E5C9A4]">
+                02 · Operación
+              </span>
+              <span className="block text-xs text-[#EDE9E1]/85 mt-1 font-light">
+                Lavandería y sastrería
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#E5C9A4]">
+                03 · Seguridad
+              </span>
+              <span className="block text-xs text-[#EDE9E1]/85 mt-1 font-light">
+                Acceso JWT por roles
+              </span>
+            </div>
+          </div>
+        </motion.div>
+      </aside>
 
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                  Nueva Contraseña (mínimo 6 caracteres)
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
-                />
-              </div>
+      {/* Right Authentication Panel */}
+      <main className="lg:col-span-5 min-h-screen flex flex-col justify-between bg-[var(--bg-main)] text-[var(--text-primary)] px-6 py-6 sm:px-10 sm:py-8 lg:px-12 xl:px-16 relative">
+        {/* Top Utility Row */}
+        <div className="flex items-center justify-between lg:justify-end gap-4">
+          <div className="flex lg:hidden items-center gap-3">
+            <div className="w-9 h-9 border border-[var(--accent-gold)] bg-[var(--surface-card)] text-[var(--accent-gold-text)] font-cinzel text-sm font-bold tracking-widest flex items-center justify-center shadow-[var(--shadow-sm)]">
+              IG
+            </div>
+            <div>
+              <span className="block text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)]">
+                I.G.A.V.
+              </span>
+              <span className="block text-[11px] text-[var(--text-secondary)]">
+                Lima, Perú
+              </span>
+            </div>
+          </div>
 
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                  Confirmar Nueva Contraseña
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={confirmNewPassword}
-                  onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingActivation(null);
-                    setNewPassword('');
-                    setConfirmNewPassword('');
-                  }}
-                  className="px-4 py-2.5 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  Volver
-                </button>
-                <button
-                  disabled={isLoading}
-                  type="submit"
-                  className="flex-1 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase disabled:opacity-50"
-                >
-                  {isLoading ? 'Activando...' : 'Activar Cuenta e Ingresar'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                    Usuario o Correo Electrónico
-                  </label>
-                  <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="usuario@igav.pe"
-                      className="w-full pl-9 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                    Contraseña
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full pl-9 pr-10 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  disabled={isLoading}
-                  type="submit"
-                  className="w-full py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 mt-2 shadow-[var(--shadow-sm)] disabled:opacity-50"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>{isLoading ? 'Verificando...' : 'Iniciar Sesión'}</span>
-                </button>
-              </form>
-            </>
+          {mounted && (
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="h-9 px-3 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] shadow-[var(--shadow-sm)] flex items-center gap-2 text-[11px] font-mono text-[var(--text-primary)] active:scale-[0.97] transition-[border-color,transform] duration-150"
+              title={theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                  <span>Modo Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                  <span>Modo Oscuro</span>
+                </>
+              )}
+            </button>
           )}
         </div>
 
-        {/* Footer */}
-        <p className="text-center text-[10px] font-mono tracking-[0.2em] uppercase text-[var(--text-tertiary)]">
-          Control Seguro de Alquileres — I.G.A.V.
-        </p>
-      </motion.div>
+        {/* Centered Form Container */}
+        <div className="w-full max-w-[400px] mx-auto my-auto py-8">
+          <AnimatePresence mode="wait">
+            {pendingActivation ? (
+              <motion.div
+                key="activation-view"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                className="space-y-6"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
+                    <span className="text-[10px] font-mono tracking-[0.22em] uppercase text-[var(--accent-gold-text)]">
+                      Activación obligatoria · Primer ingreso
+                    </span>
+                  </div>
+                  <h1 className="font-serif-editorial text-3xl sm:text-[34px] font-light tracking-tight text-[var(--text-primary)] leading-tight">
+                    Activa tu <span className="italic text-[var(--accent-gold-text)]">Cuenta</span>
+                  </h1>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Por seguridad, reemplaza tu contraseña temporal por una clave personal para iniciar sesión.
+                  </p>
+                </div>
+
+                {/* User Identity Pill */}
+                <div className="px-3.5 py-2.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] flex items-center justify-between gap-3 shadow-[var(--shadow-sm)]">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[var(--text-primary)] truncate">
+                      {pendingActivation.nombreCompleto}
+                    </p>
+                    <p className="text-[11px] font-mono text-[var(--text-secondary)] truncate">
+                      {pendingActivation.email}
+                    </p>
+                  </div>
+                  <span className="shrink-0 px-2 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/30">
+                    {pendingActivation.rol}
+                  </span>
+                </div>
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="px-3.5 py-2.5 bg-[var(--accent-burgundy-light)] border border-[var(--accent-burgundy)]/40 text-[var(--accent-burgundy)] text-xs flex items-start gap-2.5"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleActivateAccount} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="activate-new-password"
+                      className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block"
+                    >
+                      Nueva Contraseña
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="activate-new-password"
+                        type={showActivationPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        minLength={6}
+                        autoFocus
+                        value={newPassword}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="Mínimo 6 caracteres"
+                        className="w-full h-11 pl-10 pr-11 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] focus:ring-2 focus:ring-[var(--accent-gold)]/20 transition-[border-color,box-shadow] duration-150 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowActivationPassword(!showActivationPassword)}
+                        className="w-9 h-9 flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+                        aria-label={showActivationPassword ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
+                      >
+                        {showActivationPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="activate-confirm-password"
+                      className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block"
+                    >
+                      Confirmar Nueva Contraseña
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="activate-confirm-password"
+                        type={showActivationPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        minLength={6}
+                        value={confirmNewPassword}
+                        onChange={(e) => {
+                          setConfirmNewPassword(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="Repite tu contraseña"
+                        className="w-full h-11 pl-10 pr-4 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] focus:ring-2 focus:ring-[var(--accent-gold)]/20 transition-[border-color,box-shadow] duration-150 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Live Password Validation Checklist */}
+                  <div className="space-y-1.5 pt-1 text-[11px] font-mono">
+                    <div
+                      className={`flex items-center gap-2 transition-colors duration-150 ${
+                        hasMinLength ? 'text-[var(--accent-sage)]' : 'text-[var(--text-tertiary)]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Mínimo 6 caracteres</span>
+                    </div>
+                    <div
+                      className={`flex items-center gap-2 transition-colors duration-150 ${
+                        passwordsMatch ? 'text-[var(--accent-sage)]' : 'text-[var(--text-tertiary)]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Las contraseñas coinciden</span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingActivation(null);
+                        setNewPassword('');
+                        setConfirmNewPassword('');
+                        setShowActivationPassword(false);
+                        setErrorMessage(null);
+                      }}
+                      className="h-11 px-4 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1.5 active:scale-[0.97] transition-[border-color,color,transform] duration-150"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Volver</span>
+                    </button>
+                    <button
+                      disabled={isLoading}
+                      type="submit"
+                      className="flex-1 h-11 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-[0.16em] uppercase flex items-center justify-center gap-2 shadow-[var(--shadow-sm)] active:scale-[0.985] transition-[background-color,transform,opacity] duration-150 disabled:opacity-55"
+                    >
+                      {isLoading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Activando...</span>
+                        </>
+                      ) : (
+                        <span>Activar Cuenta e Ingresar</span>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="login-view"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                className="space-y-6"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)]" />
+                    <span className="text-[10px] font-mono tracking-[0.24em] uppercase text-[var(--accent-gold-text)]">
+                      Acceso al Sistema
+                    </span>
+                  </div>
+                  <h1 className="font-serif-editorial text-3xl sm:text-[34px] font-light tracking-tight text-[var(--text-primary)] leading-tight">
+                    Bienvenido al <span className="italic text-[var(--accent-gold-text)]">Atelier</span>
+                  </h1>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Ingresa con tu usuario o correo corporativo para gestionar tu sede.
+                  </p>
+                </div>
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="px-3.5 py-2.5 bg-[var(--accent-burgundy-light)] border border-[var(--accent-burgundy)]/40 text-[var(--accent-burgundy)] text-xs flex items-start gap-2.5"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="login-username"
+                      className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block"
+                    >
+                      Usuario o Correo Electrónico
+                    </label>
+                    <div className="relative">
+                      <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="login-username"
+                        type="text"
+                        autoComplete="username"
+                        autoFocus
+                        required
+                        value={username}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="usuario@igav.pe"
+                        className="w-full h-11 pl-10 pr-4 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] focus:ring-2 focus:ring-[var(--accent-gold)]/20 transition-[border-color,box-shadow] duration-150 font-mono shadow-[var(--shadow-sm)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="login-password"
+                      className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block"
+                    >
+                      Contraseña
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        value={password}
+                        onKeyUp={handlePasswordKeyState}
+                        onKeyDown={handlePasswordKeyState}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="••••••••"
+                        className="w-full h-11 pl-10 pr-11 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] focus:ring-2 focus:ring-[var(--accent-gold)]/20 transition-[border-color,box-shadow] duration-150 font-mono shadow-[var(--shadow-sm)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="w-9 h-9 flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+                        aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    {capsLockOn && (
+                      <p className="text-[11px] font-mono text-[var(--accent-gold-text)] flex items-center gap-1.5 pt-0.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Bloq Mayús activado</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    disabled={isLoading}
+                    type="submit"
+                    className="w-full h-12 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-[0.18em] uppercase flex items-center justify-center gap-2 mt-2 shadow-[var(--shadow-sm)] active:scale-[0.985] transition-[background-color,transform,opacity] duration-150 disabled:opacity-55"
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Verificando credenciales...</span>
+                      </>
+                    ) : (
+                      <>
+                        <LogIn className="w-4 h-4" />
+                        <span>Iniciar Sesión</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Security Assurance Strip */}
+                <div className="pt-5 border-t border-[var(--border-subtle)] flex items-center gap-2.5 text-[11px] text-[var(--text-secondary)]">
+                  <ShieldCheck className="w-4 h-4 text-[var(--accent-sage)] shrink-0" />
+                  <span>Sesión protegida con cifrado JWT y control de intentos fallidos.</span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Bottom Footer */}
+        <footer className="pt-4 border-t border-[var(--border-subtle)]/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] font-mono tracking-[0.16em] uppercase text-[var(--text-tertiary)]">
+          <span>© 2026 I.G.A.V. · San Isidro · Surco · Arequipa</span>
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-sage)]" />
+            <span>Sistema operativo</span>
+          </span>
+        </footer>
+      </main>
     </div>
   );
 };

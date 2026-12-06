@@ -35,6 +35,13 @@ const plusJakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "I.G.A.V. — Sistema de Alquiler de Trajes y Vestidos de Gala",
   description: "Plataforma integral de alquiler de vestidos de gala, ternos, sastrería a medida y control de lavandería.",
+  icons: {
+    icon: [
+      { url: "/igav-icon.svg?v=2", type: "image/svg+xml" },
+    ],
+    shortcut: "/igav-icon.svg?v=2",
+    apple: "/igav-icon.svg?v=2",
+  },
 };
 
 export default function RootLayout({
