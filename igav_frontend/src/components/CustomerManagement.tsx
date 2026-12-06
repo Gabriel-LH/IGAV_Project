@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 
 interface CustomerManagementProps {
   customers: Customer[];
-  onAddCustomer: (customer: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>) => void;
+  onAddCustomer: (customer: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>) => Promise<void>;
   onSelectCustomerForOrder?: (customer: Customer) => void;
 }
 
@@ -60,34 +60,36 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     return matchesSearch && matchesCat;
   });
 
-  const handleSubmitNewCustomer = (e: React.FormEvent) => {
+  const handleSubmitNewCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!numeroDocumento || !nombres || !apellidos) {
       toast.error('Complete el número de documento y nombres del cliente.');
       return;
     }
 
-    onAddCustomer({
-      tipoDocumento,
-      numeroDocumento,
-      nombres,
-      apellidos,
-      nombreCompleto: `${nombres} ${apellidos}`,
-      email: email || `${nombres.toLowerCase().replace(/\s+/g, '')}@igav.pe`,
-      telefono: telefono || '+51 900 000 000',
-      direccion: direccion || 'Lima, Perú',
-      categoriaCliente
-    });
+    try {
+      await onAddCustomer({
+        tipoDocumento,
+        numeroDocumento,
+        nombres,
+        apellidos,
+        nombreCompleto: `${nombres} ${apellidos}`,
+        email: email || `${nombres.toLowerCase().replace(/\s+/g, '')}@igav.pe`,
+        telefono: telefono || '+51 900 000 000',
+        direccion: direccion || 'Lima, Perú',
+        categoriaCliente
+      });
 
-    setIsModalOpen(false);
-    toast.success(`Cliente "${nombres} ${apellidos}" registrado en el directorio.`);
-
-    setNumeroDocumento('');
-    setNombres('');
-    setApellidos('');
-    setEmail('');
-    setTelefono('');
-    setDireccion('');
+      setIsModalOpen(false);
+      setNumeroDocumento('');
+      setNombres('');
+      setApellidos('');
+      setEmail('');
+      setTelefono('');
+      setDireccion('');
+    } catch {
+      // El error ya es notificado por el componente padre
+    }
   };
 
   return (

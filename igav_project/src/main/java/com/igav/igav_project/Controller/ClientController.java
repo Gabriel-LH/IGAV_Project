@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -61,6 +62,7 @@ public class ClientController {
      * @return Lista de clientes registrados con estado HTTP 200 OK.
      */
     @GetMapping
+    @Transactional(readOnly = true)
     @Operation(summary = "Listar todos los clientes", description = "Obtiene el directorio completo de clientes registrados en el sistema")
     public ResponseEntity<List<Client>> getAllCustomers() {
         return ResponseEntity.ok(clientRepository.findAll());
@@ -90,6 +92,7 @@ public class ClientController {
      * @return Lista de clientes de la tienda especificada.
      */
     @GetMapping("/branch/{branchId}")
+    @Transactional(readOnly = true)
     @Operation(summary = "Listar clientes por tienda", description = "Obtiene los clientes pertenecientes a la tienda indicada")
     public ResponseEntity<List<Client>> getCustomersByStore(@PathVariable Long branchId) {
         Branch branch = branchRepository.findById(branchId)
@@ -105,7 +108,8 @@ public class ClientController {
      * @return Cliente creado y persistido con status 201 Created.
      */
     @PostMapping
-    @Operation(summary = "Registrar nuevo cliente", description = "Persiste un nuevo cliente en la BD MySQL con validación de identidad (RF-06)")
+    @Transactional
+    @Operation(summary = "Registrar nuevo cliente", description = "Persiste un nuevo cliente en la BD con validación de identidad (RF-06)")
     public ResponseEntity<Client> createCustomer(@RequestBody CreateClientDTO request) {
         String nombres = request.nombres();
         String apellidos = request.apellidos();
@@ -131,12 +135,12 @@ public class ClientController {
         }
 
         Long branchId = request.branchId();
-        if (branchId == null) {
-            throw new IllegalArgumentException("El ID de sucursal es obligatorio.");
+        Branch branch = (branchId != null ? branchRepository.findById(branchId).orElse(null) : null);
+        if (branch == null) {
+            branch = branchRepository.findAll().stream().findFirst()
+                    .orElseThrow(() -> new com.igav.igav_project.Exception.ResourceNotFoundException(
+                            "No hay sucursales registradas en el sistema."));
         }
-        Branch branch = branchRepository.findById(branchId)
-                .orElseThrow(() -> new com.igav.igav_project.Exception.ResourceNotFoundException(
-                        "Sucursal no encontrada con ID: " + branchId));
         String tenantId = branch.getTenant().getId().toString();
         if (clientRepository.findByDocumentoIdentidadNumeroAndTenantId(
                 request.numeroDocumento(), tenantId).isPresent()) {

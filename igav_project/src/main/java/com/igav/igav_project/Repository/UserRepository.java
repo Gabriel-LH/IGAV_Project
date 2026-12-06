@@ -22,6 +22,22 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailEmail(String email);
 
     /**
+     * Busca un usuario por su dirección de email ignorando mayúsculas/minúsculas.
+     *
+     * @param email Email a buscar.
+     * @return Optional con el usuario encontrado.
+     */
+    Optional<User> findByEmailEmailIgnoreCase(String email);
+
+    /**
+     * Busca un usuario por su nombre de usuario ignorando mayúsculas/minúsculas.
+     *
+     * @param username Nombre de usuario a buscar.
+     * @return Optional con el usuario encontrado.
+     */
+    Optional<User> findByUsernameIgnoreCase(String username);
+
+    /**
     * Obtiene los usuarios asignados a una sucursal (RF-02).
      *
      * @param branchId ID de la sucursal.

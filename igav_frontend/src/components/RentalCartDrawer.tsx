@@ -30,7 +30,7 @@ interface RentalCartDrawerProps {
   onRemoveFromCart: (garmentId: number) => void;
   onClearCart: () => void;
   customers: Customer[];
-  onCheckoutComplete: (newOrder: Order, newCustomer?: Customer) => void;
+  onCheckoutComplete: (newOrder: Order, newCustomer?: Customer) => Promise<void>;
 }
 
 export type PaymentMethodType = 'TARJETA_CREDITO_DEBITO' | 'BILLETERA_DIGITAL_YAPE_PLIN' | 'EFECTIVO' | 'TRANSFERENCIA';
@@ -88,7 +88,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
     fechaEntrega && fechaDevolucion && new Date(fechaDevolucion).getTime() <= new Date(fechaEntrega).getTime()
   );
 
-  const handleCompleteOrder = (e: React.FormEvent) => {
+  const handleCompleteOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) {
       toast.error('El carrito de alquiler está vacío.');
@@ -191,12 +191,13 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
       items: orderItems
     };
 
-    onCheckoutComplete(newOrder, createdCustomer);
-    toast.success(`Contrato ${contractCode} registrado para ${customerObj.nombreCompleto}`, {
-      description: `Total: S/ ${montoTotal.toFixed(2)} (Incluye garantía reembolsable de S/ ${totalGarantia.toFixed(2)})`
-    });
-    onClearCart();
-    onClose();
+    try {
+      await onCheckoutComplete(newOrder, createdCustomer);
+      onClearCart();
+      onClose();
+    } catch {
+      // El error ya es notificado por el componente padre
+    }
   };
 
   const paymentOptions: { id: PaymentMethodType; title: string; subtitle: string; icon: React.ElementType }[] = [

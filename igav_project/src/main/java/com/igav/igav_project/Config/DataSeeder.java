@@ -25,6 +25,7 @@ import com.igav.igav_project.Model.Shared.ValueObjects.Telefono;
 import com.igav.igav_project.Model.Shared.ValueObjects.TipoDocumento;
 import com.igav.igav_project.Repository.*;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +46,7 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final ClientRepository clientRepository;
     private final InventoryRepository inventoryRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public DataSeeder(
             TenantRepository tenantRepository,
@@ -56,7 +58,8 @@ public class DataSeeder implements CommandLineRunner {
             BranchRepository branchRepository,
             UserRepository userRepository,
             ClientRepository clientRepository,
-            InventoryRepository inventoryRepository) {
+            InventoryRepository inventoryRepository,
+            PasswordEncoder passwordEncoder) {
         this.tenantRepository = tenantRepository;
         this.brandRepository = brandRepository;
         this.modelRepository = modelRepository;
@@ -67,6 +70,7 @@ public class DataSeeder implements CommandLineRunner {
         this.userRepository = userRepository;
         this.clientRepository = clientRepository;
         this.inventoryRepository = inventoryRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -117,6 +121,8 @@ public class DataSeeder implements CommandLineRunner {
 
             if (userRepository.count() == 0) {
                 userRepository.saveAll(createUsers(primaryBranch, secondaryBranch));
+            } else {
+                backfillExistingUsers();
             }
             if (clientRepository.count() == 0) {
                 clientRepository.saveAll(createClients(tenant));
@@ -171,6 +177,8 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private List<User> createUsers(Branch primaryBranch, Branch secondaryBranch) {
+        String defaultHash = passwordEncoder.encode("admin123");
+
         User admin = User.create(
                 "Admin SaaS",
                 "Root",
@@ -181,6 +189,11 @@ public class DataSeeder implements CommandLineRunner {
                 GlobalRole.SUPER_ADMIN,
                 new Address("Av. Conquistadores 780", "San Isidro", "Lima", "Perú", "15073", "Oficina", "15073"),
                 "system");
+        admin.setUsername("admin.saas");
+        admin.setUiRole("SUPER_ADMIN");
+        admin.setPasswordHash(defaultHash);
+        admin.setMustChangePassword(false);
+        admin.verifyEmail("system");
         admin.setBranches(Set.of(primaryBranch));
 
         User seller = User.create(
@@ -193,6 +206,11 @@ public class DataSeeder implements CommandLineRunner {
                 GlobalRole.USER,
                 new Address("Av. Conquistadores 780", "San Isidro", "Lima", "Perú", "15073", "Salón", "15073"),
                 "system");
+        seller.setUsername("gabriel.vendedor");
+        seller.setUiRole("VENDEDOR");
+        seller.setPasswordHash(defaultHash);
+        seller.setMustChangePassword(false);
+        seller.verifyEmail("system");
         seller.setBranches(Set.of(primaryBranch));
 
         User laundry = User.create(
@@ -205,9 +223,53 @@ public class DataSeeder implements CommandLineRunner {
                 GlobalRole.USER,
                 new Address("Av. Javier Prado Este 4200", "Surco", "Lima", "Perú", "15023", "Taller", "15023"),
                 "system");
+        laundry.setUsername("patricia.tintoreria");
+        laundry.setUiRole("ENCARGADO_TINTORERIA");
+        laundry.setPasswordHash(defaultHash);
+        laundry.setMustChangePassword(false);
+        laundry.verifyEmail("system");
         laundry.setBranches(Set.of(secondaryBranch));
 
         return List.of(admin, seller, laundry);
+    }
+
+    private void backfillExistingUsers() {
+        String defaultHash = passwordEncoder.encode("admin123");
+        List<User> updated = new ArrayList<>();
+        for (User existing : userRepository.findAll()) {
+            boolean dirty = false;
+            if (existing.getPasswordHash() == null || existing.getPasswordHash().isBlank()) {
+                existing.setPasswordHash(defaultHash);
+                dirty = true;
+            }
+            if (existing.getUsername() == null || existing.getUsername().isBlank()) {
+                String emailVal = existing.getEmail() != null ? existing.getEmail().email() : ("user" + existing.getId());
+                String prefix = emailVal.contains("@") ? emailVal.substring(0, emailVal.indexOf('@')) : emailVal;
+                existing.setUsername(prefix.toLowerCase(Locale.ROOT));
+                dirty = true;
+            }
+            if (existing.getUiRole() == null || existing.getUiRole().isBlank()) {
+                String emailLower = existing.getEmail() != null ? existing.getEmail().email().toLowerCase(Locale.ROOT) : "";
+                if (existing.getGlobalRole() == GlobalRole.SUPER_ADMIN) {
+                    existing.setUiRole("SUPER_ADMIN");
+                } else if (emailLower.contains("tintoreria") || emailLower.contains("lavanderia")) {
+                    existing.setUiRole("ENCARGADO_TINTORERIA");
+                } else {
+                    existing.setUiRole("VENDEDOR");
+                }
+                dirty = true;
+            }
+            if (existing.getMustChangePassword() == null) {
+                existing.setMustChangePassword(false);
+                dirty = true;
+            }
+            if (dirty) {
+                updated.add(existing);
+            }
+        }
+        if (!updated.isEmpty()) {
+            userRepository.saveAll(updated);
+        }
     }
 
     private List<Client> createClients(Tenant tenant) {

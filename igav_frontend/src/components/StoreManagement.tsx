@@ -10,7 +10,7 @@ interface StoreManagementProps {
   stores: Store[];
   activeStoreId: number;
   onSelectActiveStore: (storeId: number) => void;
-  onAddStore: (store: Omit<Store, 'id'>) => void;
+  onAddStore: (store: Omit<Store, 'id'>) => Promise<void>;
 }
 
 export const StoreManagement: React.FC<StoreManagementProps> = ({
@@ -38,7 +38,7 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
     };
   }, [isModalOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre || !direccion) {
       toast.error('Ingrese el nombre y la dirección de la nueva tienda.');
@@ -47,17 +47,23 @@ export const StoreManagement: React.FC<StoreManagementProps> = ({
 
     const tenantCode = `TENANT-00${stores.length + 1}-${nombre.toUpperCase().replace(/\s+/g, '-').slice(0, 10)}`;
 
-    onAddStore({
-      codigoTenant: tenantCode,
-      nombre,
-      direccion,
-      telefono: telefono || '+51 1 420 0000',
-      ciudad,
-      esSedePrincipal: false
-    });
+    try {
+      await onAddStore({
+        codigoTenant: tenantCode,
+        nombre,
+        direccion,
+        telefono: telefono || '+51 1 420 0000',
+        ciudad,
+        esSedePrincipal: false
+      });
 
-    setIsModalOpen(false);
-    toast.success(`Sede "${nombre}" habilitada con código: ${tenantCode}.`);
+      setIsModalOpen(false);
+      setNombre('');
+      setDireccion('');
+      setTelefono('');
+    } catch {
+      // El error ya es notificado por el componente padre
+    }
   };
 
   return (

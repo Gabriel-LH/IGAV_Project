@@ -96,8 +96,10 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
 
     try {
       await processReturn(payload);
-    } catch {
-      console.warn('API error en return. Aplicando actualización local.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo procesar la devolución en el servidor.';
+      toast.error(message);
+      return;
     }
 
     const laundryHours = (hasStain || hasDamage) ? 48 : 24;

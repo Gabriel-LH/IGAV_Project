@@ -17,7 +17,7 @@ import { toast } from 'sonner';
 
 interface GarmentCatalogProps {
   garments: Garment[];
-  onAddGarment: (garment: Omit<Garment, 'id' | 'usosAcumulados'>) => void;
+  onAddGarment: (garment: Omit<Garment, 'id' | 'usosAcumulados'>) => Promise<void>;
   onBookGarment?: (garment: Garment) => void;
   onAddToCart?: (garment: Garment) => void;
   cartGarmentIds?: number[];
@@ -87,35 +87,37 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
     return matchesSearch && matchesStatus && matchesOccasion;
   });
 
-  const handleSubmitNewGarment = (e: React.FormEvent) => {
+  const handleSubmitNewGarment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre || !codigoUnico) {
       toast.error('Por favor completa el nombre y el código de la prenda.');
       return;
     }
 
-    onAddGarment({
-      codigoUnico,
-      nombre,
-      descripcion: descripcion || 'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.',
-      color: color || 'Negro',
-      talla,
-      precioAlquiler: Number(precioAlquiler),
-      precioVenta: Number(precioVenta),
-      depositoGarantia: Number(depositoGarantia),
-      estado: 'DISPONIBLE',
-      maxUsosRecomendados: Number(maxUsosRecomendados),
-      horasTintoreriaBloqueo: Number(horasTintoreriaBloqueo),
-      categoryName,
-      imageUrl: imageUrl || 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800'
-    });
+    try {
+      await onAddGarment({
+        codigoUnico,
+        nombre,
+        descripcion: descripcion || 'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.',
+        color: color || 'Negro',
+        talla,
+        precioAlquiler: Number(precioAlquiler),
+        precioVenta: Number(precioVenta),
+        depositoGarantia: Number(depositoGarantia),
+        estado: 'DISPONIBLE',
+        maxUsosRecomendados: Number(maxUsosRecomendados),
+        horasTintoreriaBloqueo: Number(horasTintoreriaBloqueo),
+        categoryName,
+        imageUrl: imageUrl || 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800'
+      });
 
-    setIsModalOpen(false);
-    toast.success(`La prenda "${nombre}" fue agregada al catálogo.`);
-
-    setNombre('');
-    setCodigoUnico('');
-    setImageUrl('');
+      setIsModalOpen(false);
+      setNombre('');
+      setCodigoUnico('');
+      setImageUrl('');
+    } catch {
+      // El error ya es notificado por el componente padre
+    }
   };
 
   return (

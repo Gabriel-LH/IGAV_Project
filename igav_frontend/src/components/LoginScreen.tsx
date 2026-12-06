@@ -13,6 +13,7 @@ import {
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
+import { API_BASE, activatePasswordApi } from '../lib/api';
 
 export interface AuthSession {
   token: string;
@@ -34,6 +35,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingActivation, setPendingActivation] = useState<{
+    token: string;
+    email: string;
+    nombreCompleto: string;
+    rol: string;
+    storeId: number;
+    storeNombre: string;
+    currentPassword: string;
+  } | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   const handleQuickFill = (user: string, pass: string, roleName: string) => {
     setUsername(user);
@@ -51,7 +63,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8080/api/v1/auth/login', {
+      const response = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password })
@@ -68,6 +80,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           storeNombre: data.storeNombre || 'Sede Central San Isidro'
         };
 
+        if (data.mustChangePassword) {
+          setPendingActivation({ ...session, currentPassword: password });
+          toast.info('Primer ingreso detectado. Crea una nueva contraseña para activar tu cuenta.');
+          return;
+        }
+
         localStorage.setItem('igav_token', session.token);
         localStorage.setItem('igav_user', JSON.stringify(session));
         onLoginSuccess(session);
@@ -80,27 +98,49 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         toast.error(errData.message || 'Usuario o contraseña incorrectos.');
       }
     } catch {
-      console.warn('API error en login. Aplicando sesión de demostración local.');
-      const fallbackSession: AuthSession = {
-        token: 'demo-token-luxury',
-        email: username,
-        nombreCompleto: username.includes('admin')
-          ? 'Administrador General'
-          : username.includes('tintoreria')
-          ? 'Encargado de Lavandería'
-          : 'Asesor de Ventas',
-        rol: username.includes('admin')
-          ? 'SUPER_ADMIN'
-          : username.includes('tintoreria')
-          ? 'ENCARGADO_TINTORERIA'
-          : 'VENDEDOR',
-        storeId: 1,
-        storeNombre: 'Sede Principal San Isidro'
+      toast.error('No se pudo conectar con el servidor de autenticación.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleActivateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingActivation) return;
+    if (newPassword.length < 6) {
+      toast.error('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast.error('Las contraseñas no coinciden.');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const data = await activatePasswordApi(
+        pendingActivation.token,
+        pendingActivation.currentPassword,
+        newPassword
+      );
+      const session: AuthSession = {
+        token: data.token,
+        email: data.email,
+        nombreCompleto: data.nombreCompleto,
+        rol: data.rol,
+        storeId: data.storeId || 1,
+        storeNombre: data.storeNombre || 'Sede Central San Isidro'
       };
-      localStorage.setItem('igav_token', fallbackSession.token);
-      localStorage.setItem('igav_user', JSON.stringify(fallbackSession));
-      onLoginSuccess(fallbackSession);
-      toast.success('Sesión iniciada correctamente');
+      localStorage.setItem('igav_token', session.token);
+      localStorage.setItem('igav_user', JSON.stringify(session));
+      setPendingActivation(null);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      onLoginSuccess(session);
+      toast.success('Cuenta activada correctamente. ¡Bienvenido/a!');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo activar la cuenta.';
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -163,88 +203,157 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
         {/* Login Box */}
         <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)]">
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                Usuario o Correo Electrónico
-              </label>
-              <div className="relative">
-                <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+          {pendingActivation ? (
+            <form onSubmit={handleActivateAccount} className="space-y-4">
+              <div className="space-y-1 pb-2 border-b border-[var(--border-subtle)]">
+                <span className="text-[9px] font-mono tracking-widest uppercase text-[var(--accent-gold-text)] block">
+                  Activación de Cuenta — Primer Ingreso
+                </span>
+                <h2 className="font-serif-editorial text-xl text-[var(--text-primary)]">
+                  Hola, {pendingActivation.nombreCompleto}
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Por seguridad, cambia tu contraseña temporal por una contraseña personal para activar tu acceso.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
+                  Nueva Contraseña (mínimo 6 caracteres)
+                </label>
                 <input
-                  type="text"
+                  type="password"
                   required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="usuario@igav.pe"
-                  className="w-full pl-9 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
                 />
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
-                Contraseña
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
+                  Confirmar Nueva Contraseña
+                </label>
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type="password"
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={6}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-10 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
+                  className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
                 />
+              </div>
+
+              <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  onClick={() => {
+                    setPendingActivation(null);
+                    setNewPassword('');
+                    setConfirmNewPassword('');
+                  }}
+                  className="px-4 py-2.5 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Volver
+                </button>
+                <button
+                  disabled={isLoading}
+                  type="submit"
+                  className="flex-1 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase disabled:opacity-50"
+                >
+                  {isLoading ? 'Activando...' : 'Activar Cuenta e Ingresar'}
                 </button>
               </div>
-            </div>
+            </form>
+          ) : (
+            <>
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
+                    Usuario o Correo Electrónico
+                  </label>
+                  <div className="relative">
+                    <UserIcon className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="usuario@igav.pe"
+                      className="w-full pl-9 pr-4 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
+                    />
+                  </div>
+                </div>
 
-            <button
-              disabled={isLoading}
-              type="submit"
-              className="w-full py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 mt-2 shadow-[var(--shadow-sm)] disabled:opacity-50"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>{isLoading ? 'Verificando...' : 'Iniciar Sesión'}</span>
-            </button>
-          </form>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] block">
+                    Contraseña
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-9 pr-10 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] transition-colors font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
 
-          {/* Quick Demo Access Bar */}
-          <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
-            <span className="text-[9px] font-mono tracking-wider uppercase text-[var(--text-tertiary)] block text-center">
-              Acceso Rápido de Demostración
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123', 'Administrador')}
-                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
-              >
-                Administrador
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickFill('vendedora@igav.pe', 'admin123', 'Asesor')}
-                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
-              >
-                Asesor
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickFill('tintoreria@igav.pe', 'admin123', 'Lavandería')}
-                className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
-              >
-                Lavandería
-              </button>
-            </div>
-          </div>
+                <button
+                  disabled={isLoading}
+                  type="submit"
+                  className="w-full py-3 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2 mt-2 shadow-[var(--shadow-sm)] disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{isLoading ? 'Verificando...' : 'Iniciar Sesión'}</span>
+                </button>
+              </form>
+
+              {/* Quick Demo Access Bar */}
+              <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
+                <span className="text-[9px] font-mono tracking-wider uppercase text-[var(--text-tertiary)] block text-center">
+                  Acceso Rápido de Demostración
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickFill('admin.saas@igav.pe', 'admin123', 'Administrador')}
+                    className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
+                  >
+                    Administrador
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'admin123', 'Asesor')}
+                    className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
+                  >
+                    Asesor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickFill('patricia.tintoreria@igav.pe', 'admin123', 'Lavandería')}
+                    className="p-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] bg-[var(--surface-elevated)] text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-center"
+                  >
+                    Lavandería
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Footer */}

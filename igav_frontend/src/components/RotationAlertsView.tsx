@@ -4,12 +4,11 @@ import React from 'react';
 import { RotateCcw, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
 import { formatSize } from '../lib/formatters';
-import { toast } from 'sonner';
 
 interface RotationAlertsViewProps {
   garments: Garment[];
-  onResetWear: (garmentId: number) => void;
-  onRetireGarment: (garmentId: number) => void;
+  onResetWear: (garmentId: number) => Promise<void>;
+  onRetireGarment: (garmentId: number) => Promise<void>;
 }
 
 export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
@@ -112,10 +111,7 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
 
                 <div className="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
                   <button
-                    onClick={() => {
-                      onResetWear(garment.id);
-                      toast.success(`Contador de usos de "${garment.nombre}" reiniciado tras revisión.`);
-                    }}
+                    onClick={() => onResetWear(garment.id)}
                     className="flex-1 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] font-sans-editorial text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -123,10 +119,7 @@ export const RotationAlertsView: React.FC<RotationAlertsViewProps> = ({
                   </button>
 
                   <button
-                    onClick={() => {
-                      onRetireGarment(garment.id);
-                      toast.info(`Prenda "${garment.nombre}" retirada del catálogo.`);
-                    }}
+                    onClick={() => onRetireGarment(garment.id)}
                     className="px-3 py-2 border border-[var(--accent-burgundy)]/45 text-[var(--accent-burgundy)] hover:bg-[var(--accent-burgundy-light)] font-mono text-xs uppercase tracking-wider"
                   >
                     Retirar

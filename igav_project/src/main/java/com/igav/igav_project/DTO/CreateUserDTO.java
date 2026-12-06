@@ -14,5 +14,7 @@ public record CreateUserDTO(
     Long storeId,
     String telefono,
     String tipoDocumento,
-    String numeroDocumento
+    String numeroDocumento,
+    String password,
+    Boolean requirePasswordChange
 ) {}

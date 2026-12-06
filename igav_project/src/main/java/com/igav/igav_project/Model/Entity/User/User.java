@@ -48,6 +48,20 @@ public class User {
     @Column(name = "apellidos", nullable = false, length = 100)
     private String apellidos;
 
+    @Column(name = "username", length = 80, unique = true)
+    private String username;
+
+    @JsonIgnore
+    @Column(name = "password_hash", length = 255)
+    private String passwordHash;
+
+    @Column(name = "must_change_password", columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean mustChangePassword = Boolean.FALSE;
+
+    @Column(name = "ui_role", length = 40)
+    private String uiRole;
+
     @Embedded
     @AttributeOverride(name = "email", column = @Column(name = "email", nullable = false, unique = true))
     private Email email;
@@ -132,6 +146,7 @@ public class User {
         this.address = address;
         this.emailVerified = false;
         this.telefonoVerified = false;
+        this.mustChangePassword = Boolean.FALSE;
         this.statusUser = StatusUser.ACTIVO;
         this.auditMetadata = AuditMetadata.create(createdBy);
     }
@@ -215,4 +230,5 @@ public class User {
     public StatusUser getStatusUser() { return statusUser; }
     public GlobalRole getGlobalRole() { return globalRole; }
     public AuditMetadata getAuditMetadata() { return auditMetadata; }
+    public boolean isMustChangePassword() { return Boolean.TRUE.equals(mustChangePassword); }
 }

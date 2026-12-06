@@ -1,17 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Mail, Building2, Plus, X, Crown, Clock } from 'lucide-react';
+import { Shield, Mail, Building2, Plus, X, Crown, Clock, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, UserRole, Store } from '../lib/types';
+import { User, UserRole, Store, CreateUserInput } from '../lib/types';
 import { formatRole } from '../lib/formatters';
 import { toast } from 'sonner';
 
 interface UserManagementProps {
   users: User[];
   stores: Store[];
-  onAddUser: (user: Omit<User, 'id'>) => void;
-  onToggleUserStatus: (userId: number) => void;
+  onAddUser: (user: CreateUserInput) => Promise<void>;
+  onToggleUserStatus: (userId: number) => Promise<void>;
 }
 
 export const UserManagement: React.FC<UserManagementProps> = ({
@@ -26,6 +26,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [email, setEmail] = useState('');
   const [rol, setRol] = useState<UserRole>('VENDEDOR');
   const [storeId, setStoreId] = useState<number>(stores[0]?.id || 1);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [requirePasswordChange, setRequirePasswordChange] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -40,31 +45,50 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     };
   }, [isModalOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username || !nombreCompleto || !email) {
-      toast.error('Complete el identificador, nombre completo y correo.');
+      toast.error('Complete el usuario, nombre completo y correo.');
+      return;
+    }
+    if (password.length < 6) {
+      toast.error('La contraseña inicial debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error('Las contraseñas no coinciden.');
       return;
     }
 
     const assignedStore = stores.find((s) => s.id === Number(storeId));
 
-    onAddUser({
-      username,
-      nombreCompleto,
-      email,
-      rol,
-      storeId: Number(storeId),
-      storeNombre: assignedStore?.nombre || 'Sede Principal',
-      activo: true
-    });
+    setIsSubmitting(true);
+    try {
+      await onAddUser({
+        username,
+        nombreCompleto,
+        email,
+        rol,
+        storeId: Number(storeId),
+        storeNombre: assignedStore?.nombre || 'Sede Principal',
+        activo: true,
+        mustChangePassword: requirePasswordChange,
+        password,
+        requirePasswordChange
+      });
 
-    setIsModalOpen(false);
-    toast.success(`Usuario "${nombreCompleto}" registrado con rol ${formatRole(rol)}.`);
-
-    setUsername('');
-    setNombreCompleto('');
-    setEmail('');
+      setIsModalOpen(false);
+      setUsername('');
+      setNombreCompleto('');
+      setEmail('');
+      setPassword('');
+      setConfirmPassword('');
+      setRequirePasswordChange(true);
+    } catch {
+      // El toast de error ya es mostrado por el controlador padre
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -122,13 +146,20 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     </div>
                   </div>
 
-                  <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
-                    user.activo
-                      ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/45'
-                      : 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
-                  }`}>
-                    {user.activo ? 'Activo' : 'Pausado'}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
+                      user.activo
+                        ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/45'
+                        : 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
+                    }`}>
+                      {user.activo ? 'Activo' : 'Pausado'}
+                    </span>
+                    {user.mustChangePassword && (
+                      <span className="text-[8px] font-mono tracking-wider uppercase px-1.5 py-0.5 bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/40">
+                        Pendiente activación
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs font-sans-editorial text-[var(--text-secondary)]">
@@ -268,6 +299,61 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)] flex items-center gap-1">
+                      <KeyRound className="w-3 h-3" />
+                      <span>Contraseña Inicial</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        placeholder="Mín. 6 caracteres"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full px-3 pr-8 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                        aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
+                      >
+                        {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                      Confirmar Contraseña
+                    </label>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      placeholder="Repetir contraseña"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={requirePasswordChange}
+                    onChange={(e) => setRequirePasswordChange(e.target.checked)}
+                    className="mt-0.5 accent-[var(--accent-gold)]"
+                  />
+                  <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Exigir cambio de contraseña en el primer ingreso (activación de cuenta).
+                  </span>
+                </label>
+
                 <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
                   <button
                     type="button"
@@ -278,9 +364,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
+                    disabled={isSubmitting}
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider disabled:opacity-50"
                   >
-                    Crear Usuario
+                    {isSubmitting ? 'Guardando...' : 'Crear Usuario'}
                   </button>
                 </div>
               </form>

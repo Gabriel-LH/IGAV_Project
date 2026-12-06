@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
+import { API_BASE, activatePasswordApi } from '../lib/api';
 
 export interface AuthSession {
   token: string;
@@ -36,6 +37,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [username, setUsername] = useState('admin.saas@igav.pe');
   const [password, setPassword] = useState('admin123');
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingActivation, setPendingActivation] = useState<{
+    token: string;
+    email: string;
+    nombreCompleto: string;
+    rol: string;
+    storeId: number;
+    storeNombre: string;
+    currentPassword: string;
+  } | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -61,7 +73,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:8080/api/v1/auth/login', {
+      const response = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password })
@@ -78,33 +90,72 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           storeNombre: data.storeNombre || 'Sede Principal San Isidro'
         };
 
+        if (data.mustChangePassword) {
+          setPendingActivation({ ...session, currentPassword: password });
+          toast.info('Primer ingreso detectado. Crea una nueva contraseña para activar tu cuenta.');
+          setIsLoading(false);
+          return;
+        }
+
         localStorage.setItem('igav_token', session.token);
         localStorage.setItem('igav_user', JSON.stringify(session));
         onLoginSuccess(session);
-        toast.success(`Bienvenido/a, ${session.nombreCompleto} (${session.rol})`);
+        toast.success(`Bienvenido/a, ${session.nombreCompleto}`);
+        setIsLoading(false);
         onClose();
         return;
+      } else {
+        const errData = await response.json().catch(() => ({}));
+        toast.error(errData.message || 'Usuario o contraseña incorrectos.');
       }
     } catch {
-      console.warn('Backend REST en :8080 no respondió. Iniciando sesión en modo demo offline.');
+      toast.error('No se pudo conectar con el servidor de autenticación.');
     }
 
-    const isSuperAdmin = username.toLowerCase().includes('admin');
-    const demoSession: AuthSession = {
-      token: `jwt_simulated_${Date.now()}_igav_token_2026`,
-      email: username,
-      nombreCompleto: isSuperAdmin ? 'Administrador General' : 'Gabriel (Asesor de Ventas)',
-      rol: isSuperAdmin ? 'ADMIN_SAAS' : 'VENDEDOR',
-      storeId: 1,
-      storeNombre: 'Sede Principal San Isidro'
-    };
-
-    localStorage.setItem('igav_token', demoSession.token);
-    localStorage.setItem('igav_user', JSON.stringify(demoSession));
-    onLoginSuccess(demoSession);
-    toast.success(`Sesión iniciada con éxito como ${demoSession.nombreCompleto}`);
     setIsLoading(false);
-    onClose();
+  };
+
+  const handleActivateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingActivation) return;
+    if (newPassword.length < 6) {
+      toast.error('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast.error('Las contraseñas no coinciden.');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const data = await activatePasswordApi(
+        pendingActivation.token,
+        pendingActivation.currentPassword,
+        newPassword
+      );
+      const session: AuthSession = {
+        token: data.token,
+        email: data.email,
+        nombreCompleto: data.nombreCompleto,
+        rol: data.rol,
+        storeId: data.storeId || 1,
+        storeNombre: data.storeNombre || 'Sede Principal San Isidro'
+      };
+      localStorage.setItem('igav_token', session.token);
+      localStorage.setItem('igav_user', JSON.stringify(session));
+      setPendingActivation(null);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      onLoginSuccess(session);
+      toast.success('Cuenta activada correctamente.');
+      onClose();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo activar la cuenta.';
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -146,6 +197,69 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </button>
             </div>
 
+            {pendingActivation ? (
+              <form onSubmit={handleActivateAccount} className="p-6 space-y-4">
+                <div className="space-y-1 pb-2 border-b border-[var(--border-subtle)]">
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] block">
+                    Activación de Cuenta — Primer Ingreso
+                  </span>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Crea tu contraseña definitiva para activar el acceso de <strong>{pendingActivation.nombreCompleto}</strong>.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
+                    Nueva Contraseña (mínimo 6 caracteres)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
+                    Confirmar Nueva Contraseña
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3 py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                  />
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingActivation(null);
+                      setNewPassword('');
+                      setConfirmNewPassword('');
+                    }}
+                    className="px-4 py-2.5 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)]"
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="flex-1 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-semibold uppercase tracking-wider disabled:opacity-50"
+                  >
+                    {isLoading ? 'Activando...' : 'Activar Cuenta'}
+                  </button>
+                </div>
+              </form>
+            ) : (
             <form onSubmit={handleLogin} className="p-6 space-y-4">
               <div>
                 <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
@@ -200,7 +314,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'gala2026')}
+                    onClick={() => handleQuickFill('gabriel.vendedor@igav.pe', 'admin123')}
                     className="p-2.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-left"
                   >
                     <div className="flex items-center gap-1.5 text-[var(--text-primary)] font-mono font-semibold text-xs">
@@ -223,6 +337,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </button>
               </div>
             </form>
+            )}
           </motion.div>
         </div>
       )}

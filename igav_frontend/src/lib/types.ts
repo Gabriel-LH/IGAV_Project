@@ -63,7 +63,13 @@ export interface User {
   storeId: number;
   storeNombre?: string;
   activo: boolean;
+  mustChangePassword?: boolean;
 }
+
+export type CreateUserInput = Omit<User, 'id'> & {
+  password: string;
+  requirePasswordChange: boolean;
+};
 
 export type TailoringStatus = 'PENDIENTE_MEDICION' | 'EN_TALLER_COSTURA' | 'ENTALLADO_LISTO_ENTREGA';
 

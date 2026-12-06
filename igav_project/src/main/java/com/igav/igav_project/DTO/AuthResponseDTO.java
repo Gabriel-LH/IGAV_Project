@@ -40,5 +40,21 @@ public record AuthResponseDTO(
         String storeNombre,
 
         @Schema(description = "Tiempo de expiración en milisegundos (24 horas)", example = "86400000")
-        long expiresInMs
-) {}
+        long expiresInMs,
+
+        @Schema(description = "Indica si el usuario debe activar su cuenta cambiando la contraseña temporal en el primer ingreso", example = "false")
+        boolean mustChangePassword
+) {
+    public AuthResponseDTO(
+            String token,
+            String tokenType,
+            String email,
+            String nombreCompleto,
+            String rol,
+            Long storeId,
+            String storeNombre,
+            long expiresInMs
+    ) {
+        this(token, tokenType, email, nombreCompleto, rol, storeId, storeNombre, expiresInMs, false);
+    }
+}

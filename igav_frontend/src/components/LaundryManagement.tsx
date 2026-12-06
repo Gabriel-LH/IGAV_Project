@@ -4,11 +4,10 @@ import React from 'react';
 import { Clock, CheckCircle2 } from 'lucide-react';
 import { Garment } from '../lib/types';
 import { formatSize } from '../lib/formatters';
-import { toast } from 'sonner';
 
 interface LaundryManagementProps {
   laundryGarments: Garment[];
-  onReleaseGarment: (garmentId: number) => void;
+  onReleaseGarment: (garmentId: number) => Promise<void>;
 }
 
 export const LaundryManagement: React.FC<LaundryManagementProps> = ({
@@ -99,10 +98,7 @@ export const LaundryManagement: React.FC<LaundryManagementProps> = ({
               </div>
 
               <button
-                onClick={() => {
-                  onReleaseGarment(garment.id);
-                  toast.success(`Prenda "${garment.nombre}" lista. Disponible nuevamente en el catálogo.`);
-                }}
+                onClick={() => onReleaseGarment(garment.id)}
                 className="w-full py-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-sage)] text-[var(--accent-sage)] font-sans-editorial text-xs font-semibold tracking-wider uppercase flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4 stroke-[1.5]" />

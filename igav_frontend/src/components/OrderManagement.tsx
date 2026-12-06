@@ -25,7 +25,7 @@ interface OrderManagementProps {
   initialCustomerId?: number;
   isOpenNewModal: boolean;
   setIsOpenNewModal: (open: boolean) => void;
-  onAddOrder: (order: Order) => void;
+  onAddOrder: (order: Order) => Promise<void>;
   onDownloadPdf?: (order: Order) => void;
   onSendWhatsApp?: (order: Order) => void;
 }
@@ -140,7 +140,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
   const collisionResult = checkDateCollision();
 
-  const handleCreateOrder = (e: React.FormEvent) => {
+  const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (collisionResult.isCollision) {
       toast.error(collisionResult.reason);
@@ -185,8 +185,12 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
       ] : []
     };
 
-    onAddOrder(newOrder);
-    setIsOpenNewModal(false);
+    try {
+      await onAddOrder(newOrder);
+      setIsOpenNewModal(false);
+    } catch {
+      // El error ya es notificado por el componente padre
+    }
   };
 
   return (

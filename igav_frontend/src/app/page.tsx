@@ -18,9 +18,11 @@ import { ContractPdfModal } from '@/components/ContractPdfModal';
 import { WhatsAppNotificationModal } from '@/components/WhatsAppNotificationModal';
 import { LoginScreen, AuthSession } from '@/components/LoginScreen';
 import { 
-  Garment, Customer, Order, Store, User, TailoringRecord, TailoringStatus, 
-  fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders,
-  createUserApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi 
+  Garment, Customer, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
+  fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
+  createUserApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi,
+  createGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
+  createTailoringApi, updateTailoringStatusApi
 } from '@/lib/api';
 import { formatSize } from '@/lib/formatters';
 import { toast } from 'sonner';
@@ -287,17 +289,21 @@ export default function AppHome() {
   const loadBackendData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const gData = await fetchGarmentsByStore(activeStoreId);
-      const cData = await fetchCustomers();
-      const sData = await fetchStores();
-      const uData = await fetchUsers();
-      const oData = await fetchOrders();
+      const [gData, cData, sData, uData, oData, tData] = await Promise.all([
+        fetchGarmentsByStore(activeStoreId),
+        fetchCustomers(),
+        fetchStores(),
+        fetchUsers(),
+        fetchOrders(),
+        fetchTailoringRecords()
+      ]);
 
       if (Array.isArray(gData) && gData.length > 0) setGarments(gData);
       if (Array.isArray(cData) && cData.length > 0) setCustomers(cData);
       if (Array.isArray(sData) && sData.length > 0) setStores(sData);
       if (Array.isArray(uData) && uData.length > 0) setUsers(uData);
-      if (Array.isArray(oData) && oData.length > 0) setOrders(oData);
+      if (Array.isArray(oData)) setOrders(oData);
+      if (Array.isArray(tData)) setTailoringRecords(tData);
 
       toast.success('Datos actualizados correctamente');
     } catch {
@@ -371,56 +377,99 @@ export default function AppHome() {
     return () => window.clearTimeout(timer);
   }, [loadBackendData]);
 
-  const handleAddGarment = (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
-    const created: Garment = {
-      ...newG,
-      id: Date.now(),
-      usosAcumulados: 0,
-      estado: 'DISPONIBLE'
-    };
-    setGarments((prev) => [created, ...prev]);
+  const handleAddGarment = async (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
+    try {
+      const saved = await createGarmentApi(newG, activeStoreId);
+      setGarments((prev) => [saved, ...prev]);
+      toast.success(`La prenda "${saved.nombre}" se guardó correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar la prenda en el servidor.';
+      toast.error(message);
+      throw err;
+    }
   };
 
   const handleAddCustomer = async (newC: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>) => {
-    const saved = await createCustomerApi(newC);
-    setCustomers((prev) => [saved, ...prev]);
-    toast.success(`Cliente "${saved.nombreCompleto}" guardado correctamente.`);
+    try {
+      const saved = await createCustomerApi(newC, activeStoreId);
+      setCustomers((prev) => [saved, ...prev]);
+      toast.success(`Cliente "${saved.nombreCompleto}" guardado correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar el cliente en el servidor.';
+      toast.error(message);
+      throw err;
+    }
   };
 
   const handleAddStore = async (newS: Omit<Store, 'id'>) => {
-    const saved = await createStoreApi(newS);
-    setStores((prev) => [...prev, saved]);
-    toast.success(`Sede "${saved.nombre}" guardada correctamente.`);
+    try {
+      const saved = await createStoreApi(newS);
+      setStores((prev) => [...prev, saved]);
+      toast.success(`Sede "${saved.nombre}" guardada correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar la sede en el servidor.';
+      toast.error(message);
+      throw err;
+    }
   };
 
-  const handleAddUser = async (newU: Omit<User, 'id'>) => {
-    const saved = await createUserApi(newU);
-    setUsers((prev) => [saved, ...prev]);
-    toast.success(`Usuario "${saved.username}" guardado correctamente.`);
+  const handleAddUser = async (newU: CreateUserInput) => {
+    try {
+      const saved = await createUserApi(newU);
+      setUsers((prev) => [saved, ...prev]);
+      toast.success(
+        saved.mustChangePassword
+          ? `Usuario "${saved.username}" creado. Deberá cambiar su contraseña al ingresar.`
+          : `Usuario "${saved.username}" guardado correctamente.`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar el usuario en el servidor.';
+      toast.error(message);
+      throw err;
+    }
   };
 
-  const handleAddTailoringRecord = (newT: Omit<TailoringRecord, 'id'>) => {
-    const created: TailoringRecord = { ...newT, id: Date.now() };
-    setTailoringRecords((prev) => [created, ...prev]);
+  const handleAddTailoringRecord = async (newT: Omit<TailoringRecord, 'id'>) => {
+    try {
+      const saved = await createTailoringApi(newT);
+      setTailoringRecords((prev) => [saved, ...prev]);
+      toast.success(`Ficha de sastrería registrada para ${saved.orderCodigo}.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar la ficha de sastrería.';
+      toast.error(message);
+      throw err;
+    }
   };
 
-  const handleUpdateTailoringStatus = (recordId: number, status: TailoringStatus) => {
-    setTailoringRecords((prev) =>
-      prev.map((r) => (r.id === recordId ? { ...r, estado: status } : r))
-    );
+  const handleUpdateTailoringStatus = async (recordId: number, status: TailoringStatus) => {
+    try {
+      const updated = await updateTailoringStatusApi(recordId, status);
+      setTailoringRecords((prev) =>
+        prev.map((r) => (r.id === recordId ? updated : r))
+      );
+      toast.success(`Estado actualizado a: ${status === 'EN_TALLER_COSTURA' ? 'En Costura' : 'Ajuste Listo para Entrega'}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar el estado de sastrería.';
+      toast.error(message);
+    }
   };
 
   const handleToggleUserStatus = async (userId: number) => {
-    await toggleUserStatusApi(userId);
-    setUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, activo: !u.activo } : u))
-    );
-    toast.info('Estado de usuario actualizado correctamente.');
+    try {
+      const updated = await toggleUserStatusApi(userId);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? updated : u))
+      );
+      toast.info(`Estado de "${updated.username}" actualizado a ${updated.activo ? 'Activo' : 'Suspendido'}.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar el estado del usuario.';
+      toast.error(message);
+    }
   };
 
   const handleAddOrder = async (newOrder: Order) => {
     try {
-      const saved = await createOrderApi(newOrder);
+      const saved = await createOrderApi({ ...newOrder, storeId: newOrder.storeId || activeStoreId });
       setOrders((prev) => [saved, ...prev]);
       const garmentIds = (saved.items || newOrder.items || []).map(i => i.garmentId);
       if (garmentIds.length > 0) {
@@ -446,6 +495,7 @@ export default function AppHome() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Error al registrar la reserva en el sistema.';
       toast.error(message);
+      throw err;
     }
   };
 
@@ -484,22 +534,43 @@ export default function AppHome() {
     }
   };
 
-  const handleReleaseGarment = (garmentId: number) => {
-    setGarments((prev) =>
-      prev.map((g) => (g.id === garmentId ? { ...g, estado: 'DISPONIBLE' } : g))
-    );
+  const handleReleaseGarment = async (garmentId: number) => {
+    try {
+      const updated = await releaseGarmentApi(garmentId);
+      setGarments((prev) =>
+        prev.map((g) => (g.id === garmentId ? updated : g))
+      );
+      toast.success(`Prenda "${updated.nombre}" lista. Disponible nuevamente en el catálogo.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo aprobar la limpieza.';
+      toast.error(message);
+    }
   };
 
-  const handleResetWear = (garmentId: number) => {
-    setGarments((prev) =>
-      prev.map((g) => (g.id === garmentId ? { ...g, usosAcumulados: 0 } : g))
-    );
+  const handleResetWear = async (garmentId: number) => {
+    try {
+      const updated = await resetGarmentWearApi(garmentId);
+      setGarments((prev) =>
+        prev.map((g) => (g.id === garmentId ? updated : g))
+      );
+      toast.success(`Contador de usos de "${updated.nombre}" reiniciado tras revisión.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo reiniciar el contador de usos.';
+      toast.error(message);
+    }
   };
 
-  const handleRetireGarment = (garmentId: number) => {
-    setGarments((prev) =>
-      prev.map((g) => (g.id === garmentId ? { ...g, estado: 'DADO_DE_BAJA' } : g))
-    );
+  const handleRetireGarment = async (garmentId: number) => {
+    try {
+      const updated = await retireGarmentApi(garmentId);
+      setGarments((prev) =>
+        prev.map((g) => (g.id === garmentId ? updated : g))
+      );
+      toast.info(`Prenda "${updated.nombre}" retirada del catálogo.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo retirar la prenda.';
+      toast.error(message);
+    }
   };
 
   
@@ -528,13 +599,19 @@ export default function AppHome() {
   };
 
   const handleCheckoutComplete = async (newOrder: Order, newCustomer?: Customer) => {
-    let orderToSave = newOrder;
-    if (newCustomer) {
-      const savedCust = await createCustomerApi(newCustomer);
-      setCustomers(prev => [savedCust, ...prev]);
-      orderToSave = { ...newOrder, customerId: savedCust.id };
+    try {
+      let orderToSave = { ...newOrder, storeId: newOrder.storeId || activeStoreId };
+      if (newCustomer) {
+        const savedCust = await createCustomerApi(newCustomer, activeStoreId);
+        setCustomers(prev => [savedCust, ...prev]);
+        orderToSave = { ...orderToSave, customerId: savedCust.id };
+      }
+      await handleAddOrder(orderToSave);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo completar el registro del alquiler.';
+      toast.error(message);
+      throw err;
     }
-    await handleAddOrder(orderToSave);
   };
 
   const openReturnForOrder = (orderId?: number) => {

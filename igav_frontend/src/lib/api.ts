@@ -1,9 +1,24 @@
-import { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, OrderItem } from './types';
-export type { Garment, Order, Customer, Store, User, TailoringRecord, ReturnOrderRequest, GarmentStatus, TailoringStatus } from './types';
+import { Garment, Order, Customer, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, OrderItem } from './types';
+export type { Garment, Order, Customer, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, GarmentStatus } from './types';
 
-const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) 
+export const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) 
   ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1` 
   : 'http://localhost:8080/api/v1';
+
+async function extractErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    if (data && typeof data.message === 'string' && data.message.trim()) {
+      return data.message;
+    }
+    if (data && typeof data.error === 'string' && data.error.trim()) {
+      return data.error;
+    }
+  } catch {
+    // ignore JSON parse failures
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
 
 export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
   const headers: Record<string, string> = {
@@ -369,8 +384,13 @@ function normalizeCustomer(raw: unknown): Customer {
     ? String(docObj.numero || '')
     : String(c.numeroDocumento || '');
 
-  const nombresRaw = typeof c.nombres === 'string' ? c.nombres : '';
-  const apellidosRaw = typeof c.apellidos === 'string' ? c.apellidos : '';
+  const npObj = asRecord(c.nombrePersona);
+  const nombresRaw = typeof c.nombres === 'string'
+    ? c.nombres
+    : (npObj && typeof npObj.nombres === 'string' ? npObj.nombres : '');
+  const apellidosRaw = typeof c.apellidos === 'string'
+    ? c.apellidos
+    : (npObj && typeof npObj.apellidos === 'string' ? npObj.apellidos : '');
   const nombreCompleto = (typeof c.nombreCompleto === 'string' && c.nombreCompleto)
     || `${nombresRaw} ${apellidosRaw}`.trim()
     || 'Cliente';
@@ -436,15 +456,20 @@ function normalizeUser(raw: unknown): User {
 
   const storeObj = asRecord(u.store);
   const id = Number(u.id || 0);
+  const resolvedRole = (typeof u.rol === 'string' && u.rol)
+    || (typeof u.uiRole === 'string' && u.uiRole)
+    || (typeof u.globalRole === 'string' && u.globalRole)
+    || 'VENDEDOR';
   return {
     id,
     username: String(u.username || emailStr.split('@')[0] || `user_${id}`),
     nombreCompleto,
     email: emailStr,
-    rol: String(u.globalRole || u.rol || 'VENDEDOR') as User['rol'],
+    rol: resolvedRole as User['rol'],
     storeId: Number(storeObj?.id || u.storeId || 1),
     storeNombre: String(storeObj?.nombreComercial || u.storeNombre || 'Sede Central'),
-    activo: u.statusUser === 'ACTIVO' || u.activo !== false
+    activo: u.statusUser ? u.statusUser === 'ACTIVO' : u.activo !== false,
+    mustChangePassword: u.mustChangePassword === true
   };
 }
 
@@ -498,128 +523,209 @@ export async function fetchTailoringRecords(): Promise<TailoringRecord[]> {
     const res = await fetch(`${API_BASE}/tailoring`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) return data;
+      if (Array.isArray(data)) return data;
     }
   } catch {
-    console.warn('API error');
+    console.warn('API error en tailoring');
   }
   return mockTailoringRecords;
 }
 
 export async function processReturn(request: ReturnOrderRequest): Promise<{ success: boolean; message: string; [key: string]: unknown }> {
-  try {
-    const res = await fetch(`${API_BASE}/orders/return`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(request)
-    });
-    if (res.ok) {
-      return await res.json();
-    }
-  } catch {
-    console.warn('BACKEND0');
+  const res = await fetch(`${API_BASE}/orders/return`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(request)
+  });
+  if (res.ok) {
+    return await res.json();
   }
-  return {
-    success: true,
-    message: 'Devolución procesada correctamente con retención de garantía y bloqueo automático de 24h-48h en tintorería.'
-  };
+  throw new Error(await extractErrorMessage(res, 'No se pudo procesar la devolución'));
 }
 
-export async function createUserApi(user: Omit<User, 'id'>): Promise<User> {
-  try {
-    const res = await fetch(`${API_BASE}/users`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        username: user.username,
-        nombres: user.nombreCompleto.split(' ')[0] || user.nombreCompleto,
-        apellidos: user.nombreCompleto.split(' ').slice(1).join(' ') || 'IGAV',
-        email: user.email,
-        rol: user.rol,
-        storeId: user.storeId,
-        telefono: '+51999888777',
-        tipoDocumento: 'DNI',
-        numeroDocumento: `${Math.floor(10000000 + Math.random() * 90000000)}`
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return normalizeUser(data);
-    }
-  } catch (e) {
-    console.warn('Error registrando usuario en BD', e);
+export async function createUserApi(user: CreateUserInput): Promise<User> {
+  const res = await fetch(`${API_BASE}/users`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      username: user.username,
+      nombres: user.nombreCompleto.split(' ')[0] || user.nombreCompleto,
+      apellidos: user.nombreCompleto.split(' ').slice(1).join(' ') || 'IGAV',
+      email: user.email,
+      rol: user.rol,
+      storeId: user.storeId,
+      telefono: '+51999888777',
+      tipoDocumento: 'DNI',
+      numeroDocumento: `${Math.floor(10000000 + Math.random() * 90000000)}`,
+      password: user.password,
+      requirePasswordChange: user.requirePasswordChange
+    })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeUser(data);
   }
-  return { ...user, id: Date.now() };
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar el usuario en la base de datos'));
 }
 
-export async function toggleUserStatusApi(userId: number): Promise<boolean> {
-  try {
-    const res = await fetch(`${API_BASE}/users/${userId}/toggle-status`, {
-      method: 'PATCH'
-    });
-    return res.ok;
-  } catch (e) {
-    console.warn('Error actualizando estado de usuario en BD', e);
-    return false;
+export async function toggleUserStatusApi(userId: number): Promise<User> {
+  const res = await fetch(`${API_BASE}/users/${userId}/toggle-status`, {
+    method: 'PATCH',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeUser(data);
   }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el estado del usuario'));
 }
 
-export async function createCustomerApi(cust: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>): Promise<Customer> {
-  try {
-    const cleanTel = (cust.telefono || '+51999888777').replace(/[\s\-()]/g, '');
-    const res = await fetch(`${API_BASE}/customers`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        nombres: cust.nombres || cust.nombreCompleto.split(' ')[0] || cust.nombreCompleto,
-        apellidos: cust.apellidos || cust.nombreCompleto.split(' ').slice(1).join(' ') || 'Cliente',
-        tipoDocumento: cust.tipoDocumento || 'DNI',
-        numeroDocumento: cust.numeroDocumento,
-        email: cust.email,
-        telefono: cleanTel.match(/^\+?\d{9,12}$/) ? cleanTel : '+51999888777',
-        direccion: cust.direccion,
-        storeId: 1
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return normalizeCustomer(data);
-    }
-  } catch (e) {
-    console.warn('Error registrando cliente en BD', e);
+export async function activatePasswordApi(
+  token: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<{
+  token: string;
+  email: string;
+  nombreCompleto: string;
+  rol: string;
+  storeId: number;
+  storeNombre: string;
+  mustChangePassword: boolean;
+}> {
+  const res = await fetch(`${API_BASE}/auth/activate-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ currentPassword, newPassword })
+  });
+  if (res.ok) {
+    return await res.json();
   }
-  return {
-    ...cust,
-    id: Date.now(),
-    totalAlquileres: 0,
-    calificacion: 5.0,
-    fechaRegistro: new Date().toISOString().split('T')[0]
-  };
+  throw new Error(await extractErrorMessage(res, 'No se pudo activar la cuenta'));
+}
+
+export async function createCustomerApi(
+  cust: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>,
+  storeId: number = 1
+): Promise<Customer> {
+  const cleanTel = (cust.telefono || '+51999888777').replace(/[\s\-()]/g, '');
+  const res = await fetch(`${API_BASE}/customers`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      nombres: cust.nombres || cust.nombreCompleto.split(' ')[0] || cust.nombreCompleto,
+      apellidos: cust.apellidos || cust.nombreCompleto.split(' ').slice(1).join(' ') || 'Cliente',
+      tipoDocumento: cust.tipoDocumento || 'DNI',
+      numeroDocumento: cust.numeroDocumento,
+      email: cust.email,
+      telefono: cleanTel.match(/^\+?\d{9,12}$/) ? cleanTel : '+51999888777',
+      direccion: cust.direccion,
+      branchId: storeId,
+      storeId
+    })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeCustomer(data);
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar el cliente en la base de datos'));
 }
 
 export async function createStoreApi(store: Omit<Store, 'id'>): Promise<Store> {
-  try {
-    const res = await fetch(`${API_BASE}/stores`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        nombreComercial: store.nombre,
-        razonSocial: `${store.nombre} S.A.C.`,
-        ruc: `2060${Math.floor(1000000 + Math.random() * 9000000)}`,
-        email: `contacto@${store.codigoTenant.toLowerCase()}.pe`,
-        telefono: store.telefono,
-        direccion: store.direccion,
-        ciudad: store.ciudad
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return normalizeStore(data);
-    }
-  } catch (e) {
-    console.warn('Error registrando sede en BD', e);
+  const res = await fetch(`${API_BASE}/stores`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      codigoTenant: store.codigoTenant,
+      nombreComercial: store.nombre,
+      razonSocial: `${store.nombre} S.A.C.`,
+      ruc: `2060${Math.floor(1000000 + Math.random() * 9000000)}`,
+      email: `contacto@${store.codigoTenant.toLowerCase()}.pe`,
+      telefono: store.telefono,
+      direccion: store.direccion,
+      ciudad: store.ciudad
+    })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeStore(data);
   }
-  return { ...store, id: Date.now() };
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar la sede en la base de datos'));
+}
+
+export async function createGarmentApi(
+  garment: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>,
+  storeId: number = 1
+): Promise<Garment> {
+  const res = await fetch(`${API_BASE}/garments`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ ...garment, storeId })
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar la prenda en la base de datos'));
+}
+
+export async function releaseGarmentApi(garmentId: number): Promise<Garment> {
+  const res = await fetch(`${API_BASE}/garments/${garmentId}/release`, {
+    method: 'PATCH',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo aprobar la limpieza de la prenda'));
+}
+
+export async function resetGarmentWearApi(garmentId: number): Promise<Garment> {
+  const res = await fetch(`${API_BASE}/garments/${garmentId}/reset-wear`, {
+    method: 'PATCH',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo reiniciar el contador de usos'));
+}
+
+export async function retireGarmentApi(garmentId: number): Promise<Garment> {
+  const res = await fetch(`${API_BASE}/garments/${garmentId}/retire`, {
+    method: 'PATCH',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo retirar la prenda'));
+}
+
+export async function createTailoringApi(record: Omit<TailoringRecord, 'id'>): Promise<TailoringRecord> {
+  const res = await fetch(`${API_BASE}/tailoring`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(record)
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar la ficha de sastrería'));
+}
+
+export async function updateTailoringStatusApi(recordId: number, estado: TailoringStatus): Promise<TailoringRecord> {
+  const res = await fetch(`${API_BASE}/tailoring/${recordId}/status`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ estado })
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el estado de sastrería'));
 }
 
 export async function fetchOrders(): Promise<Order[]> {

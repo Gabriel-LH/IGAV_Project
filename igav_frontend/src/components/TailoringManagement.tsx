@@ -4,13 +4,12 @@ import React, { useState, useEffect } from 'react';
 import { Ruler, Plus, X, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TailoringRecord, TailoringStatus, Order } from '../lib/types';
-import { toast } from 'sonner';
 
 interface TailoringManagementProps {
   records: TailoringRecord[];
   orders: Order[];
-  onAddRecord: (record: Omit<TailoringRecord, 'id'>) => void;
-  onUpdateStatus: (recordId: number, status: TailoringStatus) => void;
+  onAddRecord: (record: Omit<TailoringRecord, 'id'>) => Promise<void>;
+  onUpdateStatus: (recordId: number, status: TailoringStatus) => Promise<void>;
 }
 
 export const TailoringManagement: React.FC<TailoringManagementProps> = ({
@@ -42,28 +41,31 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
     };
   }, [isModalOpen]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const order = orders.find(o => o.codigoContrato === selectedOrderCodigo) || orders[0];
 
-    onAddRecord({
-      orderCodigo: selectedOrderCodigo,
-      clienteNombre: order?.clienteNombreCompleto || 'Cliente',
-      prendaNombre: order?.items?.[0]?.garmentName || 'Prenda de Gala',
-      prendaSku: order?.items?.[0]?.garmentSku || 'SKU-GAL-001',
-      sastreAsignado,
-      bastaPantalonCm: Number(bastaPantalonCm),
-      cinturaCm: Number(cinturaCm),
-      talleSacoCm: Number(talleSacoCm),
-      largoMangaCm: Number(largoMangaCm),
-      hombroCm: Number(hombroCm),
-      instruccionesSastre,
-      fechaPrueba: new Date().toISOString(),
-      estado: 'EN_TALLER_COSTURA'
-    });
+    try {
+      await onAddRecord({
+        orderCodigo: selectedOrderCodigo,
+        clienteNombre: order?.clienteNombreCompleto || 'Cliente',
+        prendaNombre: order?.items?.[0]?.garmentName || 'Prenda de Gala',
+        prendaSku: order?.items?.[0]?.garmentSku || 'SKU-GAL-001',
+        sastreAsignado,
+        bastaPantalonCm: Number(bastaPantalonCm),
+        cinturaCm: Number(cinturaCm),
+        talleSacoCm: Number(talleSacoCm),
+        largoMangaCm: Number(largoMangaCm),
+        hombroCm: Number(hombroCm),
+        instruccionesSastre,
+        fechaPrueba: new Date().toISOString(),
+        estado: 'EN_TALLER_COSTURA'
+      });
 
-    setIsModalOpen(false);
-    toast.success(`Ficha de Sastrería registrada para el contrato ${selectedOrderCodigo}.`);
+      setIsModalOpen(false);
+    } catch {
+      // El error ya es notificado por el componente padre
+    }
   };
 
   return (
@@ -174,10 +176,9 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
 
               {rec.estado !== 'ENTALLADO_LISTO_ENTREGA' && (
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     const next = rec.estado === 'PENDIENTE_MEDICION' ? 'EN_TALLER_COSTURA' : 'ENTALLADO_LISTO_ENTREGA';
-                    onUpdateStatus(rec.id, next);
-                    toast.success(`Estado actualizado a: ${next === 'EN_TALLER_COSTURA' ? 'En Costura' : 'Ajuste Listo para Entrega'}`);
+                    await onUpdateStatus(rec.id, next);
                   }}
                   className="px-3 py-1.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] text-xs font-mono font-medium uppercase tracking-wider flex items-center gap-1.5"
                 >

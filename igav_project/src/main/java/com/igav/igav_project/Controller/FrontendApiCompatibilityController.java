@@ -8,6 +8,8 @@ import com.igav.igav_project.DTO.RentalResponseDTO;
 import com.igav.igav_project.DTO.RentalReturnItemRequestDTO;
 import com.igav.igav_project.DTO.RentalReturnRequestDTO;
 import com.igav.igav_project.Exception.ResourceNotFoundException;
+import com.igav.igav_project.Model.Entity.Catalog.Brand.Model.Model;
+import com.igav.igav_project.Model.Entity.Catalog.Category.Category;
 import com.igav.igav_project.Model.Entity.Catalog.Product.Product;
 import com.igav.igav_project.Model.Entity.Catalog.Product.ProductVariant.ProductVariant;
 import com.igav.igav_project.Model.Entity.Client.Client;
@@ -15,20 +17,27 @@ import com.igav.igav_project.Model.Entity.Commerce.Rental.Rental;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalItem;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalStatus;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.ReturnCondition;
+import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryCondition;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryItem;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryStatus;
 import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
 import com.igav.igav_project.Model.Entity.Organization.Branch.BranchStatus;
 import com.igav.igav_project.Model.Entity.Organization.Tenant.Tenant;
+import com.igav.igav_project.Model.Entity.Tailoring.TailoringRecordEntity;
 import com.igav.igav_project.Model.Entity.User.User;
 import com.igav.igav_project.Model.Shared.ValueObjects.Address;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.Email;
 import com.igav.igav_project.Model.Shared.ValueObjects.Telefono;
 import com.igav.igav_project.Repository.BranchRepository;
+import com.igav.igav_project.Repository.CategoryRepository;
 import com.igav.igav_project.Repository.ClientRepository;
 import com.igav.igav_project.Repository.InventoryRepository;
+import com.igav.igav_project.Repository.ModelRepository;
+import com.igav.igav_project.Repository.ProductRepository;
+import com.igav.igav_project.Repository.ProductVariantRepository;
 import com.igav.igav_project.Repository.RentalRepository;
+import com.igav.igav_project.Repository.TailoringRecordRepository;
 import com.igav.igav_project.Repository.TenantRepository;
 import com.igav.igav_project.Repository.UserRepository;
 import com.igav.igav_project.Service.RentalResponseMapper;
@@ -67,6 +76,11 @@ public class FrontendApiCompatibilityController {
     private final RentalRepository rentalRepository;
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
+    private final CategoryRepository categoryRepository;
+    private final ModelRepository modelRepository;
+    private final ProductRepository productRepository;
+    private final ProductVariantRepository productVariantRepository;
+    private final TailoringRecordRepository tailoringRecordRepository;
     private final RentalService rentalService;
     private final RentalReturnService rentalReturnService;
     private final RentalResponseMapper rentalResponseMapper;
@@ -78,6 +92,11 @@ public class FrontendApiCompatibilityController {
             RentalRepository rentalRepository,
             ClientRepository clientRepository,
             UserRepository userRepository,
+            CategoryRepository categoryRepository,
+            ModelRepository modelRepository,
+            ProductRepository productRepository,
+            ProductVariantRepository productVariantRepository,
+            TailoringRecordRepository tailoringRecordRepository,
             RentalService rentalService,
             RentalReturnService rentalReturnService,
             RentalResponseMapper rentalResponseMapper
@@ -88,6 +107,11 @@ public class FrontendApiCompatibilityController {
         this.rentalRepository = rentalRepository;
         this.clientRepository = clientRepository;
         this.userRepository = userRepository;
+        this.categoryRepository = categoryRepository;
+        this.modelRepository = modelRepository;
+        this.productRepository = productRepository;
+        this.productVariantRepository = productVariantRepository;
+        this.tailoringRecordRepository = tailoringRecordRepository;
         this.rentalService = rentalService;
         this.rentalReturnService = rentalReturnService;
         this.rentalResponseMapper = rentalResponseMapper;
@@ -158,6 +182,134 @@ public class FrontendApiCompatibilityController {
                 .map(this::toFrontendGarment)
                 .toList();
         return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/garments")
+    @Transactional
+    @Operation(summary = "Registrar prenda de gala (Frontend)", description = "Crea un nuevo producto, variante e item de inventario desde igav_frontend")
+    public ResponseEntity<Map<String, Object>> createGarment(@RequestBody Map<String, Object> body) {
+        String nombre = asString(body.get("nombre"));
+        String codigoUnico = asString(body.get("codigoUnico"));
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la prenda es obligatorio.");
+        }
+        if (codigoUnico == null || codigoUnico.isBlank()) {
+            throw new IllegalArgumentException("El código SKU de la prenda es obligatorio.");
+        }
+        if (inventoryRepository.findBySerialCode(codigoUnico).isPresent()) {
+            throw new IllegalArgumentException("Ya existe una prenda registrada con el código: " + codigoUnico);
+        }
+
+        Tenant tenant = tenantRepository.findAll().stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No existe un Tenant configurado en la plataforma."));
+        Branch branch = branchRepository.findById(resolveBranchId(asLong(body.get("storeId"))))
+                .orElseThrow(() -> new ResourceNotFoundException("Sucursal no encontrada."));
+
+        String requestedCategory = firstNonBlank(asString(body.get("categoryName")), "Vestidos de Gala");
+        Category category = categoryRepository.findAll().stream()
+                .filter(c -> c.getNombre() != null && c.getNombre().equalsIgnoreCase(requestedCategory))
+                .findFirst()
+                .orElseGet(() -> categoryRepository.findAll().stream().findFirst()
+                        .orElseThrow(() -> new ResourceNotFoundException("No existen categorías configuradas en el catálogo.")));
+
+        Model model = modelRepository.findAll().stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No existen modelos configurados en el catálogo."));
+
+        String descripcion = firstNonBlank(asString(body.get("descripcion")), "Prenda de gala disponible para alquiler");
+        String imageUrl = asString(body.get("imageUrl"));
+        List<String> images = (imageUrl != null && !imageUrl.isBlank()) ? List.of(imageUrl) : List.of();
+
+        Product product = Product.builder()
+                .nombre(nombre)
+                .baseSku(codigoUnico)
+                .model(model)
+                .category(category)
+                .description(descripcion)
+                .isSerial(true)
+                .isRent(true)
+                .isSellable(true)
+                .isDeleted(false)
+                .image(images)
+                .build();
+        product = productRepository.save(product);
+
+        String rawTalla = firstNonBlank(asString(body.get("talla")), "M").toUpperCase(Locale.ROOT);
+        String talla = VALID_GARMENT_SIZES.contains(rawTalla) ? rawTalla : "MEDIDA_CUSTOM";
+        String color = firstNonBlank(asString(body.get("color")), "Negro");
+        BigDecimal priceRent = asBigDecimal(body.get("precioAlquiler"), new BigDecimal("250.00"));
+        BigDecimal priceSell = asBigDecimal(body.get("precioVenta"), priceRent.multiply(new BigDecimal("4")));
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("talla", talla);
+        attrs.put("color", color);
+
+        ProductVariant variant = ProductVariant.builder()
+                .tenantId(tenant.getId())
+                .product(product)
+                .variantCode(codigoUnico + "-V1")
+                .barcode(codigoUnico)
+                .attributes(attrs)
+                .priceRent(priceRent)
+                .priceSell(priceSell)
+                .rentUnit("DIA")
+                .isActive(true)
+                .auditMetadata(AuditMetadata.create("SYSTEM"))
+                .build();
+        variant = productVariantRepository.save(variant);
+
+        InventoryItem item = InventoryItem.builder()
+                .tenant(tenant)
+                .serialCode(codigoUnico)
+                .productVariant(variant)
+                .branch(branch)
+                .isForRent(true)
+                .isForSale(priceSell.signum() > 0)
+                .usageCount(0)
+                .lastMaintance(LocalDate.now())
+                .inventoryCondition(InventoryCondition.Nuevo)
+                .inventoryStatus(InventoryStatus.Disponible)
+                .build();
+        item = inventoryRepository.save(item);
+
+        return new ResponseEntity<>(toFrontendGarment(item), HttpStatus.CREATED);
+    }
+
+    @PatchMapping("/garments/{id}/release")
+    @Transactional
+    @Operation(summary = "Liberar prenda de lavandería", description = "Marca una prenda como DISPONIBLE tras limpieza")
+    public ResponseEntity<Map<String, Object>> releaseGarment(@PathVariable Long id) {
+        InventoryItem item = inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda no encontrada con ID: " + id));
+        item.setInventoryStatus(InventoryStatus.Disponible);
+        item.setAvailableAt(null);
+        InventoryItem saved = inventoryRepository.save(item);
+        return ResponseEntity.ok(toFrontendGarment(saved));
+    }
+
+    @PatchMapping("/garments/{id}/reset-wear")
+    @Transactional
+    @Operation(summary = "Restablecer contador de desgaste", description = "Reinicia el contador de usos y habilita la prenda")
+    public ResponseEntity<Map<String, Object>> resetGarmentWear(@PathVariable Long id) {
+        InventoryItem item = inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda no encontrada con ID: " + id));
+        item.setUsageCount(0);
+        item.setLastMaintance(LocalDate.now());
+        if (item.getInventoryStatus() == InventoryStatus.EnMantenimiento || item.getInventoryStatus() == InventoryStatus.EnLavanderia) {
+            item.setInventoryStatus(InventoryStatus.Disponible);
+        }
+        InventoryItem saved = inventoryRepository.save(item);
+        return ResponseEntity.ok(toFrontendGarment(saved));
+    }
+
+    @PatchMapping("/garments/{id}/retire")
+    @Transactional
+    @Operation(summary = "Retirar prenda del catálogo", description = "Marca la prenda como DADO_DE_BAJA")
+    public ResponseEntity<Map<String, Object>> retireGarment(@PathVariable Long id) {
+        InventoryItem item = inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda no encontrada con ID: " + id));
+        item.setInventoryStatus(InventoryStatus.Retirado);
+        InventoryItem saved = inventoryRepository.save(item);
+        return ResponseEntity.ok(toFrontendGarment(saved));
     }
 
     @GetMapping("/orders")
@@ -276,9 +428,55 @@ public class FrontendApiCompatibilityController {
     }
 
     @GetMapping("/tailoring")
+    @Transactional(readOnly = true)
     @Operation(summary = "Listar registros de sastreria (Frontend)", description = "Retorna registros de taller/sastreria activos")
-    public ResponseEntity<List<Map<String, Object>>> getTailoringRecords() {
-        return ResponseEntity.ok(List.of());
+    public ResponseEntity<List<TailoringRecordEntity>> getTailoringRecords() {
+        return ResponseEntity.ok(tailoringRecordRepository.findAllByOrderByIdDesc());
+    }
+
+    @PostMapping("/tailoring")
+    @Transactional
+    @Operation(summary = "Registrar ficha de sastrería", description = "Crea una ficha de entallado y ajustes en base de datos")
+    public ResponseEntity<TailoringRecordEntity> createTailoringRecord(@RequestBody Map<String, Object> body) {
+        String orderCodigo = firstNonBlank(asString(body.get("orderCodigo")), "ORD-MANUAL");
+        String clienteNombre = firstNonBlank(asString(body.get("clienteNombre")), "Cliente");
+        String prendaNombre = firstNonBlank(asString(body.get("prendaNombre")), "Prenda de Gala");
+        String prendaSku = firstNonBlank(asString(body.get("prendaSku")), "SKU-GAL");
+        String sastreAsignado = firstNonBlank(asString(body.get("sastreAsignado")), "Sastre Principal");
+        String instrucciones = firstNonBlank(asString(body.get("instruccionesSastre")), "Ajuste estándar");
+        String fechaPrueba = firstNonBlank(asString(body.get("fechaPrueba")), LocalDateTime.now().toString());
+        String estado = firstNonBlank(asString(body.get("estado")), "PENDIENTE_MEDICION");
+
+        TailoringRecordEntity entity = TailoringRecordEntity.builder()
+                .orderCodigo(orderCodigo)
+                .clienteNombre(clienteNombre)
+                .prendaNombre(prendaNombre)
+                .prendaSku(prendaSku)
+                .sastreAsignado(sastreAsignado)
+                .bastaPantalonCm(asDouble(body.get("bastaPantalonCm")))
+                .cinturaCm(asDouble(body.get("cinturaCm")))
+                .talleSacoCm(asDouble(body.get("talleSacoCm")))
+                .largoMangaCm(asDouble(body.get("largoMangaCm")))
+                .hombroCm(asDouble(body.get("hombroCm")))
+                .instruccionesSastre(instrucciones)
+                .fechaPrueba(fechaPrueba)
+                .estado(estado)
+                .build();
+        return new ResponseEntity<>(tailoringRecordRepository.save(entity), HttpStatus.CREATED);
+    }
+
+    @PatchMapping("/tailoring/{id}/status")
+    @Transactional
+    @Operation(summary = "Actualizar estado de sastrería", description = "Actualiza el estado de la ficha de sastrería")
+    public ResponseEntity<TailoringRecordEntity> updateTailoringStatus(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        TailoringRecordEntity entity = tailoringRecordRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ficha de sastrería no encontrada con ID: " + id));
+        String nuevoEstado = firstNonBlank(asString(body.get("estado")), "ENTALLADO_LISTO_ENTREGA");
+        entity.setEstado(nuevoEstado);
+        return ResponseEntity.ok(tailoringRecordRepository.save(entity));
     }
 
     private Map<String, Object> toFrontendStore(Branch branch) {
@@ -511,6 +709,20 @@ public class FrontendApiCompatibilityController {
             return new BigDecimal(String.valueOf(val).trim());
         } catch (Exception ex) {
             return fallback;
+        }
+    }
+
+    private double asDouble(Object val) {
+        if (val == null) {
+            return 0.0;
+        }
+        if (val instanceof Number n) {
+            return n.doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(val).trim());
+        } catch (Exception ex) {
+            return 0.0;
         }
     }
 
