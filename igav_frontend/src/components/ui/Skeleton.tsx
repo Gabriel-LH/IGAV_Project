@@ -361,7 +361,7 @@ export const AppShellSkeleton: React.FC = () => (
     role="status"
     aria-busy="true"
     aria-label="Iniciando aplicación I.G.A.V."
-    className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col"
+    className="min-h-dvh bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col"
   >
     {/* Navbar Skeleton */}
     <header className="sticky top-0 z-40 w-full bg-[var(--surface-card)] border-b border-[var(--border-subtle)]">

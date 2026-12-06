@@ -63,6 +63,7 @@ class ExcelReportServiceTest {
             assertEquals("Contratos de Alquiler IGAV", sheet.getSheetName());
             assertEquals("IGAV SaaS - Reporte General de Contratos de Alquiler y Liquidaciones",
                     sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("Código Contrato", sheet.getRow(2).getCell(2).getStringCellValue());
         }
     }
 }

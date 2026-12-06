@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Cinzel, Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -32,9 +32,25 @@ const plusJakarta = Plus_Jakarta_Sans({
   weight: ["300", "400", "500", "600", "700"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F6F4EE" },
+    { media: "(prefers-color-scheme: dark)", color: "#121110" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: "I.G.A.V. — Sistema de Alquiler de Trajes y Vestidos de Gala",
   description: "Plataforma integral de alquiler de vestidos de gala, ternos, sastrería a medida y control de lavandería.",
+  appleWebApp: {
+    capable: true,
+    title: "I.G.A.V. Gala",
+    statusBarStyle: "black-translucent",
+  },
   icons: {
     icon: [
       { url: "/igav-icon.svg?v=2", type: "image/svg+xml" },

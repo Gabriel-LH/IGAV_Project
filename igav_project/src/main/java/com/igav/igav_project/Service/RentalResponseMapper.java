@@ -66,10 +66,14 @@ public class RentalResponseMapper {
         return new RentalResponseDTO(
                 rental.getId(),
                 "ALQ-%06d".formatted(rental.getId()),
-                client.getId(),
-                client.getNombrePersona().nombreCompleto(),
-                rental.getBranch().getId(),
-                rental.getOperation().getOperationType().name(),
+                client != null ? client.getId() : null,
+                (client != null && client.getNombrePersona() != null)
+                        ? client.getNombrePersona().nombreCompleto()
+                        : "Cliente IGAV",
+                rental.getBranch() != null ? rental.getBranch().getId() : null,
+                (rental.getOperation() != null && rental.getOperation().getOperationType() != null)
+                        ? rental.getOperation().getOperationType().name()
+                        : "ALQUILER",
                 rental.getOutDate(),
                 rental.getExpectedReturnDate(),
                 rental.getActualReturnDate(),

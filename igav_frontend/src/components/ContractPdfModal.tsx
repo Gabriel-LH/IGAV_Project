@@ -71,7 +71,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
             className="relative w-full max-w-4xl bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-lg)] overflow-hidden my-8"
           >
             {/* Barra de Acciones Superior (Adaptativa Día / Noche, Oculta al imprimir) */}
-            <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] print:hidden">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 border border-[var(--accent-gold)]/40 bg-[var(--surface-card)] flex items-center justify-center text-[var(--accent-gold-text)]">
                   <Sparkles className="w-4 h-4" />
@@ -120,7 +120,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
             {/* DOCUMENTO IMPRIMIBLE (Formato A4 Oficial Papel Editorial) */}
             <div
               ref={printAreaRef}
-              className="p-8 md:p-12 bg-[var(--paper-bg)] text-[var(--paper-ink)] font-sans print:p-0 print:m-0 printable-contract-stage max-h-[78vh] overflow-y-auto print:max-h-none print:overflow-visible"
+              className="p-4 sm:p-8 md:p-12 bg-[var(--paper-bg)] text-[var(--paper-ink)] font-sans print:p-0 print:m-0 printable-contract-stage max-h-[80dvh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible"
               id="printable-contract"
             >
               {/* Encabezado Membretado */}
@@ -189,33 +189,35 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                 <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[11px] mb-3">
                   3. Prendas de Gala Alquiladas
                 </h4>
-                <table className="w-full text-xs text-left border-collapse border border-[var(--paper-border)]">
-                  <thead>
-                    <tr className="bg-[var(--paper-ink)] text-[var(--paper-bg)] font-mono uppercase text-[10px] tracking-wider">
-                      <th className="py-2.5 px-3">Código</th>
-                      <th className="py-2.5 px-3">Nombre de la Prenda</th>
-                      <th className="py-2.5 px-3">Modalidad</th>
-                      <th className="py-2.5 px-3 text-right">Alquiler</th>
-                      <th className="py-2.5 px-3 text-right">Garantía</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--paper-border)]">
-                    {(order.items || []).map((item, idx) => (
-                      <tr key={idx}>
-                        <td className="py-3 px-3 font-mono font-bold text-[var(--paper-ink)]">{item.garmentSku}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-semibold text-[var(--paper-ink)] block">{item.garmentName}</span>
-                          <span className="text-[11px] text-[var(--paper-muted)]">Ajuste temporal de bastas y lavado a vapor incluidos</span>
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[11px]">{item.tipoItem}</td>
-                        <td className="py-3 px-3 text-right font-mono font-semibold">S/. {item.precioAplicado.toFixed(2)}</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold">
-                          S/. {item.garantiaAplicada.toFixed(2)}
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-xs text-left border-collapse border border-[var(--paper-border)]">
+                    <thead>
+                      <tr className="bg-[var(--paper-ink)] text-[var(--paper-bg)] font-mono uppercase text-[10px] tracking-wider">
+                        <th className="py-2.5 px-3">Código</th>
+                        <th className="py-2.5 px-3">Nombre de la Prenda</th>
+                        <th className="py-2.5 px-3">Modalidad</th>
+                        <th className="py-2.5 px-3 text-right">Alquiler</th>
+                        <th className="py-2.5 px-3 text-right">Garantía</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--paper-border)]">
+                      {(order.items || []).map((item, idx) => (
+                        <tr key={idx}>
+                          <td className="py-3 px-3 font-mono font-bold text-[var(--paper-ink)]">{item.garmentSku}</td>
+                          <td className="py-3 px-3">
+                            <span className="font-semibold text-[var(--paper-ink)] block">{item.garmentName}</span>
+                            <span className="text-[11px] text-[var(--paper-muted)]">Ajuste temporal de bastas y lavado a vapor incluidos</span>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[11px]">{item.tipoItem}</td>
+                          <td className="py-3 px-3 text-right font-mono font-semibold">S/. {item.precioAplicado.toFixed(2)}</td>
+                          <td className="py-3 px-3 text-right font-mono font-bold">
+                            S/. {item.garantiaAplicada.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {/* Resumen Financiero y Depósito en Garantía */}

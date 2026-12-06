@@ -77,7 +77,7 @@ public class ExcelReportService {
             String[] headers = {
                     "ID Contrato",
                     "Cliente",
-                    "Doc. Identidad",
+                    "Código Contrato",
                     "Sucursal ID",
                     "Fecha Salida",
                     "Fecha Devolucion",

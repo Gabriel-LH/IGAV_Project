@@ -121,7 +121,7 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
             animate={{ transform: 'scale(1)', opacity: 1 }}
             exit={{ transform: 'scale(0.96)', opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-xl p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative max-h-[90vh] overflow-y-auto"
+            className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-xl p-5 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative max-h-[90dvh] overflow-y-auto overscroll-contain"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">

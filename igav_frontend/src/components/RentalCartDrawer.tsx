@@ -300,10 +300,10 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
             animate={{ transform: 'translateX(0%)' }}
             exit={{ transform: 'translateX(100%)' }}
             transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
-            className="relative w-full max-w-lg bg-[var(--surface-card)] border-l border-[var(--border-subtle)] shadow-[var(--shadow-lg)] flex flex-col h-full z-10 text-[var(--text-primary)]"
+            className="relative w-full max-w-lg bg-[var(--surface-card)] border-l border-[var(--border-subtle)] shadow-[var(--shadow-lg)] flex flex-col h-dvh z-10 text-[var(--text-primary)]"
           >
             {/* Drawer Header */}
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-between">
+            <div className="px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-between">
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 border border-[var(--accent-gold)]/50 bg-[var(--surface-card)] text-[var(--accent-gold-text)] flex items-center justify-center shrink-0">
                   <ShoppingBag className="w-4 h-4 stroke-[1.5]" />
@@ -334,7 +334,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
             </div>
 
             {/* Scrollable Form Body */}
-            <form onSubmit={handleCompleteOrder} className="flex-1 overflow-y-auto p-5 space-y-6">
+            <form onSubmit={handleCompleteOrder} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-6">
               {/* STEP 1: Garment List */}
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
@@ -500,6 +500,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                         </select>
                         <input
                           type="text"
+                          inputMode={newTipoDoc === 'DNI' || newTipoDoc === 'RUC' ? 'numeric' : 'text'}
                           placeholder={newTipoDoc === 'RUC' ? '20601234567' : '71234567'}
                           value={newNumDoc}
                           onChange={(e) => handleQuickDocChange(e.target.value)}
@@ -531,7 +532,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                         className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] ${isLookingUpDoc ? 'skeleton-shimmer' : 'bg-[var(--surface-card)]'}`}
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
                           Teléfono Móvil
@@ -567,7 +568,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   <Calendar className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
                   <span>3. Fechas de Alquiler</span>
                 </h4>
-                <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
                       Fecha de Entrega
@@ -607,7 +608,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   <span>4. Método de Pago</span>
                 </h4>
 
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   {paymentOptions.map((opt) => {
                     const Icon = opt.icon;
                     const isSelected = paymentMethod === opt.id;
@@ -661,7 +662,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
               </div>
 
               {/* Submit Checkout Button */}
-              <div className="pt-1 pb-2">
+              <div className="pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <button
                   type="submit"
                   disabled={cart.length === 0 || isInvalidDates}

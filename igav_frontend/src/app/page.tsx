@@ -663,7 +663,7 @@ export default function AppHome() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col transition-colors duration-300">
+    <div className="min-h-dvh bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col transition-colors duration-300">
       
 
       <Navbar
@@ -694,9 +694,20 @@ export default function AppHome() {
           userRole={currentRole}
           isMobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
+          onOpenMobile={() => setIsMobileMenuOpen(true)}
+          currentStore={currentStore.nombre}
+          userSession={userSession}
+          onOpenChangePassword={() => {
+            setIsMobileMenuOpen(false);
+            setIsChangePasswordOpen(true);
+          }}
+          onLogout={() => {
+            setIsMobileMenuOpen(false);
+            handleLogout();
+          }}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0 w-full relative">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-24 md:pb-8 overflow-y-auto min-w-0 w-full relative">
           {showBackgroundRevalidating && (
             <div className="absolute top-0 left-0 right-0 h-0.5 skeleton-shimmer z-10" aria-hidden="true" />
           )}

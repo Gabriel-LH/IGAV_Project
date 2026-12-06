@@ -89,86 +89,86 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       </section>
 
       {/* Haute Couture Metrics Bar */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Garments */}
-        <div className="editorial-card p-5 relative overflow-hidden group">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
+        <div className="editorial-card p-3.5 sm:p-5 relative overflow-hidden group">
+          <div className="flex justify-between items-start gap-2">
+            <div className="space-y-1 min-w-0">
+              <span className="text-[10px] font-mono tracking-[0.14em] sm:tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
                 Catálogo Total
               </span>
-              <h3 className="font-serif-editorial text-3xl text-[var(--text-primary)] font-light">
+              <h3 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
                 {totalGarments}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial flex items-center gap-1.5 pt-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-sage)] inline-block" />
-                <span>Prendas registradas</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-sage)] inline-block shrink-0" />
+                <span className="truncate">Prendas registradas</span>
               </p>
             </div>
-            <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-gold-text)] group-hover:border-[var(--accent-gold)] transition-colors">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-gold-text)] group-hover:border-[var(--accent-gold)] transition-colors shrink-0">
               <Shirt className="w-4 h-4 stroke-[1.5]" />
             </div>
           </div>
         </div>
 
         {/* Active Rentals */}
-        <div className="editorial-card p-5 relative overflow-hidden group">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
+        <div className="editorial-card p-3.5 sm:p-5 relative overflow-hidden group">
+          <div className="flex justify-between items-start gap-2">
+            <div className="space-y-1 min-w-0">
+              <span className="text-[10px] font-mono tracking-[0.14em] sm:tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
                 Prendas Alquiladas
               </span>
-              <h3 className="font-serif-editorial text-3xl text-[var(--accent-gold-text)] font-light">
+              <h3 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--accent-gold-text)] font-light">
                 {activeRentals}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial flex items-center gap-1.5 pt-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)] inline-block" />
-                <span>Actualmente con clientes</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-gold)] inline-block shrink-0" />
+                <span className="truncate">Con clientes</span>
               </p>
             </div>
-            <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-gold-text)] group-hover:border-[var(--accent-gold)] transition-colors">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-gold-text)] group-hover:border-[var(--accent-gold)] transition-colors shrink-0">
               <CalendarCheck className="w-4 h-4 stroke-[1.5]" />
             </div>
           </div>
         </div>
 
         {/* Regenerating in Laundry */}
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-5 relative overflow-hidden transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-burgundy)] group">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
+        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-3.5 sm:p-5 relative overflow-hidden transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-burgundy)] group">
+          <div className="flex justify-between items-start gap-2">
+            <div className="space-y-1 min-w-0">
+              <span className="text-[10px] font-mono tracking-[0.14em] sm:tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
                 En Lavandería
               </span>
-              <h3 className="font-serif-editorial text-3xl text-[var(--text-primary)] font-light">
+              <h3 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--text-primary)] font-light">
                 {inLaundry}
               </h3>
               <p className="text-[11px] text-[var(--accent-burgundy)] font-sans-editorial flex items-center gap-1.5 pt-1">
-                <Clock className="w-3 h-3 stroke-[1.5]" />
-                <span>Limpieza de 24 a 48 horas</span>
+                <Clock className="w-3 h-3 stroke-[1.5] shrink-0" />
+                <span className="truncate">24 a 48 horas</span>
               </p>
             </div>
-            <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-burgundy)] group-hover:border-[var(--accent-burgundy)] transition-colors">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-burgundy)] group-hover:border-[var(--accent-burgundy)] transition-colors shrink-0">
               <Feather className="w-4 h-4 stroke-[1.5]" />
             </div>
           </div>
         </div>
 
         {/* Custody Guarantee Held */}
-        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-5 relative overflow-hidden transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-sage)] group">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
+        <div className="bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-sm)] p-3.5 sm:p-5 relative overflow-hidden transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-sage)] group">
+          <div className="flex justify-between items-start gap-2">
+            <div className="space-y-1 min-w-0">
+              <span className="text-[10px] font-mono tracking-[0.14em] sm:tracking-[0.18em] uppercase text-[var(--text-tertiary)] block">
                 Garantías Retenidas
               </span>
-              <h3 className="font-serif-editorial text-3xl text-[var(--accent-sage)] font-light">
+              <h3 className="font-serif-editorial text-2xl sm:text-3xl text-[var(--accent-sage)] font-light truncate">
                 S/ {totalDepositHeld.toFixed(2)}
               </h3>
               <p className="text-[11px] text-[var(--text-secondary)] font-sans-editorial flex items-center gap-1.5 pt-1">
-                <ShieldCheck className="w-3 h-3 stroke-[1.5] text-[var(--accent-sage)]" />
-                <span>Depósitos vigentes</span>
+                <ShieldCheck className="w-3 h-3 stroke-[1.5] text-[var(--accent-sage)] shrink-0" />
+                <span className="truncate">Depósitos vigentes</span>
               </p>
             </div>
-            <div className="w-10 h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-sage)] group-hover:border-[var(--accent-sage)] transition-colors">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-secondary)] group-hover:text-[var(--accent-sage)] group-hover:border-[var(--accent-sage)] transition-colors shrink-0">
               <Coins className="w-4 h-4 stroke-[1.5]" />
             </div>
           </div>
@@ -204,7 +204,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: Featured Garments Curatorial View */}
         <section className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-[var(--accent-gold-text)] stroke-[1.5]" />
               <h3 className="font-serif-editorial text-lg text-[var(--text-primary)]">
@@ -283,7 +283,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
         {/* Right Column: Upcoming Gala Contracts & Returns */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
             <div className="flex items-center gap-2">
               <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)] stroke-[1.5]" />
               <h3 className="font-serif-editorial text-lg text-[var(--text-primary)]">

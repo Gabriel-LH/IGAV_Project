@@ -199,10 +199,10 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
             animate={{ opacity: 1, transform: 'scale(1)' }}
             exit={{ opacity: 0, transform: 'scale(0.96)' }}
             transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            className="relative w-full max-w-2xl bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-lg)] overflow-hidden my-8 text-[var(--text-primary)]"
+            className="relative w-full max-w-2xl bg-[var(--surface-card)] border border-[var(--border-subtle)] shadow-[var(--shadow-lg)] overflow-y-auto overscroll-contain max-h-[90dvh] my-4 sm:my-8 text-[var(--text-primary)]"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 border border-[var(--accent-sage)]/40 bg-[var(--accent-sage-light)] flex items-center justify-center text-[var(--accent-sage)]">
                   <MessageSquare className="w-4 h-4" />
@@ -232,7 +232,7 @@ export const WhatsAppNotificationModal: React.FC<WhatsAppNotificationModalProps>
               </button>
             </div>
 
-            <div className="p-6 space-y-6">
+            <div className="p-4 sm:p-6 space-y-6">
               {/* Selector de Plantilla */}
               <div>
                 <label className="block text-[10px] font-mono text-[var(--text-secondary)] uppercase tracking-[0.18em] mb-2.5">

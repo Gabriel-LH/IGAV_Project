@@ -103,7 +103,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
             key={rec.id}
             className="editorial-card p-6 space-y-5"
           >
-            <div className="flex items-start justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--accent-gold-text)] px-2 py-0.5 border border-[var(--accent-gold)]/45 bg-[var(--accent-gold-light)] inline-block font-semibold">
                   {rec.orderCodigo}
@@ -134,7 +134,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
                 <span>Especificaciones de Medida (cm)</span>
               </div>
 
-              <div className="grid grid-cols-5 gap-2 text-center">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
                 <div className="p-2 border border-[var(--border-subtle)] bg-[var(--surface-card)]">
                   <span className="text-[9px] font-mono uppercase text-[var(--text-tertiary)] block">Basta</span>
                   <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">{rec.bastaPantalonCm || '—'}</span>
@@ -169,7 +169,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
             </div>
 
             {/* Action Progression */}
-            <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
+            <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[11px] font-sans-editorial text-[var(--text-tertiary)]">
                 Responsable: <span className="text-[var(--text-primary)] font-medium">{rec.sastreAsignado}</span>
               </span>
@@ -194,13 +194,13 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
       {/* New Tailoring Ticket Modal */}
       <AnimatePresence>
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, transform: 'scale(0.96)' }}
               animate={{ opacity: 1, transform: 'scale(1)' }}
               exit={{ opacity: 0, transform: 'scale(0.96)' }}
               transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative"
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-5 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative max-h-[90dvh] overflow-y-auto overscroll-contain"
             >
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
@@ -251,7 +251,7 @@ export const TailoringManagement: React.FC<TailoringManagementProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   <div className="space-y-1">
                     <label className="text-[9px] font-mono uppercase text-[var(--text-tertiary)] block text-center">Basta (cm)</label>
                     <input

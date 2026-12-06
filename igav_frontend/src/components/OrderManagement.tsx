@@ -236,7 +236,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
       {/* Orders List Table */}
       <div className="border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-sm)] overflow-hidden">
-        <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-between">
+        <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CalendarCheck className="w-4 h-4 text-[var(--accent-gold-text)]" />
             <h3 className="font-serif-editorial text-lg italic text-[var(--text-primary)]">
@@ -248,7 +248,97 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="md:hidden divide-y divide-[var(--border-subtle)]">
+          {orders.length === 0 ? (
+            <div className="p-8 text-center text-[var(--text-secondary)] font-serif-editorial text-lg italic">
+              No hay alquileres o reservas registrados en este momento.
+            </div>
+          ) : (
+            orders.map((order) => {
+              const item = order.items?.[0];
+              return (
+                <div key={order.id} className="p-4 space-y-3 bg-[var(--surface-card)]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-xs font-bold text-[var(--accent-gold-text)] tracking-wider block">
+                        {order.codigoContrato}
+                      </span>
+                      <p className="font-sans-editorial text-sm font-medium text-[var(--text-primary)] truncate mt-0.5">
+                        {order.clienteNombreCompleto}
+                      </p>
+                      {order.clienteDocumento && (
+                        <span className="text-[10px] text-[var(--text-tertiary)] font-mono">
+                          Doc: {order.clienteDocumento}
+                        </span>
+                      )}
+                    </div>
+                    <span className={`shrink-0 px-2 py-0.5 text-[9px] uppercase tracking-wider font-mono border ${
+                      order.estado === 'CONFIRMADA'
+                        ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
+                        : isActiveRentalOrder(order.estado)
+                        ? 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/45'
+                        : order.estado === 'DEVUELTO_PENDIENTE_TINTORERIA'
+                        ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/45'
+                        : 'bg-transparent text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                    }`}>
+                      {formatOrderStatus(order.estado)}
+                    </span>
+                  </div>
+
+                  <p className="font-serif-editorial italic text-sm text-[var(--text-secondary)] truncate">
+                    {item?.garmentName || 'Prenda de Gala'}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 p-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[11px] font-mono">
+                    <div>
+                      <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">Entrega</span>
+                      <span className="text-[var(--text-primary)]">
+                        {new Date(order.fechaEntregaAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">Devolución</span>
+                      <span className="text-[var(--text-primary)]">
+                        {new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">Alquiler</span>
+                      <span className="font-semibold text-[var(--text-primary)]">S/ {order.subtotal.toFixed(2)}</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">Garantía</span>
+                      <span className="font-semibold text-[var(--accent-sage)]">S/ {order.montoGarantiaTotal.toFixed(2)}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onDownloadPdf?.(order)}
+                      className="h-10 px-3 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] bg-[var(--surface-elevated)] text-[11px] font-mono uppercase tracking-wider flex items-center justify-center gap-1.5"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                      <span>Contrato PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSendWhatsApp?.(order)}
+                      className="h-10 px-3 border border-[var(--accent-sage)]/40 text-[var(--accent-sage)] bg-[var(--accent-sage-light)] text-[11px] font-mono uppercase tracking-wider flex items-center justify-center gap-1.5"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] uppercase font-mono text-[9px] tracking-[0.18em]">
@@ -350,7 +440,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
               animate={{ transform: 'scale(1)', opacity: 1 }}
               exit={{ transform: 'scale(0.96)', opacity: 0 }}
               transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-2xl p-6 relative max-h-[92vh] overflow-y-auto space-y-6 shadow-[var(--shadow-lg)]"
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-2xl p-4 sm:p-6 relative max-h-[90dvh] overflow-y-auto overscroll-contain space-y-6 shadow-[var(--shadow-lg)]"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
@@ -417,7 +507,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
 
                 {/* Calendar Section */}
                 <div className="border border-[var(--border-subtle)] p-4 bg-[var(--surface-elevated)] space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Calendar className="w-4 h-4 text-[var(--accent-gold-text)]" />
                       <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-primary)] font-medium">
@@ -429,7 +519,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)] mb-1">
                         Fecha de Entrega *
@@ -478,7 +568,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                     Nuestro equipo de sastrería realizará un ajuste temporal sin dañar la prenda original.
                   </p>
 
-                  <div className="grid grid-cols-4 gap-2 pt-1 text-[11px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
                     <div>
                       <label className="block text-[9px] uppercase tracking-wider text-[var(--text-secondary)] mb-0.5">Busto (cm)</label>
                       <input

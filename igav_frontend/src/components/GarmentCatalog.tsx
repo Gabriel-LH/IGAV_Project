@@ -181,7 +181,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
 
         {/* Narrative Filters Bar */}
         <div className="mt-6 pt-4 border-t border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none touch-pan-x">
             <span className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)] mr-2 flex items-center gap-1 shrink-0">
               <Compass className="w-3 h-3 text-[var(--accent-gold-text)]" /> Ocasión:
             </span>
@@ -215,7 +215,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
           />
         </div>
 
-        <div className="flex items-center gap-1 w-full sm:w-auto overflow-x-auto">
+        <div className="flex items-center gap-1 w-full sm:w-auto overflow-x-auto scrollbar-none touch-pan-x pb-1 sm:pb-0">
           <span className="text-[10px] uppercase tracking-[0.16em] text-[var(--text-tertiary)] mr-1 shrink-0">Disponibilidad:</span>
           {[
             { id: 'ALL', label: 'Todas' },
@@ -330,7 +330,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               animate={{ transform: 'scale(1)', opacity: 1 }}
               exit={{ transform: 'scale(0.96)', opacity: 0 }}
               transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-xl p-6 relative max-h-[90vh] overflow-y-auto space-y-6 shadow-[var(--shadow-lg)]"
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-xl p-4 sm:p-6 relative max-h-[90dvh] overflow-y-auto overscroll-contain space-y-6 shadow-[var(--shadow-lg)]"
             >
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
@@ -351,7 +351,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
               </div>
 
               <form onSubmit={handleSubmitNewGarment} className="space-y-4 text-xs font-mono">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
                       Código *
@@ -396,7 +396,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
                       Color
@@ -428,7 +428,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
                       Precio Alquiler (S/)
@@ -464,7 +464,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({ garments, onAddG
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
                       Horas en Lavandería

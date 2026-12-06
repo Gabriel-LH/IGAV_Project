@@ -15,6 +15,7 @@ igav_frontend/.turbo/
 
 # Java / Maven artifacts
 igav_project/target/
+igav_project/bin/
 igav_project/logs/
 backups/
 igav_project/backups/

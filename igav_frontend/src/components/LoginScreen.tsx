@@ -178,7 +178,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const passwordsMatch = confirmNewPassword.length > 0 && newPassword === confirmNewPassword;
 
   return (
-    <div className="min-h-screen w-full lg:grid lg:grid-cols-12 bg-[var(--bg-main)] text-[var(--text-primary)] transition-[background-color,color] duration-200">
+    <div className="min-h-dvh w-full lg:grid lg:grid-cols-12 bg-[var(--bg-main)] text-[var(--text-primary)] transition-[background-color,color] duration-200">
       {/* Left Editorial Showcase Column (Desktop) */}
       <aside className="hidden lg:flex lg:col-span-7 relative overflow-hidden bg-[#141312] text-[#F6F4EE] flex-col justify-between p-12 xl:p-16">
         {/* Full-bleed gala photograph */}
@@ -274,7 +274,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       </aside>
 
       {/* Right Authentication Panel */}
-      <main className="lg:col-span-5 min-h-screen flex flex-col justify-between bg-[var(--bg-main)] text-[var(--text-primary)] px-6 py-6 sm:px-10 sm:py-8 lg:px-12 xl:px-16 relative">
+      <main className="lg:col-span-5 min-h-dvh flex flex-col justify-between bg-[var(--bg-main)] text-[var(--text-primary)] px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-10 sm:py-8 lg:px-12 xl:px-16 relative">
         {/* Top Utility Row */}
         <div className="flex items-center justify-between lg:justify-end gap-4">
           <div className="flex lg:hidden items-center gap-3">
@@ -527,6 +527,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                         id="login-username"
                         type="text"
                         autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        enterKeyHint="next"
                         autoFocus
                         required
                         value={username}
@@ -553,6 +556,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                         id="login-password"
                         type={showPassword ? 'text' : 'password'}
                         autoComplete="current-password"
+                        enterKeyHint="done"
                         required
                         value={password}
                         onKeyUp={handlePasswordKeyState}

@@ -106,7 +106,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             animate={{ opacity: 1, transform: 'scale(1)' }}
             exit={{ opacity: 0, transform: 'scale(0.96)' }}
             transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-            className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-6 sm:p-7 space-y-5 shadow-[var(--shadow-lg)] relative"
+            className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-5 sm:p-7 space-y-5 shadow-[var(--shadow-lg)] relative max-h-[90dvh] overflow-y-auto overscroll-contain"
           >
             <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
               <div className="flex items-center gap-3">

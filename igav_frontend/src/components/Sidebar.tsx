@@ -14,7 +14,11 @@ import {
   Shield,
   Scissors,
   Crown,
-  MessageSquare
+  MessageSquare,
+  Menu,
+  KeyRound,
+  LogOut,
+  Store
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatRole } from '../lib/formatters';
@@ -32,6 +36,15 @@ interface SidebarProps {
   userRole?: string;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
+  onOpenMobile?: () => void;
+  currentStore?: string;
+  userSession?: {
+    nombreCompleto: string;
+    email: string;
+    rol: string;
+  } | null;
+  onOpenChangePassword?: () => void;
+  onLogout?: () => void;
 }
 
 export const roleAccessMap: Record<string, TabType[]> = {
@@ -53,7 +66,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   tailoringCount,
   userRole = 'SUPER_ADMIN',
   isMobileOpen = false,
-  onCloseMobile
+  onCloseMobile,
+  onOpenMobile,
+  currentStore,
+  userSession,
+  onOpenChangePassword,
+  onLogout
 }) => {
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -61,7 +79,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (e.key === 'Escape') onCloseMobile?.();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
   }, [isMobileOpen, onCloseMobile]);
 
   const allMenuItems = [
@@ -145,7 +167,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* 1. Desktop Sidebar */}
-      <aside className="w-64 shrink-0 bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between hidden md:flex sticky top-[57px] sm:top-[61px] h-[calc(100vh-57px)] sm:h-[calc(100vh-61px)] self-start overflow-y-auto z-30 transition-[background-color,border-color] duration-200">
+      <aside className="w-64 shrink-0 bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-4 flex flex-col justify-between hidden md:flex sticky top-[57px] sm:top-[61px] h-[calc(100dvh-57px)] sm:h-[calc(100dvh-61px)] self-start overflow-y-auto overscroll-contain z-30 transition-[background-color,border-color] duration-200">
         <div className="space-y-6">
           {/* Role Badge Indicator */}
           <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center justify-between">
@@ -232,7 +254,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               animate={{ transform: 'translateX(0%)' }}
               exit={{ transform: 'translateX(-100%)' }}
               transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
-              className="relative w-72 max-w-[85vw] bg-[var(--surface-card)] border-r border-[var(--border-subtle)] p-5 flex flex-col justify-between h-full z-10 shadow-[var(--shadow-lg)] overflow-y-auto"
+              className="relative w-72 max-w-[85vw] bg-[var(--surface-card)] border-r border-[var(--border-subtle)] px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col justify-between h-dvh z-10 shadow-[var(--shadow-lg)] overflow-y-auto overscroll-contain"
             >
               <div className="space-y-6">
                 {/* Header with Close */}
@@ -303,19 +325,115 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               </div>
 
-              {/* Footer Mobile Branding */}
-              <div className="pt-4 border-t border-[var(--border-subtle)] space-y-1">
-                <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
-                  I.G.A.V. — Lima, Perú
-                </p>
-                <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
-                  Alquiler de Gala y Sastrería
-                </p>
+              {/* Footer Mobile Branding & Session Actions */}
+              <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
+                {currentStore && (
+                  <div className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] flex items-center gap-2">
+                    <Store className="w-3.5 h-3.5 text-[var(--accent-gold-text)] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="block text-[8px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">Sede Activa</span>
+                      <span className="block text-[11px] font-mono text-[var(--text-primary)] truncate">{currentStore}</span>
+                    </div>
+                  </div>
+                )}
+
+                {userSession && (
+                  <div className="space-y-2">
+                    <div className="px-1">
+                      <p className="font-serif-editorial italic text-sm text-[var(--text-primary)] truncate">
+                        {userSession.nombreCompleto}
+                      </p>
+                      <p className="text-[10px] font-mono text-[var(--text-secondary)] truncate">
+                        {userSession.email}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {onOpenChangePassword && (
+                        <button
+                          type="button"
+                          onClick={onOpenChangePassword}
+                          className="h-9 px-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[10px] font-mono uppercase tracking-wider text-[var(--text-primary)] flex items-center justify-center gap-1.5"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                          <span>Clave</span>
+                        </button>
+                      )}
+                      {onLogout && (
+                        <button
+                          type="button"
+                          onClick={onLogout}
+                          className="h-9 px-2.5 bg-[var(--surface-elevated)] border border-[var(--accent-burgundy)]/40 text-[10px] font-mono uppercase tracking-wider text-[var(--accent-burgundy)] flex items-center justify-center gap-1.5"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Salir</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[var(--border-subtle)]/70 space-y-0.5">
+                  <p className="text-[9px] uppercase tracking-[0.2em] font-mono text-[var(--text-tertiary)]">
+                    I.G.A.V. — Lima, Perú
+                  </p>
+                  <p className="font-serif-editorial text-xs italic text-[var(--text-secondary)]">
+                    Alquiler de Gala y Sastrería
+                  </p>
+                </div>
               </div>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
+
+      {/* 3. Mobile Native Bottom Tab Bar */}
+      <nav
+        aria-label="Navegación rápida móvil"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--glass-bg)] backdrop-blur-md border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-4 h-16">
+          {menuItems.slice(0, 3).map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`relative flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
+                  isActive ? 'text-[var(--accent-gold-text)]' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 inset-x-4 h-0.5 bg-[var(--accent-gold)]" aria-hidden="true" />
+                )}
+                <div className="relative">
+                  <Icon className="w-4 h-4" />
+                  {item.badge !== null && (
+                    <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 flex items-center justify-center text-[8px] font-mono font-bold bg-[var(--accent-gold)] text-[var(--ink-on-gold)]">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[9px] font-mono uppercase tracking-wider truncate max-w-full">
+                  {item.label.split(' ')[0]}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onOpenMobile?.()}
+            className={`relative flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
+              isMobileOpen ? 'text-[var(--accent-gold-text)]' : 'text-[var(--text-secondary)]'
+            }`}
+            aria-label="Abrir menú completo"
+          >
+            <Menu className="w-4 h-4" />
+            <span className="text-[9px] font-mono uppercase tracking-wider">Menú</span>
+          </button>
+        </div>
+      </nav>
     </>
   );
 };

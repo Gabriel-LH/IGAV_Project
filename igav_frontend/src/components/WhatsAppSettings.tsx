@@ -285,7 +285,7 @@ export const WhatsAppSettings: React.FC = () => {
 
           {isConnected ? (
             <div className="space-y-5">
-              <div className="p-4 bg-[var(--accent-sage-light)] border border-[var(--accent-sage)]/30 flex items-center justify-between gap-4">
+              <div className="p-4 bg-[var(--accent-sage-light)] border border-[var(--accent-sage)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <CheckCircle2 className="w-5 h-5 text-[var(--accent-sage)] shrink-0" />
                   <div>
@@ -378,7 +378,7 @@ export const WhatsAppSettings: React.FC = () => {
                       <img
                         src={status.qrDataUrl}
                         alt="Código QR para vincular WhatsApp IGAV"
-                        className="w-56 h-56 object-contain"
+                        className="w-48 h-48 sm:w-56 sm:h-56 max-w-full object-contain"
                       />
                       <span className="mt-2 text-[10px] font-mono text-[#5C564F]">
                         WhatsApp → Dispositivos vinculados → Vincular dispositivo
@@ -409,7 +409,7 @@ export const WhatsAppSettings: React.FC = () => {
                     <label className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1.5">
                       Número WhatsApp de la Tienda (Perú: 9 dígitos o +51...)
                     </label>
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="tel"
                         required

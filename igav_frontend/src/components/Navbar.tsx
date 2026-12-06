@@ -49,15 +49,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[var(--glass-bg)] backdrop-blur-md border-b border-[var(--border-subtle)] transition-[background-color,border-color] duration-200">
-      <div className="w-full px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 w-full bg-[var(--glass-bg)] backdrop-blur-md border-b border-[var(--border-subtle)] pt-[env(safe-area-inset-top)] transition-[background-color,border-color] duration-200">
+      <div className="w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand / Logo */}
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 sm:flex-initial">
           {/* Mobile Navigation Toggle Button */}
           {onToggleMobileMenu && (
             <button
+              type="button"
               onClick={onToggleMobileMenu}
-              className="md:hidden h-9 w-9 flex items-center justify-center border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-gold)]"
+              className="md:hidden h-10 w-10 shrink-0 flex items-center justify-center border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-gold)]"
               aria-label="Abrir menú"
               title="Abrir menú"
             >
@@ -71,27 +72,28 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="w-9 h-9 border border-[var(--accent-gold)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--accent-gold-text)] font-cinzel text-base tracking-widest shrink-0 font-bold">
             IG
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-cinzel text-sm sm:text-base font-bold tracking-[0.16em] text-[var(--text-primary)]">
-                I.G.A.V. <span className="font-serif-editorial italic font-normal text-[var(--accent-gold-text)] text-lg">Gala</span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="font-cinzel text-sm sm:text-base font-bold tracking-[0.14em] sm:tracking-[0.16em] text-[var(--text-primary)] truncate">
+                I.G.A.V. <span className="font-serif-editorial italic font-normal text-[var(--accent-gold-text)] text-base sm:text-lg">Gala</span>
               </h1>
-              <span className="hidden sm:inline-flex px-2 py-0.5 text-[9px] uppercase tracking-[0.2em] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/40">
+              <span className="hidden lg:inline-flex px-2 py-0.5 text-[9px] uppercase tracking-[0.2em] font-mono bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/40 shrink-0">
                 Gestión de Alquiler
               </span>
             </div>
-            <p className="text-[10px] text-[var(--text-secondary)] font-mono tracking-wider leading-tight">
+            <p className="hidden sm:block text-[10px] text-[var(--text-secondary)] font-mono tracking-wider leading-tight truncate">
               Sistema de Alquiler de Trajes, Vestidos y Sastrería
             </p>
           </div>
         </div>
 
         {/* Right: Controls & Profile */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* Shopping Cart Drawer Trigger Button (Salón Privado) */}
           <button
+            type="button"
             onClick={onOpenCart}
-            className={`h-8 px-3 border flex items-center gap-2 text-[11px] font-mono tracking-wider uppercase ${
+            className={`h-9 sm:h-8 px-2.5 sm:px-3 border flex items-center gap-1.5 sm:gap-2 text-[11px] font-mono tracking-wider uppercase shrink-0 ${
               cartCount > 0
                 ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] border-[var(--accent-gold)] font-semibold shadow-sm'
                 : 'bg-transparent text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--accent-gold)]'
@@ -121,8 +123,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Theme Switcher Button */}
           {mounted && (
             <button
+              type="button"
               onClick={toggleTheme}
-              className="h-8 px-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-primary)]"
+              className="h-9 sm:h-8 px-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-primary)] shrink-0"
               title={theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
               aria-label={theme === 'dark' ? 'Activar Modo Claro' : 'Activar Modo Oscuro'}
             >
@@ -142,17 +145,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Refresh Button */}
           <button
+            type="button"
             onClick={onRefresh}
-            className="w-8 h-8 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0"
+            className="w-9 h-9 sm:w-8 sm:h-8 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0"
             title="Actualizar datos"
             aria-label="Actualizar datos"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[var(--accent-gold-text)]' : ''}`} />
           </button>
 
-          {/* User Session Profile Button */}
+          {/* User Session Profile Button (Desktop; mobile uses Drawer footer) */}
           {userSession ? (
-            <div className="flex items-center gap-2 pl-2 border-l border-[var(--border-subtle)]">
+            <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-[var(--border-subtle)]">
               <div className="hidden sm:flex flex-col text-right">
                 <span className="text-xs font-serif-editorial italic font-medium text-[var(--text-primary)] leading-tight">{userSession.nombreCompleto}</span>
                 <span className="text-[9px] font-mono text-[var(--accent-gold-text)] uppercase tracking-wider">{formatRole(userSession.rol)}</span>
