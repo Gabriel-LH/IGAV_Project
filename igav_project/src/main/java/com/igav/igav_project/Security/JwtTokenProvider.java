@@ -8,6 +8,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.Date;
@@ -94,7 +95,9 @@ public class JwtTokenProvider {
 
             String dataToSign = parts[0] + "." + parts[1];
             String expectedSignature = signHmacSha256(dataToSign, secretKey);
-            if (!expectedSignature.equals(parts[2])) {
+            if (!MessageDigest.isEqual(
+                    expectedSignature.getBytes(StandardCharsets.UTF_8),
+                    parts[2].getBytes(StandardCharsets.UTF_8))) {
                 return false;
             }
 

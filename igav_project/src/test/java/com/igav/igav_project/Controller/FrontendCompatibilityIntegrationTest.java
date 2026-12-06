@@ -2,6 +2,8 @@ package com.igav.igav_project.Controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.igav.igav_project.Security.JwtTokenProvider;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,11 +19,12 @@ import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@DisplayName("Pruebas de Integracion - Compatibilidad Endpoints Frontend IGAV y Manejo 404")
+@DisplayName("Pruebas de Integracion - Compatibilidad Endpoints Frontend IGAV, RBAC y Seguridad")
 class FrontendCompatibilityIntegrationTest {
 
     @Autowired
@@ -30,34 +33,52 @@ class FrontendCompatibilityIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    private String adminToken;
+    private String sellerToken;
+
+    @BeforeEach
+    void setUpTokens() {
+        adminToken = "Bearer " + jwtTokenProvider.generateToken("admin.saas@igav.pe", "SUPER_ADMIN", 1L, "Admin SaaS");
+        sellerToken = "Bearer " + jwtTokenProvider.generateToken("gabriel.vendedor@igav.pe", "VENDEDOR", 1L, "Gabriel Vendedor");
+    }
+
     @Test
-    @DisplayName("Debe exponer tiendas, prendas, clientes, usuarios y sastreria desde DataSeeder")
+    @DisplayName("Debe exponer tiendas, prendas, clientes, usuarios, sastreria y conteos con JWT válido")
     void servesSeededDataOnFrontendEndpoints() throws Exception {
-        mockMvc.perform(get("/api/v1/stores"))
+        mockMvc.perform(get("/api/v1/stores").header("Authorization", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))))
                 .andExpect(jsonPath("$[0].codigoTenant", notNullValue()))
                 .andExpect(jsonPath("$[0].nombre", notNullValue()));
 
-        mockMvc.perform(get("/api/v1/garments/store/1"))
+        mockMvc.perform(get("/api/v1/garments/store/1").header("Authorization", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(5))))
                 .andExpect(jsonPath("$[0].codigoUnico", startsWith("SKU-GAL-")))
                 .andExpect(jsonPath("$[0].estado", is("DISPONIBLE")));
 
-        mockMvc.perform(get("/api/v1/customers"))
+        mockMvc.perform(get("/api/v1/customers").header("Authorization", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))));
 
-        mockMvc.perform(get("/api/v1/users"))
+        mockMvc.perform(get("/api/v1/users").header("Authorization", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))));
 
-        mockMvc.perform(get("/api/v1/orders"))
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", adminToken))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/tailoring"))
+        mockMvc.perform(get("/api/v1/tailoring").header("Authorization", adminToken))
                 .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/dashboard/counts").header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.garmentsCount", greaterThanOrEqualTo(5)))
+                .andExpect(jsonPath("$.customersCount", greaterThanOrEqualTo(3)))
+                .andExpect(jsonPath("$.usersCount", greaterThanOrEqualTo(3)));
     }
 
     @Test
@@ -87,6 +108,7 @@ class FrontendCompatibilityIntegrationTest {
                 """.formatted(delivery.toString(), expectedReturn.toString());
 
         MvcResult createdResult = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", sellerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(orderJson))
                 .andExpect(status().isCreated())
@@ -98,7 +120,7 @@ class FrontendCompatibilityIntegrationTest {
         JsonNode createdNode = objectMapper.readTree(createdResult.getResponse().getContentAsString());
         long orderId = createdNode.get("id").asLong();
 
-        mockMvc.perform(get("/api/v1/orders"))
+        mockMvc.perform(get("/api/v1/orders").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + orderId + ")].codigoContrato", hasSize(1)));
 
@@ -112,6 +134,7 @@ class FrontendCompatibilityIntegrationTest {
                 """.formatted(orderId);
 
         mockMvc.perform(post("/api/v1/orders/return")
+                        .header("Authorization", sellerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(returnJson))
                 .andExpect(status().isOk())
@@ -120,15 +143,25 @@ class FrontendCompatibilityIntegrationTest {
     }
 
     @Test
-    @DisplayName("Debe devolver HTTP 404 Not Found y no 500 para rutas inexistentes")
+    @DisplayName("Debe devolver HTTP 404 Not Found con JWT válido para rutas inexistentes y 401 sin token")
     void returns404InsteadOf500ForMissingRoutes() throws Exception {
-        mockMvc.perform(get("/api/v1/ruta-que-no-existe"))
+        mockMvc.perform(get("/api/v1/ruta-que-no-existe")
+                        .header("Authorization", adminToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status", is(404)));
+
+        mockMvc.perform(get("/api/v1/users")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/customers")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/orders")).andExpect(status().isUnauthorized());
+
+        // RBAC: VENDEDOR no puede gestionar usuarios
+        mockMvc.perform(get("/api/v1/users").header("Authorization", sellerToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status", is(403)));
     }
 
     @Test
-    @DisplayName("Debe crear usuario con contraseña, requerir activación en primer ingreso y validar credenciales")
+    @DisplayName("Debe crear, editar, restablecer contraseña y activar usuario, bloqueando fuerza bruta con 429")
     void createsUserAndEnforcesFirstLoginActivation() throws Exception {
         String createUserJson = """
                 {
@@ -143,12 +176,43 @@ class FrontendCompatibilityIntegrationTest {
                 }
                 """;
 
-        mockMvc.perform(post("/api/v1/users")
+        MvcResult createUserRes = mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createUserJson))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username", is("elena.sastre")))
                 .andExpect(jsonPath("$.rol", is("VENDEDOR")))
+                .andExpect(jsonPath("$.mustChangePassword", is(true)))
+                .andReturn();
+
+        long createdUserId = objectMapper.readTree(createUserRes.getResponse().getContentAsString()).get("id").asLong();
+
+        // Editar perfil de usuario desde Maestro de Usuarios
+        String updateUserJson = """
+                {
+                  "username": "elena.sastre",
+                  "nombres": "Elena Maria",
+                  "apellidos": "Quispe Rojas",
+                  "email": "elena.quispe@igav.pe",
+                  "rol": "ADMIN_TIENDA",
+                  "storeId": 2
+                }
+                """;
+        mockMvc.perform(put("/api/v1/users/" + createdUserId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateUserJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombreCompleto", is("Elena Maria Quispe Rojas")))
+                .andExpect(jsonPath("$.rol", is("ADMIN_TIENDA")));
+
+        // Restablecer contraseña desde Maestro de Usuarios
+        mockMvc.perform(patch("/api/v1/users/" + createdUserId + "/password")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newPassword\":\"ResetClave2026!\",\"requirePasswordChange\":true}"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mustChangePassword", is(true)));
 
         // Login con contraseña incorrecta debe retornar 401
@@ -157,10 +221,10 @@ class FrontendCompatibilityIntegrationTest {
                         .content("{\"username\":\"elena.sastre\",\"password\":\"Incorrecta123\"}"))
                 .andExpect(status().isUnauthorized());
 
-        // Login con contraseña temporal debe retornar mustChangePassword = true y token JWT
+        // Login con contraseña restablecida debe retornar mustChangePassword = true y token JWT
         MvcResult loginRes = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"elena.sastre\",\"password\":\"TempPass2026!\"}"))
+                        .content("{\"username\":\"elena.sastre\",\"password\":\"ResetClave2026!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mustChangePassword", is(true)))
                 .andExpect(jsonPath("$.token", notNullValue()))
@@ -172,7 +236,7 @@ class FrontendCompatibilityIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/activate-password")
                         .header("Authorization", "Bearer " + tempToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"TempPass2026!\",\"newPassword\":\"NuevaClave2026!\"}"))
+                        .content("{\"currentPassword\":\"ResetClave2026!\",\"newPassword\":\"NuevaClave2026!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mustChangePassword", is(false)))
                 .andExpect(jsonPath("$.token", notNullValue()));
@@ -180,7 +244,7 @@ class FrontendCompatibilityIntegrationTest {
         // Login con contraseña temporal antigua ahora debe fallar (401)
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"elena.quispe@igav.pe\",\"password\":\"TempPass2026!\"}"))
+                        .content("{\"username\":\"elena.quispe@igav.pe\",\"password\":\"ResetClave2026!\"}"))
                 .andExpect(status().isUnauthorized());
 
         // Login con nueva contraseña debe responder mustChangePassword = false
@@ -189,7 +253,7 @@ class FrontendCompatibilityIntegrationTest {
                         .content("{\"username\":\"elena.quispe@igav.pe\",\"password\":\"NuevaClave2026!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mustChangePassword", is(false)))
-                .andExpect(jsonPath("$.rol", is("VENDEDOR")))
+                .andExpect(jsonPath("$.rol", is("ADMIN_TIENDA")))
                 .andReturn();
 
         String activeToken = objectMapper.readTree(finalLoginRes.getResponse().getContentAsString()).get("token").asText();
@@ -213,6 +277,18 @@ class FrontendCompatibilityIntegrationTest {
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer fake-token"))
                 .andExpect(status().isUnauthorized());
+
+        // Rate limiting anti-fuerza bruta: 5 intentos fallidos -> 6to retorna HTTP 429
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"atacante.bruteforce@igav.pe\",\"password\":\"malpass" + i + "\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"atacante.bruteforce@igav.pe\",\"password\":\"otra\"}"))
+                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -233,6 +309,7 @@ class FrontendCompatibilityIntegrationTest {
                 }
                 """;
         MvcResult garmentRes = mockMvc.perform(post("/api/v1/garments")
+                        .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(garmentJson))
                 .andExpect(status().isCreated())
@@ -241,19 +318,19 @@ class FrontendCompatibilityIntegrationTest {
                 .andReturn();
         long garmentId = objectMapper.readTree(garmentRes.getResponse().getContentAsString()).get("id").asLong();
 
-        mockMvc.perform(get("/api/v1/garments/store/1"))
+        mockMvc.perform(get("/api/v1/garments/store/1").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + garmentId + ")].codigoUnico", hasSize(1)));
 
-        mockMvc.perform(patch("/api/v1/garments/" + garmentId + "/release"))
+        mockMvc.perform(patch("/api/v1/garments/" + garmentId + "/release").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado", is("DISPONIBLE")));
 
-        mockMvc.perform(patch("/api/v1/garments/" + garmentId + "/reset-wear"))
+        mockMvc.perform(patch("/api/v1/garments/" + garmentId + "/reset-wear").header("Authorization", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.usosAcumulados", is(0)));
 
-        mockMvc.perform(patch("/api/v1/garments/" + garmentId + "/retire"))
+        mockMvc.perform(patch("/api/v1/garments/" + garmentId + "/retire").header("Authorization", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado", is("DADO_DE_BAJA")));
 
@@ -271,15 +348,16 @@ class FrontendCompatibilityIntegrationTest {
                 }
                 """;
         mockMvc.perform(post("/api/v1/customers")
+                        .header("Authorization", sellerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(customerJson))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(get("/api/v1/customers"))
+        mockMvc.perform(get("/api/v1/customers").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.documentoIdentidad.numero == '74859612')]", hasSize(1)));
 
-        // 3. Sede
+        // 3. Sede (adminToken requerido)
         String storeJson = """
                 {
                   "codigoTenant": "TENANT-009-MIRA",
@@ -290,12 +368,13 @@ class FrontendCompatibilityIntegrationTest {
                 }
                 """;
         mockMvc.perform(post("/api/v1/stores")
+                        .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(storeJson))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.nombre", is("Sede Prueba Miraflores")));
 
-        mockMvc.perform(get("/api/v1/stores"))
+        mockMvc.perform(get("/api/v1/stores").header("Authorization", sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.nombre == 'Sede Prueba Miraflores')]", hasSize(1)));
 
@@ -318,6 +397,7 @@ class FrontendCompatibilityIntegrationTest {
                 }
                 """;
         MvcResult tailRes = mockMvc.perform(post("/api/v1/tailoring")
+                        .header("Authorization", sellerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(tailoringJson))
                 .andExpect(status().isCreated())
@@ -326,6 +406,7 @@ class FrontendCompatibilityIntegrationTest {
         long tailId = objectMapper.readTree(tailRes.getResponse().getContentAsString()).get("id").asLong();
 
         mockMvc.perform(patch("/api/v1/tailoring/" + tailId + "/status")
+                        .header("Authorization", sellerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"estado\":\"ENTALLADO_LISTO_ENTREGA\"}"))
                 .andExpect(status().isOk())

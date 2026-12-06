@@ -53,6 +53,13 @@ public class SecurityConfig {
                 .authenticationEntryPoint((request, response, authException) ->
                     response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
                         "No autorizado: se requiere token Bearer JWT valido"))
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(
+                        "{\"status\":403,\"error\":\"Forbidden\",\"message\":\"No tienes permisos suficientes para realizar esta acción.\"}"
+                    );
+                })
             )
             .authorizeHttpRequests(auth -> auth
                 // Rutas públicas de Swagger / OpenAPI
@@ -68,28 +75,21 @@ public class SecurityConfig {
                     "/actuator/info",
                     "/actuator/prometheus",
                     "/actuator/metrics/**",
+                    "/api/v1/monitoring/summary",
                     "/h2-console/**"
                 ).permitAll()
                 // Rutas de autenticación
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 // Métodos preflight de CORS
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                // El reporte contiene datos personales de clientes.
-                .requestMatchers(HttpMethod.GET, "/api/v1/customers/report.xlsx").authenticated()
-                // Permitir lectura general para catálogo y tiendas
-                .requestMatchers(HttpMethod.GET, "/api/v1/**").permitAll()
-                // Operaciones de negocio protegidas
-                .requestMatchers(HttpMethod.POST, "/api/v1/orders/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/customers/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/garments/**").permitAll()
-                .requestMatchers(HttpMethod.PATCH, "/api/v1/garments/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/tailoring/**").permitAll()
-                .requestMatchers(HttpMethod.PATCH, "/api/v1/tailoring/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/users/**").permitAll()
-                .requestMatchers(HttpMethod.PATCH, "/api/v1/users/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/stores/**").permitAll()
-                .anyRequest().permitAll() // TODO: Cambiar a authenticated() después de pruebas
-                //.anyRequest().authenticated()
+                // Control de acceso basado en roles (RBAC)
+                .requestMatchers("/api/v1/users/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS", "ADMIN_TIENDA")
+                .requestMatchers(HttpMethod.POST, "/api/v1/stores/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/stores/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/stores/**").hasAnyRole("SUPER_ADMIN", "ADMIN_SAAS")
+                // Todo lo demás requiere token JWT válido
+                .requestMatchers("/api/v1/**").authenticated()
+                .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

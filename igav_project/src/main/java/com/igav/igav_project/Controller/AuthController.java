@@ -9,10 +9,12 @@ import com.igav.igav_project.Model.Entity.User.User;
 import com.igav.igav_project.Monitoring.IgavMetricsService;
 import com.igav.igav_project.Repository.UserRepository;
 import com.igav.igav_project.Security.JwtTokenProvider;
+import com.igav.igav_project.Security.LoginAttemptService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -38,14 +41,21 @@ public class AuthController {
     private final UserRepository userRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptService loginAttemptService;
 
     @Autowired(required = false)
     private IgavMetricsService metricsService;
 
-    public AuthController(UserRepository userRepository, JwtTokenProvider jwtTokenProvider, PasswordEncoder passwordEncoder) {
+    public AuthController(
+            UserRepository userRepository,
+            JwtTokenProvider jwtTokenProvider,
+            PasswordEncoder passwordEncoder,
+            LoginAttemptService loginAttemptService
+    ) {
         this.userRepository = userRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.passwordEncoder = passwordEncoder;
+        this.loginAttemptService = loginAttemptService;
     }
 
     /**
@@ -60,9 +70,10 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Autenticación exitosa y token generado"),
             @ApiResponse(responseCode = "401", description = "Credenciales incorrectas o usuario inexistente"),
-            @ApiResponse(responseCode = "403", description = "Usuario suspendido o inactivo")
+            @ApiResponse(responseCode = "403", description = "Usuario suspendido o inactivo"),
+            @ApiResponse(responseCode = "429", description = "Cuenta bloqueada temporalmente por demasiados intentos fallidos")
     })
-    public ResponseEntity<?> login(@RequestBody LoginRequestDTO request) {
+    public ResponseEntity<?> login(@RequestBody LoginRequestDTO request, HttpServletRequest httpRequest) {
         String usernameOrEmail = request.username() != null ? request.username().trim() : "";
         String password = request.password() != null ? request.password().trim() : "";
 
@@ -73,6 +84,17 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
                     "error", "Credenciales incompletas",
                     "message", "Debe ingresar usuario/email y contraseña"
+            ));
+        }
+
+        String attemptKey = resolveClientIp(httpRequest) + ":" + usernameOrEmail.toLowerCase(Locale.ROOT);
+        if (loginAttemptService.isBlocked(attemptKey)) {
+            if (metricsService != null) {
+                metricsService.recordAuthAttempt(false);
+            }
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of(
+                    "error", "Bloqueo temporal por seguridad",
+                    "message", "Demasiados intentos fallidos. Por seguridad, espera 15 minutos antes de volver a intentar."
             ));
         }
 
@@ -97,6 +119,7 @@ public class AuthController {
 
             if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()
                     || !passwordEncoder.matches(password, user.getPasswordHash())) {
+                loginAttemptService.recordFailure(attemptKey);
                 if (metricsService != null) {
                     metricsService.recordAuthAttempt(false);
                 }
@@ -106,6 +129,7 @@ public class AuthController {
                 ));
             }
 
+            loginAttemptService.recordSuccess(attemptKey);
             AuthResponseDTO response = buildAuthResponse(user);
             if (metricsService != null) {
                 metricsService.recordAuthAttempt(true);
@@ -113,6 +137,7 @@ public class AuthController {
             return ResponseEntity.ok(response);
         }
 
+        loginAttemptService.recordFailure(attemptKey);
         if (metricsService != null) {
             metricsService.recordAuthAttempt(false);
         }
@@ -120,6 +145,17 @@ public class AuthController {
                 "error", "Acceso denegado",
                 "message", "Usuario o contraseña inválidos."
         ));
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        if (request == null) {
+            return "unknown";
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 
     /**

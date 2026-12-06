@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useSyncExternalStore } from 'react';
-import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, Menu, X } from 'lucide-react';
+import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, Menu, X, KeyRound } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { formatRole } from '../lib/formatters';
 
@@ -23,6 +23,7 @@ interface NavbarProps {
   userSession?: AuthSession | null;
   onOpenLogin?: () => void;
   onLogout?: () => void;
+  onOpenChangePassword?: () => void;
   isMobileMenuOpen?: boolean;
   onToggleMobileMenu?: () => void;
 }
@@ -36,6 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   userSession,
   onOpenLogin,
   onLogout,
+  onOpenChangePassword,
   isMobileMenuOpen,
   onToggleMobileMenu
 }) => {
@@ -155,6 +157,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="text-xs font-serif-editorial italic font-medium text-[var(--text-primary)] leading-tight">{userSession.nombreCompleto}</span>
                 <span className="text-[9px] font-mono text-[var(--accent-gold-text)] uppercase tracking-wider">{formatRole(userSession.rol)}</span>
               </div>
+              {onOpenChangePassword && (
+                <button
+                  onClick={onOpenChangePassword}
+                  className="w-8 h-8 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] flex items-center justify-center"
+                  title="Cambiar mi contraseña"
+                  aria-label="Cambiar mi contraseña"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 onClick={onLogout}
                 className="w-8 h-8 border border-[var(--border-subtle)] hover:border-[var(--accent-burgundy)] text-[var(--text-secondary)] hover:text-[var(--accent-burgundy)] flex items-center justify-center"

@@ -5,7 +5,24 @@ export const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUB
   ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1` 
   : 'http://localhost:8080/api/v1';
 
+export interface DashboardCounts {
+  garmentsCount: number;
+  laundryCount: number;
+  rotationAlertCount: number;
+  customersCount: number;
+  usersCount: number;
+  pendingTailoringCount: number;
+  activeOrdersCount: number;
+}
+
+function notifyIfUnauthorized(res: Response): void {
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('igav:unauthorized'));
+  }
+}
+
 async function extractErrorMessage(res: Response, fallback: string): Promise<string> {
+  notifyIfUnauthorized(res);
   try {
     const data = await res.json();
     if (data && typeof data.message === 'string' && data.message.trim()) {
@@ -34,9 +51,23 @@ export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Recor
   return headers;
 }
 
+export async function fetchDashboardCounts(): Promise<DashboardCounts | null> {
+  try {
+    const res = await fetch(`${API_BASE}/dashboard/counts`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch {
+    console.warn('API error en dashboard/counts');
+  }
+  return null;
+}
+
 export async function fetchGarmentsByStore(storeId: number = 1): Promise<Garment[]> {
   try {
     const res = await fetch(`${API_BASE}/garments/store/${storeId}`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) return data;
@@ -166,6 +197,7 @@ function normalizeUser(raw: unknown): User {
 export async function fetchCustomers(): Promise<Customer[]> {
   try {
     const res = await fetch(`${API_BASE}/customers`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -181,6 +213,7 @@ export async function fetchCustomers(): Promise<Customer[]> {
 export async function fetchStores(): Promise<Store[]> {
   try {
     const res = await fetch(`${API_BASE}/stores`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -196,6 +229,7 @@ export async function fetchStores(): Promise<Store[]> {
 export async function fetchUsers(): Promise<User[]> {
   try {
     const res = await fetch(`${API_BASE}/users`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -211,6 +245,7 @@ export async function fetchUsers(): Promise<User[]> {
 export async function fetchTailoringRecords(): Promise<TailoringRecord[]> {
   try {
     const res = await fetch(`${API_BASE}/tailoring`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) return data;
@@ -268,6 +303,51 @@ export async function toggleUserStatusApi(userId: number): Promise<User> {
     return normalizeUser(data);
   }
   throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el estado del usuario'));
+}
+
+export async function updateUserApi(
+  userId: number,
+  payload: { username: string; nombreCompleto: string; email: string; rol: User['rol']; storeId: number }
+): Promise<User> {
+  const cleanName = payload.nombreCompleto.trim();
+  const parts = cleanName.split(/\s+/);
+  const nombres = parts[0] || cleanName;
+  const apellidos = parts.slice(1).join(' ') || 'IGAV';
+
+  const res = await fetch(`${API_BASE}/users/${userId}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      username: payload.username,
+      nombres,
+      apellidos,
+      email: payload.email,
+      rol: payload.rol,
+      storeId: payload.storeId
+    })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeUser(data);
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el usuario'));
+}
+
+export async function resetUserPasswordApi(
+  userId: number,
+  newPassword: string,
+  requirePasswordChange: boolean
+): Promise<User> {
+  const res = await fetch(`${API_BASE}/users/${userId}/password`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ newPassword, requirePasswordChange })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeUser(data);
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo restablecer la contraseña del usuario'));
 }
 
 export async function activatePasswordApi(
@@ -421,6 +501,7 @@ export async function updateTailoringStatusApi(recordId: number, estado: Tailori
 export async function fetchOrders(): Promise<Order[]> {
   try {
     const res = await fetch(`${API_BASE}/orders`, { headers: getAuthHeaders() });
+    notifyIfUnauthorized(res);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -522,9 +603,7 @@ export async function createOrderApi(order: Order): Promise<Order> {
         : order.items
     };
   } else {
-    const errData = await res.json().catch(() => null);
-    const msg = errData?.message || `Error del servidor HTTP ${res.status} al registrar orden`;
-    throw new Error(msg);
+    throw new Error(await extractErrorMessage(res, 'Error del servidor al registrar orden'));
   }
 }
 
@@ -540,7 +619,7 @@ export async function downloadRentalsExcelReport(): Promise<void> {
   });
 
   if (!res.ok) {
-    throw new Error(`Error HTTP ${res.status} al descargar reporte Excel de alquileres`);
+    throw new Error(await extractErrorMessage(res, 'Error al descargar reporte Excel de alquileres'));
   }
 
   const blob = await res.blob();
@@ -565,7 +644,7 @@ export async function downloadInventoryExcelReport(): Promise<void> {
   });
 
   if (!res.ok) {
-    throw new Error(`Error HTTP ${res.status} al descargar reporte Excel de inventario`);
+    throw new Error(await extractErrorMessage(res, 'Error al descargar reporte Excel de inventario'));
   }
 
   const blob = await res.blob();

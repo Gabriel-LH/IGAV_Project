@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Mail, Building2, Plus, X, Crown, Clock, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Shield, Mail, Building2, Plus, X, Crown, Clock, Eye, EyeOff, KeyRound, Search, Pencil } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, UserRole, Store, CreateUserInput } from '../lib/types';
 import { formatRole } from '../lib/formatters';
@@ -11,15 +11,34 @@ interface UserManagementProps {
   users: User[];
   stores: Store[];
   onAddUser: (user: CreateUserInput) => Promise<void>;
+  onUpdateUser: (userId: number, data: { username: string; nombreCompleto: string; email: string; rol: UserRole; storeId: number }) => Promise<void>;
+  onResetUserPassword: (userId: number, newPassword: string, requirePasswordChange: boolean) => Promise<void>;
   onToggleUserStatus: (userId: number) => Promise<void>;
+}
+
+function getPasswordStrength(pwd: string): { label: string; percent: number; colorClass: string } {
+  if (!pwd) return { label: 'Sin contraseña', percent: 0, colorClass: 'bg-[var(--border-subtle)]' };
+  let score = 0;
+  if (pwd.length >= 6) score += 1;
+  if (pwd.length >= 10) score += 1;
+  if (/[A-Z]/.test(pwd) && /[0-9]/.test(pwd)) score += 1;
+  if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
+
+  if (score <= 1) return { label: 'Débil', percent: 30, colorClass: 'bg-[var(--accent-burgundy)]' };
+  if (score <= 2) return { label: 'Media', percent: 65, colorClass: 'bg-[var(--accent-gold)]' };
+  return { label: 'Fuerte', percent: 100, colorClass: 'bg-[var(--accent-sage)]' };
 }
 
 export const UserManagement: React.FC<UserManagementProps> = ({
   users,
   stores,
   onAddUser,
+  onUpdateUser,
+  onResetUserPassword,
   onToggleUserStatus
 }) => {
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'SALES' | 'LAUNDRY' | 'PENDING'>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [nombreCompleto, setNombreCompleto] = useState('');
@@ -32,10 +51,31 @@ export const UserManagement: React.FC<UserManagementProps> = ({
   const [requirePasswordChange, setRequirePasswordChange] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Edit User modal state
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editNombre, setEditNombre] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editRol, setEditRol] = useState<UserRole>('VENDEDOR');
+  const [editStoreId, setEditStoreId] = useState<number>(1);
+
+  // Reset Password modal state
+  const [resetUserTarget, setResetUserTarget] = useState<User | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetRequireChange, setResetRequireChange] = useState(true);
+
+  const anyModalOpen = isModalOpen || !!editingUser || !!resetUserTarget;
+
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!anyModalOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsModalOpen(false);
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+        setEditingUser(null);
+        setResetUserTarget(null);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     document.body.style.overflow = 'hidden';
@@ -43,7 +83,90 @@ export const UserManagement: React.FC<UserManagementProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = '';
     };
-  }, [isModalOpen]);
+  }, [anyModalOpen]);
+
+  const filteredUsers = users.filter((u) => {
+    const q = search.trim().toLowerCase();
+    const matchesSearch = !q
+      || u.nombreCompleto.toLowerCase().includes(q)
+      || u.username.toLowerCase().includes(q)
+      || u.email.toLowerCase().includes(q);
+    const matchesFilter =
+      roleFilter === 'ALL'
+      || (roleFilter === 'ADMIN' && u.rol.includes('ADMIN'))
+      || (roleFilter === 'SALES' && u.rol === 'VENDEDOR')
+      || (roleFilter === 'LAUNDRY' && u.rol.includes('TINTORERIA'))
+      || (roleFilter === 'PENDING' && Boolean(u.mustChangePassword));
+    return matchesSearch && matchesFilter;
+  });
+
+  const openEditModal = (u: User) => {
+    setEditingUser(u);
+    setEditNombre(u.nombreCompleto);
+    setEditUsername(u.username);
+    setEditEmail(u.email);
+    setEditRol(u.rol);
+    setEditStoreId(u.storeId || stores[0]?.id || 1);
+  };
+
+  const openResetModal = (u: User) => {
+    setResetUserTarget(u);
+    setResetPassword('');
+    setResetConfirmPassword('');
+    setShowResetPassword(false);
+    setResetRequireChange(true);
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    if (!editNombre.trim() || !editUsername.trim() || !editEmail.trim()) {
+      toast.error('Complete el nombre, usuario y correo electrónico.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onUpdateUser(editingUser.id, {
+        username: editUsername.trim(),
+        nombreCompleto: editNombre.trim(),
+        email: editEmail.trim(),
+        rol: editRol,
+        storeId: Number(editStoreId)
+      });
+      setEditingUser(null);
+    } catch {
+      // El toast de error ya es mostrado por el controlador padre
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetUserTarget) return;
+    if (resetPassword.length < 6) {
+      toast.error('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (resetPassword !== resetConfirmPassword) {
+      toast.error('Las contraseñas no coinciden.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onResetUserPassword(resetUserTarget.id, resetPassword, resetRequireChange);
+      setResetUserTarget(null);
+      setResetPassword('');
+      setResetConfirmPassword('');
+    } catch {
+      // El toast de error ya es mostrado por el controlador padre
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const createStrength = getPasswordStrength(password);
+  const resetStrength = getPasswordStrength(resetPassword);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,9 +242,45 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         </button>
       </div>
 
+      {/* Search & Filter Toolbar */}
+      <div className="flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nombre, @usuario o correo..."
+            className="w-full pl-9 pr-4 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'ALL', label: 'Todos' },
+            { id: 'ADMIN', label: 'Administración' },
+            { id: 'SALES', label: 'Ventas' },
+            { id: 'LAUNDRY', label: 'Lavandería' },
+            { id: 'PENDING', label: 'Pendiente activación' }
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setRoleFilter(tab.id as typeof roleFilter)}
+              className={`px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider border transition-colors ${
+                roleFilter === tab.id
+                  ? 'border-[var(--accent-gold)] bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] font-semibold'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Staff Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {users.map((user) => {
+        {filteredUsers.map((user) => {
           const isDirector = user.rol.includes('ADMIN');
           const isCraft = user.rol.includes('TINTORERIA');
 
@@ -174,17 +333,38 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
-                <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--accent-gold-text)] font-medium">
+              <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono tracking-wider uppercase text-[var(--accent-gold-text)] font-medium truncate">
                   {formatRole(user.rol)}
                 </span>
 
-                <button
-                  onClick={() => onToggleUserStatus(user.id)}
-                  className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-0.5 border border-transparent hover:border-[var(--border-subtle)]"
-                >
-                  {user.activo ? 'Suspender' : 'Activar'}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(user)}
+                    className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-0.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] flex items-center gap-1"
+                    title="Editar usuario y rol"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Editar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openResetModal(user)}
+                    className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] hover:bg-[var(--accent-gold-light)] px-2 py-0.5 border border-[var(--accent-gold)]/40 flex items-center gap-1"
+                    title="Cambiar o restablecer contraseña"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    <span>Clave</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleUserStatus(user.id)}
+                    className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-0.5 border border-transparent hover:border-[var(--border-subtle)]"
+                  >
+                    {user.activo ? 'Suspender' : 'Activar'}
+                  </button>
+                </div>
               </div>
             </div>
           );
@@ -342,6 +522,17 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                   </div>
                 </div>
 
+                {password && (
+                  <div className="space-y-1">
+                    <div className="w-full h-1 bg-[var(--border-subtle)] overflow-hidden">
+                      <div className={`h-full transition-all duration-300 ${createStrength.colorClass}`} style={{ width: `${createStrength.percent}%` }} />
+                    </div>
+                    <span className="text-[10px] font-mono text-[var(--text-tertiary)] block">
+                      Seguridad de clave: {createStrength.label}
+                    </span>
+                  </div>
+                )}
+
                 <label className="flex items-start gap-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer">
                   <input
                     type="checkbox"
@@ -368,6 +559,247 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider disabled:opacity-50"
                   >
                     {isSubmitting ? 'Guardando...' : 'Crear Usuario'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit User Modal */}
+      <AnimatePresence>
+        {editingUser && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-6 sm:p-8 space-y-6 shadow-[var(--shadow-lg)] relative"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
+                <div className="space-y-1">
+                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
+                    Maestro de Usuarios
+                  </span>
+                  <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
+                    Editar Perfil de Usuario
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setEditingUser(null)}
+                  className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleEditSubmit} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                    Nombre Completo
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editNombre}
+                    onChange={(e) => setEditNombre(e.target.value)}
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                      Nombre de Usuario
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editUsername}
+                      onChange={(e) => setEditUsername(e.target.value)}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                      Rol en el Sistema
+                    </label>
+                    <select
+                      value={editRol}
+                      onChange={(e) => setEditRol(e.target.value as UserRole)}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    >
+                      <option value="SUPER_ADMIN">Administrador General</option>
+                      <option value="ADMIN_SAAS">Administración Central</option>
+                      <option value="ADMIN_TIENDA">Administrador de Tienda</option>
+                      <option value="VENDEDOR">Asesor de Ventas</option>
+                      <option value="ENCARGADO_TINTORERIA">Encargado de Lavandería</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                      Correo Electrónico
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                      Sede Asignada
+                    </label>
+                    <select
+                      value={editStoreId}
+                      onChange={(e) => setEditStoreId(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                    >
+                      {stores.map((s) => (
+                        <option key={s.id} value={s.id}>{s.nombre}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingUser(null)}
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider disabled:opacity-50"
+                  >
+                    {isSubmitting ? 'Guardando...' : 'Guardar Cambios'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Reset User Password Modal */}
+      <AnimatePresence>
+        {resetUserTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-6 sm:p-7 space-y-5 shadow-[var(--shadow-lg)] relative"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
+                <div className="space-y-1">
+                  <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
+                    Restablecer Contraseña
+                  </span>
+                  <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
+                    {resetUserTarget.nombreCompleto}
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setResetUserTarget(null)}
+                  className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleResetSubmit} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                    Nueva Contraseña (mín. 6 caracteres)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showResetPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={resetPassword}
+                      onChange={(e) => setResetPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3 pr-8 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPassword(!showResetPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                      aria-label={showResetPassword ? 'Ocultar' : 'Mostrar'}
+                    >
+                      {showResetPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  {resetPassword && (
+                    <div className="space-y-1 pt-1">
+                      <div className="w-full h-1 bg-[var(--border-subtle)] overflow-hidden">
+                        <div className={`h-full transition-all duration-300 ${resetStrength.colorClass}`} style={{ width: `${resetStrength.percent}%` }} />
+                      </div>
+                      <span className="text-[10px] font-mono text-[var(--text-tertiary)] block">
+                        Seguridad: {resetStrength.label}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                    Confirmar Nueva Contraseña
+                  </label>
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={resetConfirmPassword}
+                    onChange={(e) => setResetConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                  />
+                </div>
+
+                <label className="flex items-start gap-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={resetRequireChange}
+                    onChange={(e) => setResetRequireChange(e.target.checked)}
+                    className="mt-0.5 accent-[var(--accent-gold)]"
+                  />
+                  <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Exigir cambio de contraseña en el próximo ingreso.
+                  </span>
+                </label>
+
+                <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setResetUserTarget(null)}
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider disabled:opacity-50"
+                  >
+                    {isSubmitting ? 'Actualizando...' : 'Actualizar Contraseña'}
                   </button>
                 </div>
               </form>

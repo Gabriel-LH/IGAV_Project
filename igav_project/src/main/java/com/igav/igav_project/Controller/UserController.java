@@ -1,6 +1,8 @@
 package com.igav.igav_project.Controller;
 
 import com.igav.igav_project.DTO.CreateUserDTO;
+import com.igav.igav_project.DTO.UpdateUserDTO;
+import com.igav.igav_project.Exception.ResourceNotFoundException;
 import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
 import com.igav.igav_project.Model.Entity.User.GlobalRole;
 import com.igav.igav_project.Model.Entity.User.StatusUser;
@@ -20,10 +22,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -188,10 +192,109 @@ public class UserController {
         if (!requireChange) {
             user.verifyEmail("SYSTEM");
         }
-        user.setBranches(Set.of(branch));
+        user.setBranches(new HashSet<>(Set.of(branch)));
 
         User saved = userRepository.save(user);
         return new ResponseEntity<>(toFrontendUser(saved), HttpStatus.CREATED);
+    }
+
+    /**
+     * Actualiza los datos de perfil, rol y sede asignada de un usuario existente.
+     */
+    @PutMapping("/{id}")
+    @Transactional
+    @Operation(summary = "Actualizar usuario", description = "Edita nombre, username, correo, rol y sede asignada de un usuario")
+    public ResponseEntity<Map<String, Object>> updateUser(
+            @PathVariable Long id,
+            @RequestBody UpdateUserDTO request
+    ) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + id));
+
+        String rawEmail = request.email() != null ? request.email().trim().toLowerCase(Locale.ROOT) : "";
+        if (rawEmail.isBlank() || !rawEmail.contains("@")) {
+            throw new IllegalArgumentException("Debe ingresar un correo electrónico válido.");
+        }
+
+        String rawNames = request.nombres() != null ? request.nombres().trim() : "";
+        if (rawNames.isBlank()) {
+            throw new IllegalArgumentException("El nombre del usuario es obligatorio.");
+        }
+
+        String nombres = rawNames;
+        String apellidos = request.apellidos() != null ? request.apellidos().trim() : "";
+        if (apellidos.isBlank()) {
+            if (nombres.contains(" ")) {
+                String[] parts = nombres.split("\\s+", 2);
+                nombres = parts[0];
+                apellidos = parts[1];
+            } else {
+                apellidos = "IGAV";
+            }
+        }
+
+        String rawUsername = request.username() != null ? request.username().trim().toLowerCase(Locale.ROOT) : "";
+        String username = !rawUsername.isBlank()
+                ? rawUsername
+                : rawEmail.substring(0, rawEmail.indexOf('@'));
+
+        Optional<User> byEmail = userRepository.findByEmailEmailIgnoreCase(rawEmail);
+        if (byEmail.isPresent() && !byEmail.get().getId().equals(id)) {
+            throw new IllegalArgumentException("Ya existe otro usuario registrado con el correo: " + rawEmail);
+        }
+
+        Optional<User> byUsername = userRepository.findByUsernameIgnoreCase(username);
+        if (byUsername.isPresent() && !byUsername.get().getId().equals(id)) {
+            throw new IllegalArgumentException("El nombre de usuario '" + username + "' ya está en uso.");
+        }
+
+        String uiRole = (request.rol() != null && !request.rol().isBlank())
+                ? request.rol().trim().toUpperCase(Locale.ROOT)
+                : (user.getUiRole() != null ? user.getUiRole() : "VENDEDOR");
+        GlobalRole role = (uiRole.equals("ADMIN_SAAS") || uiRole.equals("SUPER_ADMIN"))
+                ? GlobalRole.SUPER_ADMIN
+                : GlobalRole.USER;
+
+        user.setNombres(nombres);
+        user.setApellidos(apellidos);
+        user.setUsername(username);
+        user.setEmail(new Email(rawEmail));
+        user.setUiRole(uiRole);
+        user.setGlobalRole(role);
+
+        if (request.storeId() != null) {
+            storeRepository.findById(request.storeId()).ifPresent(b -> user.setBranches(new HashSet<>(Set.of(b))));
+        }
+
+        User saved = userRepository.save(user);
+        return ResponseEntity.ok(toFrontendUser(saved));
+    }
+
+    /**
+     * Restablece la contraseña de un usuario desde el Maestro de Usuarios (administrador).
+     */
+    @PatchMapping("/{id}/password")
+    @Transactional
+    @Operation(summary = "Restablecer contraseña de usuario", description = "Asigna una nueva contraseña cifrada con BCrypt y opcionalmente exige cambio en el primer ingreso")
+    public ResponseEntity<Map<String, Object>> resetUserPassword(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + id));
+
+        Object rawPwdObj = body.get("newPassword");
+        String newPassword = rawPwdObj != null ? String.valueOf(rawPwdObj).trim() : "";
+        if (newPassword.length() < 6) {
+            throw new IllegalArgumentException("La nueva contraseña debe tener al menos 6 caracteres.");
+        }
+
+        boolean requireChange = body.get("requirePasswordChange") instanceof Boolean b ? b : true;
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setMustChangePassword(requireChange);
+        User saved = userRepository.save(user);
+        return ResponseEntity.ok(toFrontendUser(saved));
     }
 
     /**

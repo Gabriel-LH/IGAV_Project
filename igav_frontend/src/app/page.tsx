@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { Sidebar, TabType, roleAccessMap } from '@/components/Sidebar';
 import { DashboardOverview } from '@/components/DashboardOverview';
@@ -16,15 +16,18 @@ import { ReturnInspectionModal } from '@/components/ReturnInspectionModal';
 import { RentalCartDrawer } from '@/components/RentalCartDrawer';
 import { ContractPdfModal } from '@/components/ContractPdfModal';
 import { WhatsAppNotificationModal } from '@/components/WhatsAppNotificationModal';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { LoginScreen, AuthSession } from '@/components/LoginScreen';
 import { 
   API_BASE,
+  DashboardCounts,
   Garment, Customer, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
-  fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
-  createUserApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi,
+  fetchDashboardCounts, fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
+  createUserApi, updateUserApi, resetUserPasswordApi, toggleUserStatusApi, createCustomerApi, createStoreApi, createOrderApi,
   createGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
   createTailoringApi, updateTailoringStatusApi
 } from '@/lib/api';
+import { UserRole } from '@/lib/types';
 import { formatSize } from '@/lib/formatters';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
@@ -70,7 +73,8 @@ export default function AppHome() {
   const [stores, setStores] = useState<Store[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [tailoringRecords, setTailoringRecords] = useState<TailoringRecord[]>([]);
-  const [hasLoadedData, setHasLoadedData] = useState<boolean>(false);
+  const [dashboardCounts, setDashboardCounts] = useState<DashboardCounts | null>(null);
+  const [loadedTabs, setLoadedTabs] = useState<Partial<Record<TabType, boolean>>>({});
 
   const [activeStoreId, setActiveStoreId] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -80,6 +84,7 @@ export default function AppHome() {
   const [selectedReturnOrderId, setSelectedReturnOrderId] = useState<number | undefined>(undefined);
   const [cart, setCart] = useState<Garment[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
 
   // Estados para las nuevas funcionalidades: JWT, PDF y WhatsApp (wsp-js)
   const [userSession, setUserSession] = useState<AuthSession | null>(null);
@@ -87,30 +92,98 @@ export default function AppHome() {
   const [selectedOrderForPdf, setSelectedOrderForPdf] = useState<Order | null>(null);
   const [selectedOrderForWhatsApp, setSelectedOrderForWhatsApp] = useState<Order | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const unauthorizedNotifiedRef = useRef<boolean>(false);
 
-  // Carga asíncrona de datos reales desde el backend
-  const loadBackendData = useCallback(async (showToast: boolean = false) => {
+  // Carga bajo demanda por pestaña (stale-while-revalidate)
+  const loadTabData = useCallback(async (tab: TabType, showToast: boolean = false) => {
     setIsLoading(true);
     try {
-      const [gData, cData, sData, uData, oData, tData] = await Promise.all([
-        fetchGarmentsByStore(activeStoreId),
-        fetchCustomers(),
-        fetchStores(),
-        fetchUsers(),
-        fetchOrders(),
-        fetchTailoringRecords()
-      ]);
+      const countsPromise = fetchDashboardCounts();
 
-      setGarments(Array.isArray(gData) ? gData : []);
-      setCustomers(Array.isArray(cData) ? cData : []);
-      setStores(Array.isArray(sData) ? sData : []);
-      setUsers(Array.isArray(uData) ? uData : []);
-      setOrders(Array.isArray(oData) ? oData : []);
-      setTailoringRecords(Array.isArray(tData) ? tData : []);
-      setHasLoadedData(true);
+      switch (tab) {
+        case 'dashboard': {
+          const [gData, oData, sData, counts] = await Promise.all([
+            fetchGarmentsByStore(activeStoreId),
+            fetchOrders(),
+            fetchStores(),
+            countsPromise
+          ]);
+          setGarments(Array.isArray(gData) ? gData : []);
+          setOrders(Array.isArray(oData) ? oData : []);
+          setStores(Array.isArray(sData) ? sData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'garments':
+        case 'laundry':
+        case 'alerts': {
+          const [gData, counts] = await Promise.all([
+            fetchGarmentsByStore(activeStoreId),
+            countsPromise
+          ]);
+          setGarments(Array.isArray(gData) ? gData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'customers': {
+          const [cData, counts] = await Promise.all([
+            fetchCustomers(),
+            countsPromise
+          ]);
+          setCustomers(Array.isArray(cData) ? cData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'orders': {
+          const [oData, gData, cData, counts] = await Promise.all([
+            fetchOrders(),
+            fetchGarmentsByStore(activeStoreId),
+            fetchCustomers(),
+            countsPromise
+          ]);
+          setOrders(Array.isArray(oData) ? oData : []);
+          setGarments(Array.isArray(gData) ? gData : []);
+          setCustomers(Array.isArray(cData) ? cData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'tailoring': {
+          const [tData, oData, counts] = await Promise.all([
+            fetchTailoringRecords(),
+            fetchOrders(),
+            countsPromise
+          ]);
+          setTailoringRecords(Array.isArray(tData) ? tData : []);
+          setOrders(Array.isArray(oData) ? oData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'stores': {
+          const [sData, counts] = await Promise.all([
+            fetchStores(),
+            countsPromise
+          ]);
+          setStores(Array.isArray(sData) ? sData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+        case 'users': {
+          const [uData, sData, counts] = await Promise.all([
+            fetchUsers(),
+            fetchStores(),
+            countsPromise
+          ]);
+          setUsers(Array.isArray(uData) ? uData : []);
+          setStores(Array.isArray(sData) ? sData : []);
+          if (counts) setDashboardCounts(counts);
+          break;
+        }
+      }
+
+      setLoadedTabs((prev) => ({ ...prev, [tab]: true }));
 
       if (showToast) {
-        toast.success('Datos actualizados correctamente');
+        toast.success('Vista actualizada correctamente');
       }
     } catch {
       toast.error('No se pudieron cargar los datos desde el servidor.');
@@ -118,6 +191,28 @@ export default function AppHome() {
       setIsLoading(false);
     }
   }, [activeStoreId]);
+
+  // Escucha global de expiración de sesión (HTTP 401)
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      if (unauthorizedNotifiedRef.current) return;
+      unauthorizedNotifiedRef.current = true;
+      localStorage.removeItem('igav_token');
+      localStorage.removeItem('igav_user');
+      setUserSession(null);
+      setLoadedTabs({});
+      setDashboardCounts(null);
+      setGarments([]);
+      setCustomers([]);
+      setOrders([]);
+      setStores([]);
+      setUsers([]);
+      setTailoringRecords([]);
+      toast.warning('Tu sesión ha expirado o no es válida. Inicia sesión nuevamente.');
+    };
+    window.addEventListener('igav:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('igav:unauthorized', handleUnauthorized);
+  }, []);
 
   // Verificación real del token JWT almacenado contra /api/v1/auth/me
   useEffect(() => {
@@ -157,7 +252,8 @@ export default function AppHome() {
   }, []);
 
   const handleLoginSuccess = (session: AuthSession) => {
-    setHasLoadedData(false);
+    unauthorizedNotifiedRef.current = false;
+    setLoadedTabs({});
     setUserSession(session);
     const roleKey = session.rol?.toUpperCase() || 'VENDEDOR';
     const allowed = roleAccessMap[roleKey] || roleAccessMap.VENDEDOR;
@@ -170,7 +266,8 @@ export default function AppHome() {
     localStorage.removeItem('igav_token');
     localStorage.removeItem('igav_user');
     setUserSession(null);
-    setHasLoadedData(false);
+    setLoadedTabs({});
+    setDashboardCounts(null);
     setGarments([]);
     setCustomers([]);
     setOrders([]);
@@ -205,11 +302,29 @@ export default function AppHome() {
 
   useEffect(() => {
     if (!userSession) return;
+    if (!allowedTabs.includes(activeTab)) return;
     const timer = window.setTimeout(() => {
-      void loadBackendData(false);
+      void loadTabData(activeTab, false);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [userSession, loadBackendData]);
+  }, [userSession, activeTab, allowedTabs, loadTabData]);
+
+  // Asegura clientes disponibles si se abre el carrito desde el catálogo o panel
+  useEffect(() => {
+    if (!userSession || !isCartOpen || loadedTabs.customers) return;
+    let active = true;
+    const loadCustomersForCart = async () => {
+      const cData = await fetchCustomers();
+      if (active) {
+        setCustomers(Array.isArray(cData) ? cData : []);
+        setLoadedTabs((prev) => ({ ...prev, customers: true }));
+      }
+    };
+    void loadCustomersForCart();
+    return () => {
+      active = false;
+    };
+  }, [userSession, isCartOpen, loadedTabs.customers]);
 
   const handleAddGarment = async (newG: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>) => {
     try {
@@ -298,6 +413,45 @@ export default function AppHome() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo actualizar el estado del usuario.';
       toast.error(message);
+    }
+  };
+
+  const handleUpdateUser = async (
+    userId: number,
+    data: { username: string; nombreCompleto: string; email: string; rol: UserRole; storeId: number }
+  ) => {
+    try {
+      const updated = await updateUserApi(userId, data);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? updated : u))
+      );
+      toast.success(`Perfil de "${updated.nombreCompleto}" actualizado correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar el usuario.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleResetUserPassword = async (
+    userId: number,
+    newPassword: string,
+    requirePasswordChange: boolean
+  ) => {
+    try {
+      const updated = await resetUserPasswordApi(userId, newPassword, requirePasswordChange);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? updated : u))
+      );
+      toast.success(
+        requirePasswordChange
+          ? `Contraseña de "${updated.username}" restablecida. Deberá cambiarla en el próximo ingreso.`
+          : `Contraseña de "${updated.username}" actualizada correctamente.`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo restablecer la contraseña.';
+      toast.error(message);
+      throw err;
     }
   };
 
@@ -459,11 +613,28 @@ export default function AppHome() {
     setIsOpenNewOrderModal(true);
   };
 
-  const rotationAlertCount = garments.filter(
-    (g) => g.usosAcumulados >= g.maxUsosRecomendados
-  ).length;
+  const hasGarmentsData = Boolean(loadedTabs.garments || loadedTabs.laundry || loadedTabs.alerts || loadedTabs.dashboard);
+  const rotationAlertCount = hasGarmentsData
+    ? garments.filter((g) => g.usosAcumulados >= g.maxUsosRecomendados).length
+    : (dashboardCounts?.rotationAlertCount ?? 0);
 
-  const laundryCount = garments.filter((g) => g.estado === 'EN_TINTORERIA').length;
+  const laundryCount = hasGarmentsData
+    ? garments.filter((g) => g.estado === 'EN_TINTORERIA').length
+    : (dashboardCounts?.laundryCount ?? 0);
+
+  const sidebarCustomerCount = (loadedTabs.customers || loadedTabs.orders)
+    ? customers.length
+    : (dashboardCounts?.customersCount ?? 0);
+
+  const sidebarUserCount = loadedTabs.users
+    ? users.length
+    : (dashboardCounts?.usersCount ?? 0);
+
+  const sidebarTailoringCount = loadedTabs.tailoring
+    ? tailoringRecords.filter(t => t.estado !== 'ENTALLADO_LISTO_ENTREGA').length
+    : (dashboardCounts?.pendingTailoringCount ?? 0);
+
+  const showTabSkeleton = !loadedTabs[activeTab] && isLoading;
 
   if (isCheckingAuth) {
     return (
@@ -491,12 +662,13 @@ export default function AppHome() {
 
       <Navbar
         currentStore={currentStore.nombre}
-        onRefresh={() => void loadBackendData(true)}
+        onRefresh={() => void loadTabData(activeTab, true)}
         isLoading={isLoading}
         cartCount={cart.length}
         onOpenCart={() => setIsCartOpen(true)}
         userSession={userSession}
         onLogout={handleLogout}
+        onOpenChangePassword={() => setIsChangePasswordOpen(true)}
         isMobileMenuOpen={isMobileMenuOpen}
         onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
       />
@@ -510,21 +682,30 @@ export default function AppHome() {
           }}
           rotationAlertCount={rotationAlertCount}
           laundryCount={laundryCount}
-          customerCount={customers.length}
-          userCount={users.length}
-          tailoringCount={tailoringRecords.filter(t => t.estado !== 'ENTALLADO_LISTO_ENTREGA').length}
+          customerCount={sidebarCustomerCount}
+          userCount={sidebarUserCount}
+          tailoringCount={sidebarTailoringCount}
           userRole={currentRole}
           isMobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0 w-full">
-          {!hasLoadedData ? (
-            <div className="min-h-[50vh] flex flex-col items-center justify-center text-[var(--text-primary)]">
-              <div className="w-9 h-9 border border-[var(--border-subtle)] border-t-[var(--accent-gold)] rounded-full animate-spin mb-3" />
-              <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--text-secondary)]">
-                Cargando información desde la base de datos...
-              </p>
+          {showTabSkeleton ? (
+            <div className="max-w-7xl mx-auto space-y-6 animate-pulse">
+              <div className="h-20 bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 flex flex-col justify-center gap-2">
+                <div className="h-2.5 w-36 bg-[var(--surface-elevated)]" />
+                <div className="h-6 w-64 bg-[var(--surface-elevated)]" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {[1, 2, 3].map((item) => (
+                  <div key={item} className="h-44 bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 space-y-3">
+                    <div className="h-4 w-2/3 bg-[var(--surface-elevated)]" />
+                    <div className="h-3 w-1/2 bg-[var(--surface-elevated)]" />
+                    <div className="h-16 w-full bg-[var(--surface-elevated)]" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : (
             <>
@@ -617,6 +798,8 @@ export default function AppHome() {
               users={users}
               stores={stores}
               onAddUser={handleAddUser}
+              onUpdateUser={handleUpdateUser}
+              onResetUserPassword={handleResetUserPassword}
               onToggleUserStatus={handleToggleUserStatus}
             />
           )}
@@ -685,6 +868,13 @@ export default function AppHome() {
         order={selectedOrderForWhatsApp}
         customer={customers.find(c => c.id === selectedOrderForWhatsApp?.customerId)}
         storeName={stores.find(s => s.id === selectedOrderForWhatsApp?.storeId)?.nombre || currentStore.nombre}
+      />
+
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+        session={userSession}
+        onSessionUpdated={(updated) => setUserSession(updated)}
       />
     </div>
   );

@@ -479,6 +479,38 @@ public class FrontendApiCompatibilityController {
         return ResponseEntity.ok(tailoringRecordRepository.save(entity));
     }
 
+    @GetMapping("/dashboard/counts")
+    @Transactional(readOnly = true)
+    @Operation(summary = "Conteos resumidos para Sidebar y Panel", description = "Retorna contadores ligeros sin cargar colecciones completas")
+    public ResponseEntity<Map<String, Long>> getDashboardCounts() {
+        List<InventoryItem> items = inventoryRepository.findAll();
+        long garmentsCount = items.size();
+        long laundryCount = items.stream()
+                .filter(i -> i.getInventoryStatus() == InventoryStatus.EnLavanderia)
+                .count();
+        long rotationAlertCount = items.stream()
+                .filter(i -> i.getUsageCount() >= 12)
+                .count();
+        long customersCount = clientRepository.count();
+        long usersCount = userRepository.count();
+        long pendingTailoringCount = tailoringRecordRepository.findAll().stream()
+                .filter(t -> !"ENTALLADO_LISTO_ENTREGA".equals(t.getEstado()))
+                .count();
+        long activeOrdersCount = rentalRepository.findAll().stream()
+                .filter(r -> r.getStatus() == RentalStatus.ALQUILADO || r.getStatus() == RentalStatus.ATRASADO)
+                .count();
+
+        Map<String, Long> counts = new LinkedHashMap<>();
+        counts.put("garmentsCount", garmentsCount);
+        counts.put("laundryCount", laundryCount);
+        counts.put("rotationAlertCount", rotationAlertCount);
+        counts.put("customersCount", customersCount);
+        counts.put("usersCount", usersCount);
+        counts.put("pendingTailoringCount", pendingTailoringCount);
+        counts.put("activeOrdersCount", activeOrdersCount);
+        return ResponseEntity.ok(counts);
+    }
+
     private Map<String, Object> toFrontendStore(Branch branch) {
         Address address = branch.getAddress();
         String dir = address != null ? firstNonBlank(address.calle(), "Lima, Perú") : "Lima, Perú";
