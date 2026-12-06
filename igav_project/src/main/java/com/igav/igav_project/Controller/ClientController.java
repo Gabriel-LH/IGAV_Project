@@ -1,6 +1,7 @@
 package com.igav.igav_project.Controller;
 
 import com.igav.igav_project.DTO.CreateClientDTO;
+import com.igav.igav_project.DTO.DocumentLookupResponseDTO;
 import com.igav.igav_project.Model.Entity.Client.Client;
 import com.igav.igav_project.Model.Entity.Organization.Branch.Branch;
 import com.igav.igav_project.Model.Shared.ValueObjects.Address;
@@ -12,6 +13,7 @@ import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Repository.BranchRepository;
 import com.igav.igav_project.Repository.ClientRepository;
 import com.igav.igav_project.Service.ClientReportService;
+import com.igav.igav_project.Service.DocumentLookupService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,20 +42,38 @@ public class ClientController {
     private final ClientRepository clientRepository;
     private final BranchRepository branchRepository;
     private final ClientReportService clientReportService;
+    private final DocumentLookupService documentLookupService;
 
     /**
-     * Constructor con inyección de dependencias para los repositorios.
+     * Constructor con inyección de dependencias para los repositorios y servicios.
      *
      * @param clientRepository Repositorio JPA de {@link Client}.
      * @param branchRepository Repositorio JPA de {@link Branch}.
+     * @param clientReportService Servicio de exportación Excel.
+     * @param documentLookupService Servicio de consulta rápida por DNI/RUC.
      */
     public ClientController(
             ClientRepository clientRepository,
             BranchRepository branchRepository,
-            ClientReportService clientReportService) {
+            ClientReportService clientReportService,
+            DocumentLookupService documentLookupService) {
         this.clientRepository = clientRepository;
         this.branchRepository = branchRepository;
         this.clientReportService = clientReportService;
+        this.documentLookupService = documentLookupService;
+    }
+
+    /**
+     * Consulta rápida de cliente por DNI (8 dígitos) o RUC (11 dígitos) en BD local y RENIEC/SUNAT.
+     */
+    @GetMapping("/lookup")
+    @Transactional(readOnly = true)
+    @Operation(summary = "Consultar datos por DNI o RUC", description = "Busca primero en clientes registrados y luego en API RENIEC/SUNAT para autocompletar formularios")
+    public ResponseEntity<DocumentLookupResponseDTO> lookupDocument(
+            @RequestParam(defaultValue = "DNI") String tipo,
+            @RequestParam String numero
+    ) {
+        return ResponseEntity.ok(documentLookupService.lookup(tipo, numero));
     }
 
     /**

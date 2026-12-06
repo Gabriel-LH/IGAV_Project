@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
   Plus,
@@ -8,10 +8,12 @@ import {
   Mail,
   MapPin,
   X,
-  ArrowRight
+  ArrowRight,
+  Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Customer } from '../lib/types';
+import { lookupDocumentApi } from '../lib/api';
 import { toast } from 'sonner';
 
 interface CustomerManagementProps {
@@ -38,6 +40,60 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   const [telefono, setTelefono] = useState('');
   const [direccion, setDireccion] = useState('');
   const [categoriaCliente, setCategoriaCliente] = useState<'VIP' | 'FRECUENTE' | 'REGULAR'>('REGULAR');
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [lookupBadge, setLookupBadge] = useState<string | null>(null);
+  const lastLookedUpRef = useRef<string>('');
+
+  const handleLookupDocument = async (docType: Customer['tipoDocumento'], docNumber: string) => {
+    if (docType !== 'DNI' && docType !== 'RUC') {
+      toast.info('La búsqueda automática está disponible para DNI (8 dígitos) y RUC (11 dígitos).');
+      return;
+    }
+    const cleanNum = docNumber.replace(/\D/g, '');
+    const requiredLen = docType === 'DNI' ? 8 : 11;
+    if (cleanNum.length !== requiredLen) {
+      toast.error(`El ${docType} debe tener exactamente ${requiredLen} dígitos.`);
+      return;
+    }
+
+    lastLookedUpRef.current = `${docType}:${cleanNum}`;
+    setIsLookingUp(true);
+    setLookupBadge(null);
+
+    try {
+      const result = await lookupDocumentApi(docType, cleanNum);
+      if (result.nombres) setNombres(result.nombres);
+      if (result.apellidos) setApellidos(result.apellidos);
+      if (result.direccion) setDireccion(result.direccion);
+      if (result.email) setEmail(result.email);
+      if (result.telefono) setTelefono(result.telefono);
+
+      if (result.alreadyRegistered) {
+        setLookupBadge('Ya registrado');
+        toast.warning(`El cliente ${result.nombreCompleto} ya existe en el directorio.`);
+      } else {
+        const label = docType === 'DNI' ? 'RENIEC' : 'SUNAT';
+        setLookupBadge(label);
+        toast.success(`Datos encontrados automáticamente (${label}).`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo consultar el documento.';
+      toast.info(msg);
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
+  const handleDocumentNumberChange = (value: string) => {
+    setNumeroDocumento(value);
+    setLookupBadge(null);
+    if (tipoDocumento !== 'DNI' && tipoDocumento !== 'RUC') return;
+    const digits = value.replace(/\D/g, '');
+    const requiredLen = tipoDocumento === 'DNI' ? 8 : 11;
+    if (digits.length === requiredLen && lastLookedUpRef.current !== `${tipoDocumento}:${digits}`) {
+      void handleLookupDocument(tipoDocumento, digits);
+    }
+  };
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -87,6 +143,8 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       setEmail('');
       setTelefono('');
       setDireccion('');
+      setLookupBadge(null);
+      lastLookedUpRef.current = '';
     } catch {
       // El error ya es notificado por el componente padre
     }
@@ -321,24 +379,45 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                      Número Documento
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="78901234"
-                      value={numeroDocumento}
-                      onChange={(e) => setNumeroDocumento(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
-                    />
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
+                        Número Documento
+                      </label>
+                      {lookupBadge && (
+                        <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border border-[var(--accent-sage)]/40">
+                          {lookupBadge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        placeholder={tipoDocumento === 'RUC' ? '20601234567' : '78901234'}
+                        value={numeroDocumento}
+                        onChange={(e) => handleDocumentNumberChange(e.target.value)}
+                        className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                      />
+                      {(tipoDocumento === 'DNI' || tipoDocumento === 'RUC') && (
+                        <button
+                          type="button"
+                          disabled={isLookingUp}
+                          onClick={() => void handleLookupDocument(tipoDocumento, numeroDocumento)}
+                          className="px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[10px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] flex items-center gap-1 shrink-0 disabled:opacity-50"
+                          title={`Buscar en ${tipoDocumento === 'DNI' ? 'RENIEC' : 'SUNAT'}`}
+                        >
+                          {isLookingUp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                          <span>Buscar</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
-                      Nombres
+                      Nombres {tipoDocumento === 'RUC' ? '/ Razón Social' : ''}
                     </label>
                     <input
                       type="text"
@@ -346,7 +425,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       placeholder="Constanza"
                       value={nombres}
                       onChange={(e) => setNombres(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] ${isLookingUp ? 'skeleton-shimmer' : 'bg-[var(--surface-elevated)]'}`}
                     />
                   </div>
 
@@ -360,7 +439,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       placeholder="De Almenara"
                       value={apellidos}
                       onChange={(e) => setApellidos(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] ${isLookingUp ? 'skeleton-shimmer' : 'bg-[var(--surface-elevated)]'}`}
                     />
                   </div>
                 </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShoppingBag,
   X,
@@ -16,10 +16,13 @@ import {
   CheckCircle2,
   Sparkles,
   ArrowRight,
-  AlertOctagon
+  AlertOctagon,
+  Search,
+  Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Customer, Order, OrderItem } from '../lib/types';
+import { lookupDocumentApi } from '../lib/api';
 import { formatSize } from '../lib/formatters';
 import { toast } from 'sonner';
 
@@ -69,6 +72,56 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   const [newTipoDoc, setNewTipoDoc] = useState<'DNI' | 'RUC' | 'PASAPORTE'>('DNI');
   const [newNumDoc, setNewNumDoc] = useState('');
   const [newTelefono, setNewTelefono] = useState('');
+  const [newDireccion, setNewDireccion] = useState('');
+  const [isLookingUpDoc, setIsLookingUpDoc] = useState(false);
+  const lastLookedUpRef = useRef<string>('');
+
+  const handleQuickLookup = async (docType: 'DNI' | 'RUC' | 'PASAPORTE', docNum: string) => {
+    if (docType !== 'DNI' && docType !== 'RUC') {
+      toast.info('La búsqueda rápida funciona con DNI (8 dígitos) y RUC (11 dígitos).');
+      return;
+    }
+    const cleanNum = docNum.replace(/\D/g, '');
+    const requiredLen = docType === 'DNI' ? 8 : 11;
+    if (cleanNum.length !== requiredLen) {
+      toast.error(`El ${docType} debe tener exactamente ${requiredLen} dígitos.`);
+      return;
+    }
+
+    lastLookedUpRef.current = `${docType}:${cleanNum}`;
+    setIsLookingUpDoc(true);
+    try {
+      const result = await lookupDocumentApi(docType, cleanNum);
+      if (result.alreadyRegistered && result.existingCustomerId) {
+        const existsInList = customers.some((c) => c.id === result.existingCustomerId);
+        if (existsInList) {
+          setSelectedCustomerId(result.existingCustomerId);
+          setCustomerMode('EXISTING');
+          toast.info(`Cliente "${result.nombreCompleto}" ya estaba registrado y fue seleccionado automáticamente.`);
+          return;
+        }
+      }
+      if (result.nombreCompleto) setNewNombre(result.nombreCompleto);
+      if (result.direccion) setNewDireccion(result.direccion);
+      if (result.telefono) setNewTelefono(result.telefono);
+      toast.success(`Datos cargados (${docType === 'DNI' ? 'RENIEC' : 'SUNAT'}): ${result.nombreCompleto}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo consultar el documento.';
+      toast.info(msg);
+    } finally {
+      setIsLookingUpDoc(false);
+    }
+  };
+
+  const handleQuickDocChange = (value: string) => {
+    setNewNumDoc(value);
+    if (newTipoDoc !== 'DNI' && newTipoDoc !== 'RUC') return;
+    const digits = value.replace(/\D/g, '');
+    const requiredLen = newTipoDoc === 'DNI' ? 8 : 11;
+    if (digits.length === requiredLen && lastLookedUpRef.current !== `${newTipoDoc}:${digits}`) {
+      void handleQuickLookup(newTipoDoc, digits);
+    }
+  };
 
   // Dates (lazy initializers keep render pure)
   const [fechaEntrega, setFechaEntrega] = useState(() => new Date().toISOString().split('T')[0]);
@@ -143,7 +196,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
         nombreCompleto: newNombre,
         email: 'cliente@igav.pe',
         telefono: newTelefono || '+51 900 000 000',
-        direccion: 'Sede Principal',
+        direccion: newDireccion || 'Sede Principal',
         categoriaCliente: 'REGULAR',
         totalAlquileres: 1,
         calificacion: 5.0,
@@ -433,40 +486,52 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   <div className="space-y-3 text-xs bg-[var(--surface-elevated)] p-3.5 border border-[var(--border-subtle)]">
                     <div>
                       <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                        Nombre Completo *
+                        Documento (Búsqueda automática DNI / RUC) *
+                      </label>
+                      <div className="flex gap-1.5">
+                        <select
+                          value={newTipoDoc}
+                          onChange={(e) => setNewTipoDoc(e.target.value as 'DNI' | 'RUC' | 'PASAPORTE')}
+                          className="px-2 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                        >
+                          <option value="DNI">DNI</option>
+                          <option value="RUC">RUC</option>
+                          <option value="PASAPORTE">PAS</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder={newTipoDoc === 'RUC' ? '20601234567' : '71234567'}
+                          value={newNumDoc}
+                          onChange={(e) => handleQuickDocChange(e.target.value)}
+                          className="w-full px-2.5 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                        />
+                        {(newTipoDoc === 'DNI' || newTipoDoc === 'RUC') && (
+                          <button
+                            type="button"
+                            disabled={isLookingUpDoc}
+                            onClick={() => void handleQuickLookup(newTipoDoc, newNumDoc)}
+                            className="px-2.5 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] flex items-center gap-1 shrink-0 disabled:opacity-50"
+                            title="Buscar automáticamente"
+                          >
+                            {isLookingUpDoc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                            <span className="text-[10px] font-mono uppercase">Buscar</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                        Nombre Completo / Razón Social *
                       </label>
                       <input
                         type="text"
                         placeholder="Ej. Lucía Alarcón Medina"
                         value={newNombre}
                         onChange={(e) => setNewNombre(e.target.value)}
-                        className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                        className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] ${isLookingUpDoc ? 'skeleton-shimmer' : 'bg-[var(--surface-card)]'}`}
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                          Documento *
-                        </label>
-                        <div className="flex gap-1">
-                          <select
-                            value={newTipoDoc}
-                            onChange={(e) => setNewTipoDoc(e.target.value as 'DNI' | 'RUC' | 'PASAPORTE')}
-                            className="px-2 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
-                          >
-                            <option value="DNI">DNI</option>
-                            <option value="RUC">RUC</option>
-                            <option value="PASAPORTE">PAS</option>
-                          </select>
-                          <input
-                            type="text"
-                            placeholder="71234567"
-                            value={newNumDoc}
-                            onChange={(e) => setNewNumDoc(e.target.value)}
-                            className="w-full px-2 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
-                          />
-                        </div>
-                      </div>
                       <div>
                         <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
                           Teléfono Móvil
@@ -477,6 +542,18 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                           value={newTelefono}
                           onChange={(e) => setNewTelefono(e.target.value)}
                           className="w-full px-3 py-2 bg-[var(--surface-card)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                          Dirección
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Lima, Perú"
+                          value={newDireccion}
+                          onChange={(e) => setNewDireccion(e.target.value)}
+                          className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] ${isLookingUpDoc ? 'skeleton-shimmer' : 'bg-[var(--surface-card)]'}`}
                         />
                       </div>
                     </div>

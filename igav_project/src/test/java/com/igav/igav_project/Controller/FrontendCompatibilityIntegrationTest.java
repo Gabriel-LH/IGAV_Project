@@ -411,5 +411,27 @@ class FrontendCompatibilityIntegrationTest {
                         .content("{\"estado\":\"ENTALLADO_LISTO_ENTREGA\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado", is("ENTALLADO_LISTO_ENTREGA")));
+
+        // 5. Consulta rápida de DNI/RUC
+        mockMvc.perform(get("/api/v1/customers/lookup")
+                        .param("tipo", "DNI")
+                        .param("numero", "72839104"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/customers/lookup")
+                        .header("Authorization", sellerToken)
+                        .param("tipo", "DNI")
+                        .param("numero", "72839104"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.found", is(true)))
+                .andExpect(jsonPath("$.alreadyRegistered", is(true)))
+                .andExpect(jsonPath("$.source", is("BASE_LOCAL")))
+                .andExpect(jsonPath("$.nombreCompleto", containsString("Mariana")));
+
+        mockMvc.perform(get("/api/v1/customers/lookup")
+                        .header("Authorization", sellerToken)
+                        .param("tipo", "DNI")
+                        .param("numero", "123"))
+                .andExpect(status().isBadRequest());
     }
 }

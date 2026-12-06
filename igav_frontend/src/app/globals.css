@@ -272,11 +272,38 @@ button:not(:disabled):active {
   transform: scale(0.975);
 }
 
+/* Skeleton Loader editorial con shimmer suave adaptado al tema claro/oscuro */
+@keyframes igav-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background-color: var(--surface-elevated);
+  background-image: linear-gradient(
+    90deg,
+    var(--surface-elevated) 0%,
+    color-mix(in srgb, var(--accent-gold) 14%, var(--surface-elevated)) 50%,
+    var(--surface-elevated) 100%
+  );
+  background-size: 200% 100%;
+  animation: igav-shimmer 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 120ms !important;
+  }
+
+  .skeleton-shimmer {
+    animation: none !important;
+    background-image: none;
   }
 
   .glass-card:hover,

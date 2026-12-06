@@ -15,6 +15,23 @@ export interface DashboardCounts {
   activeOrdersCount: number;
 }
 
+export interface DocumentLookupResult {
+  found: boolean;
+  alreadyRegistered: boolean;
+  existingCustomerId?: number | null;
+  tipoDocumento: 'DNI' | 'RUC';
+  numeroDocumento: string;
+  nombres: string;
+  apellidos: string;
+  nombreCompleto: string;
+  direccion: string;
+  email: string;
+  telefono: string;
+  estadoSunat?: string;
+  condicionSunat?: string;
+  source: string;
+}
+
 function notifyIfUnauthorized(res: Response): void {
   if (res.status === 401 && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('igav:unauthorized'));
@@ -402,6 +419,20 @@ export async function createCustomerApi(
     return normalizeCustomer(data);
   }
   throw new Error(await extractErrorMessage(res, 'No se pudo registrar el cliente en la base de datos'));
+}
+
+export async function lookupDocumentApi(
+  tipo: 'DNI' | 'RUC',
+  numero: string
+): Promise<DocumentLookupResult> {
+  const res = await fetch(
+    `${API_BASE}/customers/lookup?tipo=${encodeURIComponent(tipo)}&numero=${encodeURIComponent(numero)}`,
+    { headers: getAuthHeaders() }
+  );
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo consultar el documento'));
 }
 
 export async function createStoreApi(store: Omit<Store, 'id'>): Promise<Store> {

@@ -17,6 +17,7 @@ import { RentalCartDrawer } from '@/components/RentalCartDrawer';
 import { ContractPdfModal } from '@/components/ContractPdfModal';
 import { WhatsAppNotificationModal } from '@/components/WhatsAppNotificationModal';
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
+import { AppShellSkeleton, TabSkeleton } from '@/components/ui/Skeleton';
 import { LoginScreen, AuthSession } from '@/components/LoginScreen';
 import { 
   API_BASE,
@@ -78,6 +79,7 @@ export default function AppHome() {
 
   const [activeStoreId, setActiveStoreId] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState<boolean>(false);
   const [isOpenNewOrderModal, setIsOpenNewOrderModal] = useState<boolean>(false);
   const [preselectedCustomerId, setPreselectedCustomerId] = useState<number | undefined>(undefined);
   const [isOpenReturnModal, setIsOpenReturnModal] = useState<boolean>(false);
@@ -97,6 +99,9 @@ export default function AppHome() {
   // Carga bajo demanda por pestaña (stale-while-revalidate)
   const loadTabData = useCallback(async (tab: TabType, showToast: boolean = false) => {
     setIsLoading(true);
+    if (showToast) {
+      setIsManualRefreshing(true);
+    }
     try {
       const countsPromise = fetchDashboardCounts();
 
@@ -189,6 +194,7 @@ export default function AppHome() {
       toast.error('No se pudieron cargar los datos desde el servidor.');
     } finally {
       setIsLoading(false);
+      setIsManualRefreshing(false);
     }
   }, [activeStoreId]);
 
@@ -634,17 +640,11 @@ export default function AppHome() {
     ? tailoringRecords.filter(t => t.estado !== 'ENTALLADO_LISTO_ENTREGA').length
     : (dashboardCounts?.pendingTailoringCount ?? 0);
 
-  const showTabSkeleton = !loadedTabs[activeTab] && isLoading;
+  const showTabSkeleton = (!loadedTabs[activeTab] && isLoading) || isManualRefreshing;
+  const showBackgroundRevalidating = isLoading && Boolean(loadedTabs[activeTab]) && !isManualRefreshing;
 
   if (isCheckingAuth) {
-    return (
-      <div className="min-h-screen bg-[var(--bg-main)] flex flex-col items-center justify-center text-[var(--text-primary)]">
-        <div className="w-10 h-10 border border-[var(--border-subtle)] border-t-[var(--accent-gold)] rounded-full animate-spin mb-4" />
-        <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[var(--text-secondary)]">
-          Verificando sesión en I.G.A.V....
-        </p>
-      </div>
-    );
+    return <AppShellSkeleton />;
   }
 
   if (!userSession) {
@@ -690,23 +690,12 @@ export default function AppHome() {
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0 w-full">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto min-w-0 w-full relative">
+          {showBackgroundRevalidating && (
+            <div className="absolute top-0 left-0 right-0 h-0.5 skeleton-shimmer z-10" aria-hidden="true" />
+          )}
           {showTabSkeleton ? (
-            <div className="max-w-7xl mx-auto space-y-6 animate-pulse">
-              <div className="h-20 bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 flex flex-col justify-center gap-2">
-                <div className="h-2.5 w-36 bg-[var(--surface-elevated)]" />
-                <div className="h-6 w-64 bg-[var(--surface-elevated)]" />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {[1, 2, 3].map((item) => (
-                  <div key={item} className="h-44 bg-[var(--surface-card)] border border-[var(--border-subtle)] p-5 space-y-3">
-                    <div className="h-4 w-2/3 bg-[var(--surface-elevated)]" />
-                    <div className="h-3 w-1/2 bg-[var(--surface-elevated)]" />
-                    <div className="h-16 w-full bg-[var(--surface-elevated)]" />
-                  </div>
-                ))}
-              </div>
-            </div>
+            <TabSkeleton tab={activeTab} />
           ) : (
             <>
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && (
