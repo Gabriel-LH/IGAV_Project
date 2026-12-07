@@ -31,10 +31,12 @@ import {
   DashboardCounts,
   Garment, Customer, CustomerMeasurements, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
   fetchDashboardCounts, fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
-  createUserApi, updateUserApi, resetUserPasswordApi, toggleUserStatusApi, createCustomerApi, saveCustomerMeasurementsApi,
-  createStoreApi, createOrderApi, registerOrderPaymentApi, convertOrderToSaleApi,
-  createGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
-  createTailoringApi, updateTailoringStatusApi
+  createUserApi, updateUserApi, resetUserPasswordApi, toggleUserStatusApi,
+  createCustomerApi, updateCustomerApi, deleteCustomerApi, saveCustomerMeasurementsApi,
+  createStoreApi, updateStoreApi, deleteStoreApi,
+  createOrderApi, updateOrderApi, cancelOrderApi, registerOrderPaymentApi, convertOrderToSaleApi,
+  createGarmentApi, updateGarmentApi, deleteGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
+  createTailoringApi, updateTailoringStatusApi, updateTailoringApi, deleteTailoringApi
 } from '@/lib/api';
 import { CartItemMode, UserRole } from '@/lib/types';
 import { formatSize } from '@/lib/formatters';
@@ -397,9 +399,40 @@ export default function AppHome() {
     try {
       const saved = await createGarmentApi(newG, activeStoreId);
       setGarments((prev) => [saved, ...prev]);
-      toast.success(`La prenda "${saved.nombre}" se guardó correctamente.`);
+      toast.success(`La prenda "${saved.nombre}" (${saved.codigoUnico}) se guardó correctamente.`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo guardar la prenda en el servidor.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleUpdateGarment = async (garmentId: number, payload: Partial<Garment>) => {
+    try {
+      const updated = await updateGarmentApi(garmentId, payload);
+      setGarments((prev) => prev.map((g) => (g.id === garmentId ? updated : g)));
+      setInspectedGarment((prev) => (prev && prev.id === garmentId ? updated : prev));
+      toast.success(`Prenda "${updated.nombre}" actualizada en el maestro.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar la prenda.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleDeleteGarment = async (garment: Garment) => {
+    try {
+      const res = await deleteGarmentApi(garment.id);
+      if (res.deleted) {
+        setGarments((prev) => prev.filter((g) => g.id !== garment.id));
+        setCart((prev) => prev.filter((g) => g.id !== garment.id));
+        toast.success(res.message);
+      } else if (res.garment) {
+        setGarments((prev) => prev.map((g) => (g.id === garment.id ? res.garment! : g)));
+        toast.info(res.message);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo eliminar la prenda.';
       toast.error(message);
       throw err;
     }
@@ -417,6 +450,35 @@ export default function AppHome() {
     }
   };
 
+  const handleUpdateCustomer = async (customerId: number, data: Partial<Customer>) => {
+    try {
+      const updated = await updateCustomerApi(customerId, data);
+      setCustomers((prev) => prev.map((c) => (c.id === customerId ? updated : c)));
+      toast.success(`Cliente "${updated.nombreCompleto}" actualizado correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar el cliente.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleDeleteCustomer = async (customer: Customer) => {
+    try {
+      const res = await deleteCustomerApi(customer.id);
+      if (res.deleted) {
+        setCustomers((prev) => prev.filter((c) => c.id !== customer.id));
+        toast.success(res.message);
+      } else if (res.customer) {
+        setCustomers((prev) => prev.map((c) => (c.id === customer.id ? res.customer! : c)));
+        toast.info(res.message);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo eliminar el cliente.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
   const handleAddStore = async (newS: Omit<Store, 'id'>) => {
     try {
       const saved = await createStoreApi(newS);
@@ -424,6 +486,38 @@ export default function AppHome() {
       toast.success(`Sede "${saved.nombre}" guardada correctamente.`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo guardar la sede en el servidor.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleUpdateStore = async (storeId: number, data: Partial<Store>) => {
+    try {
+      const updated = await updateStoreApi(storeId, data);
+      setStores((prev) => prev.map((s) => (s.id === storeId ? updated : s)));
+      toast.success(`Sede "${updated.nombre}" actualizada correctamente.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar la sede.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleDeleteStore = async (store: Store) => {
+    try {
+      const res = await deleteStoreApi(store.id);
+      if (res.deleted) {
+        setStores((prev) => prev.filter((s) => s.id !== store.id));
+        if (activeStoreId === store.id) {
+          setActiveStoreId(stores.find((s) => s.id !== store.id)?.id || 1);
+        }
+        toast.success(res.message);
+      } else if (res.store) {
+        setStores((prev) => prev.map((s) => (s.id === store.id ? res.store! : s)));
+        toast.info(res.message);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo eliminar la sede.';
       toast.error(message);
       throw err;
     }
@@ -467,6 +561,67 @@ export default function AppHome() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo actualizar el estado de sastrería.';
       toast.error(message);
+    }
+  };
+
+  const handleUpdateTailoringRecord = async (recordId: number, data: Partial<TailoringRecord>) => {
+    try {
+      const updated = await updateTailoringApi(recordId, data);
+      setTailoringRecords((prev) => prev.map((r) => (r.id === recordId ? updated : r)));
+      toast.success(`Ficha de sastrería "${updated.orderCodigo}" actualizada.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar la ficha de sastrería.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleDeleteTailoringRecord = async (record: TailoringRecord) => {
+    try {
+      const res = await deleteTailoringApi(record.id);
+      setTailoringRecords((prev) => prev.filter((r) => r.id !== record.id));
+      toast.success(res.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo eliminar la ficha de sastrería.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleUpdateOrder = async (
+    orderId: number,
+    data: { fechaEntregaAcordada?: string; fechaDevolucionAcordada?: string; grupoEvento?: string; fechaEvento?: string; observaciones?: string }
+  ) => {
+    try {
+      const updated = await updateOrderApi(orderId, data);
+      handleOrderUpdated(updated);
+      toast.success(`Contrato ${updated.codigoContrato} actualizado.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo actualizar el contrato.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleCancelOrder = async (order: Order) => {
+    try {
+      const res = await cancelOrderApi(order.id);
+      handleOrderUpdated(res.order);
+      const releasedIds = new Set(
+        (res.order.items || order.items || [])
+          .filter((i) => i.tipoItem !== 'VENTA')
+          .map((i) => i.garmentId)
+      );
+      if (releasedIds.size > 0) {
+        setGarments((prev) =>
+          prev.map((g) => (releasedIds.has(g.id) ? { ...g, estado: 'DISPONIBLE' } : g))
+        );
+      }
+      toast.success(res.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo anular el contrato.';
+      toast.error(message);
+      throw err;
     }
   };
 
@@ -844,6 +999,13 @@ export default function AppHome() {
   const showTabSkeleton = (!loadedTabs[activeTab] && isLoading) || isManualRefreshing;
   const showBackgroundRevalidating = isLoading && Boolean(loadedTabs[activeTab]) && !isManualRefreshing;
 
+  const canManageGarments = ['SUPER_ADMIN', 'ADMIN_SAAS', 'ADMIN_TIENDA', 'ADMIN_STORE'].includes(
+    (userSession?.rol || '').toUpperCase()
+  );
+  const canManageStores = ['SUPER_ADMIN', 'ADMIN_SAAS'].includes(
+    (userSession?.rol || '').toUpperCase()
+  );
+
   if (isCheckingAuth) {
     return <AppShellSkeleton />;
   }
@@ -928,7 +1090,10 @@ export default function AppHome() {
               garments={garments}
               orders={orders}
               storeId={activeStoreId}
+              canManageGarments={canManageGarments}
               onAddGarment={handleAddGarment}
+              onUpdateGarment={handleUpdateGarment}
+              onDeleteGarment={handleDeleteGarment}
               onBookGarment={(garment) => {
                 handleAddToCart(garment, 'ALQUILAR');
                 setIsCartOpen(true);
@@ -944,7 +1109,10 @@ export default function AppHome() {
           {activeTab === 'customers' && allowedTabs.includes('customers') && (
             <CustomerManagement
               customers={customers}
+              canManageCustomers={canManageGarments}
               onAddCustomer={handleAddCustomer}
+              onUpdateCustomer={handleUpdateCustomer}
+              onDeleteCustomer={handleDeleteCustomer}
               onSaveMeasurements={handleSaveCustomerMeasurements}
               onSelectCustomerForOrder={(customer) => {
                 handleOpenNewOrder(customer.id);
@@ -958,6 +1126,7 @@ export default function AppHome() {
               orders={orders}
               garments={garments}
               customers={customers}
+              canManageOrders={canManageGarments}
               initialCustomerId={preselectedCustomerId}
               initialGarmentId={preselectedGarmentId}
               initialDeliveryDate={preselectedDeliveryDate}
@@ -975,6 +1144,8 @@ export default function AppHome() {
                 }
               }}
               onAddOrder={handleAddOrder}
+              onUpdateOrder={handleUpdateOrder}
+              onCancelOrder={handleCancelOrder}
               onSaveOrderPayment={handleRegisterOrderPayment}
               onConvertOrderToSale={handleConvertOrderToSale}
               onDownloadPdf={(order) => setSelectedOrderForPdf(order)}
@@ -996,8 +1167,11 @@ export default function AppHome() {
             <TailoringManagement
               records={tailoringRecords}
               orders={orders}
+              canManageTailoring={canManageGarments}
               onAddRecord={handleAddTailoringRecord}
               onUpdateStatus={handleUpdateTailoringStatus}
+              onUpdateRecord={handleUpdateTailoringRecord}
+              onDeleteRecord={handleDeleteTailoringRecord}
             />
           )}
 
@@ -1020,8 +1194,11 @@ export default function AppHome() {
             <StoreManagement
               stores={stores}
               activeStoreId={activeStoreId}
+              canManageStores={canManageStores}
               onSelectActiveStore={setActiveStoreId}
               onAddStore={handleAddStore}
+              onUpdateStore={handleUpdateStore}
+              onDeleteStore={handleDeleteStore}
             />
           )}
 

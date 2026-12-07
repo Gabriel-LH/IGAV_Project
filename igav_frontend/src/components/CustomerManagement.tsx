@@ -11,7 +11,9 @@ import {
   ArrowRight,
   Loader2,
   Ruler,
-  CheckCircle2
+  CheckCircle2,
+  Pencil,
+  Trash2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Customer, CustomerMeasurements } from '../lib/types';
@@ -20,20 +22,31 @@ import { toast } from 'sonner';
 
 interface CustomerManagementProps {
   customers: Customer[];
+  canManageCustomers?: boolean;
   onAddCustomer: (customer: Omit<Customer, 'id' | 'totalAlquileres' | 'calificacion' | 'fechaRegistro'>) => Promise<void>;
+  onUpdateCustomer?: (customerId: number, data: Partial<Customer>) => Promise<void>;
+  onDeleteCustomer?: (customer: Customer) => Promise<void>;
   onSelectCustomerForOrder?: (customer: Customer) => void;
   onSaveMeasurements?: (customerId: number, measurements: CustomerMeasurements) => Promise<void>;
 }
 
 export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   customers,
+  canManageCustomers = false,
   onAddCustomer,
+  onUpdateCustomer,
+  onDeleteCustomer,
   onSelectCustomerForOrder,
   onSaveMeasurements
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [deleteCandidate, setDeleteCandidate] = useState<Customer | null>(null);
+  const [isSavingCustomer, setIsSavingCustomer] = useState(false);
+  const [isDeletingCustomer, setIsDeletingCustomer] = useState(false);
+  const [activo, setActivo] = useState(true);
   const [editingMeasuresCustomer, setEditingMeasuresCustomer] = useState<Customer | null>(null);
   const [measuresForm, setMeasuresForm] = useState<CustomerMeasurements>({});
   const [isSavingMeasures, setIsSavingMeasures] = useState(false);
@@ -150,27 +163,76 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     return matchesSearch && matchesCat;
   });
 
-  const handleSubmitNewCustomer = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setEditingCustomer(null);
+    setTipoDocumento('DNI');
+    setNumeroDocumento('');
+    setNombres('');
+    setApellidos('');
+    setEmail('');
+    setTelefono('');
+    setDireccion('');
+    setCategoriaCliente('REGULAR');
+    setActivo(true);
+    setLookupBadge(null);
+    lastLookedUpRef.current = '';
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (customer: Customer) => {
+    if (!canManageCustomers) return;
+    setEditingCustomer(customer);
+    setTipoDocumento(customer.tipoDocumento || 'DNI');
+    setNumeroDocumento(customer.numeroDocumento || '');
+    setNombres(customer.nombres || customer.nombreCompleto.split(' ')[0] || '');
+    setApellidos(customer.apellidos || customer.nombreCompleto.split(' ').slice(1).join(' ') || '');
+    setEmail(customer.email || '');
+    setTelefono(customer.telefono || '');
+    setDireccion(customer.direccion || '');
+    setCategoriaCliente(customer.categoriaCliente || 'REGULAR');
+    setActivo(customer.activo !== false);
+    setLookupBadge(null);
+    setIsModalOpen(true);
+  };
+
+  const handleSubmitCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!numeroDocumento || !nombres || !apellidos) {
+    if (!numeroDocumento.trim() || !nombres.trim() || !apellidos.trim()) {
       toast.error('Complete el número de documento y nombres del cliente.');
       return;
     }
 
+    setIsSavingCustomer(true);
     try {
-      await onAddCustomer({
-        tipoDocumento,
-        numeroDocumento,
-        nombres,
-        apellidos,
-        nombreCompleto: `${nombres} ${apellidos}`,
-        email: email || `${nombres.toLowerCase().replace(/\s+/g, '')}@igav.pe`,
-        telefono: telefono || '+51 900 000 000',
-        direccion: direccion || 'Lima, Perú',
-        categoriaCliente
-      });
+      if (editingCustomer && onUpdateCustomer) {
+        await onUpdateCustomer(editingCustomer.id, {
+          tipoDocumento,
+          numeroDocumento: numeroDocumento.trim(),
+          nombres: nombres.trim(),
+          apellidos: apellidos.trim(),
+          nombreCompleto: `${nombres.trim()} ${apellidos.trim()}`,
+          email: email.trim() || `${nombres.trim().toLowerCase().replace(/\s+/g, '')}@igav.pe`,
+          telefono: telefono.trim() || '+51900000000',
+          direccion: direccion.trim() || 'Lima, Perú',
+          categoriaCliente,
+          activo
+        });
+      } else {
+        await onAddCustomer({
+          tipoDocumento,
+          numeroDocumento: numeroDocumento.trim(),
+          nombres: nombres.trim(),
+          apellidos: apellidos.trim(),
+          nombreCompleto: `${nombres.trim()} ${apellidos.trim()}`,
+          email: email.trim() || `${nombres.trim().toLowerCase().replace(/\s+/g, '')}@igav.pe`,
+          telefono: telefono.trim() || '+51 900 000 000',
+          direccion: direccion.trim() || 'Lima, Perú',
+          categoriaCliente
+        });
+      }
 
       setIsModalOpen(false);
+      setEditingCustomer(null);
       setNumeroDocumento('');
       setNombres('');
       setApellidos('');
@@ -181,6 +243,21 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       lastLookedUpRef.current = '';
     } catch {
       // El error ya es notificado por el componente padre
+    } finally {
+      setIsSavingCustomer(false);
+    }
+  };
+
+  const handleConfirmDeleteCustomer = async () => {
+    if (!deleteCandidate || !onDeleteCustomer) return;
+    setIsDeletingCustomer(true);
+    try {
+      await onDeleteCustomer(deleteCandidate);
+      setDeleteCandidate(null);
+    } catch {
+      // El error ya es notificado por el componente padre
+    } finally {
+      setIsDeletingCustomer(false);
     }
   };
 
@@ -204,7 +281,8 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
+          type="button"
+          onClick={openCreateModal}
           className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] font-sans-editorial text-xs font-semibold tracking-wider uppercase shadow-[var(--shadow-sm)] flex items-center gap-2 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -317,15 +395,22 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     </div>
                   </div>
 
-                  <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
-                    customer.categoriaCliente === 'VIP'
-                      ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
-                      : customer.categoriaCliente === 'FRECUENTE'
-                      ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
-                      : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
-                  }`}>
-                    {customer.categoriaCliente === 'VIP' ? 'Cliente VIP' : customer.categoriaCliente === 'FRECUENTE' ? 'Frecuente' : 'Regular'}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className={`text-[9px] font-mono tracking-widest uppercase px-2 py-0.5 border ${
+                      customer.categoriaCliente === 'VIP'
+                        ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
+                        : customer.categoriaCliente === 'FRECUENTE'
+                        ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
+                        : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                    }`}>
+                      {customer.categoriaCliente === 'VIP' ? 'Cliente VIP' : customer.categoriaCliente === 'FRECUENTE' ? 'Frecuente' : 'Regular'}
+                    </span>
+                    {customer.activo === false && (
+                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 border border-[var(--accent-burgundy)]/45 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)]">
+                        Inactivo
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs font-sans-editorial text-[var(--text-secondary)]">
@@ -363,7 +448,30 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     {customer.totalAlquileres} alquileres
                   </span>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {canManageCustomers && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(customer)}
+                          className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] bg-[var(--surface-elevated)]"
+                          title="Editar cliente (Solo Admin)"
+                          aria-label={`Editar ${customer.nombreCompleto}`}
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteCandidate(customer)}
+                          className="p-1.5 border border-[var(--accent-burgundy)]/35 hover:border-[var(--accent-burgundy)] text-[var(--accent-burgundy)] bg-[var(--accent-burgundy-light)]/40"
+                          title="Eliminar o inactivar cliente (Solo Admin)"
+                          aria-label={`Eliminar ${customer.nombreCompleto}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </>
+                    )}
+
                     {onSaveMeasurements && (
                       <button
                         type="button"
@@ -406,14 +514,18 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
               <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
                 <div className="space-y-1">
                   <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[var(--accent-gold-text)]">
-                    Registro en Directorio
+                    {editingCustomer ? 'Edición de Cliente · Admin' : 'Registro en Directorio'}
                   </span>
                   <h3 className="font-serif-editorial text-xl text-[var(--text-primary)]">
-                    Ficha de Nuevo Cliente
+                    {editingCustomer ? `Editar ${editingCustomer.nombreCompleto}` : 'Ficha de Nuevo Cliente'}
                   </h3>
                 </div>
                 <button
-                  onClick={() => setIsModalOpen(false)}
+                  type="button"
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingCustomer(null);
+                  }}
                   className="p-1.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
                   aria-label="Cerrar modal"
                 >
@@ -421,7 +533,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 </button>
               </div>
 
-              <form onSubmit={handleSubmitNewCustomer} className="space-y-4">
+              <form onSubmit={handleSubmitCustomer} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-mono tracking-wider uppercase text-[var(--text-secondary)]">
@@ -562,19 +674,37 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   />
                 </div>
 
+                {editingCustomer && (
+                  <label className="flex items-center gap-2 text-xs font-mono text-[var(--text-primary)] cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={activo}
+                      onChange={(e) => setActivo(e.target.checked)}
+                      className="accent-[var(--accent-gold)]"
+                    />
+                    <span>Cliente activo en el directorio</span>
+                  </label>
+                )}
+
                 <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setIsModalOpen(false)}
+                    disabled={isSavingCustomer}
+                    onClick={() => {
+                      setIsModalOpen(false);
+                      setEditingCustomer(null);
+                    }}
                     className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider"
+                    disabled={isSavingCustomer}
+                    className="px-5 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-sans-editorial font-semibold uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-55"
                   >
-                    Guardar Cliente
+                    {isSavingCustomer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{editingCustomer ? 'Guardar Cambios' : 'Guardar Cliente'}</span>
                   </button>
                 </div>
               </form>
@@ -719,6 +849,63 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete / Deactivate Customer Confirmation Modal */}
+      <AnimatePresence>
+        {deleteCandidate && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, transform: 'scale(0.96)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.96)' }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-5 sm:p-6 shadow-[var(--shadow-lg)] space-y-4"
+            >
+              <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-burgundy)] block">
+                    Directorio · Eliminar Cliente
+                  </span>
+                  <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                    ¿Eliminar a {deleteCandidate.nombreCompleto}?
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteCandidate(null)}
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar confirmación"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                Si el cliente no tiene contratos ni reservas asociadas se eliminará del directorio; si ya registra historial, pasará a estado <strong>Inactivo</strong> para preservar los contratos emitidos.
+              </p>
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeletingCustomer}
+                  onClick={() => setDeleteCandidate(null)}
+                  className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingCustomer}
+                  onClick={() => void handleConfirmDeleteCustomer()}
+                  className="px-4 py-2 bg-[var(--accent-burgundy)] text-white text-xs font-mono font-semibold uppercase flex items-center gap-1.5 disabled:opacity-55"
+                >
+                  {isDeletingCustomer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Confirmar</span>
+                </button>
+              </div>
             </motion.div>
           </div>
         )}

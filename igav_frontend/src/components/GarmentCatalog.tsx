@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search,
   Plus,
@@ -8,23 +8,69 @@ import {
   X,
   Compass,
   Grid,
-  Columns
+  Columns,
+  Table2,
+  Pencil,
+  Trash2,
+  QrCode,
+  Eye,
+  Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Garment } from '../lib/types';
+import { Garment, Order } from '../lib/types';
+import { fetchNextGarmentCodeApi } from '../lib/api';
 import { getComplementCount, isComplementGarment } from '../lib/recommendations';
+import { formatSize } from '../lib/formatters';
 import { DressRentalCard } from './ui/DressRentalCard';
+import { GarmentImage } from './ui/GarmentImage';
 import { LookSuggestionsModal } from './LookSuggestionsModal';
 import { GarmentDetailModal } from './GarmentDetailModal';
 import { QrLabelModal } from './QrLabelModal';
-import { Order } from '../lib/types';
 import { toast } from 'sonner';
+
+function computeNextLocalSku(garments: Garment[]): string {
+  let maxNum = 0;
+  for (const g of garments) {
+    const m = /^SKU-GAL-(\d+)$/i.exec((g.codigoUnico || '').trim());
+    if (m) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxNum) {
+        maxNum = n;
+      }
+    }
+  }
+  return `SKU-GAL-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+function formatGarmentStatusLabel(estado: Garment['estado']): string {
+  switch (estado) {
+    case 'DISPONIBLE':
+      return 'Disponible';
+    case 'ALQUILADO':
+      return 'Alquilado';
+    case 'RESERVADO':
+      return 'Reservado';
+    case 'EN_TINTORERIA':
+      return 'En Lavandería';
+    case 'EN_REPARACION':
+      return 'En Reparación';
+    case 'VENDIDO':
+      return 'Vendido';
+    case 'DADO_DE_BAJA':
+      return 'Retirado';
+    default:
+      return estado;
+  }
+}
 
 interface GarmentCatalogProps {
   garments: Garment[];
   orders?: Order[];
   storeId?: number;
+  canManageGarments?: boolean;
   onAddGarment: (garment: Omit<Garment, 'id' | 'usosAcumulados'>) => Promise<void>;
+  onUpdateGarment?: (garmentId: number, data: Partial<Garment>) => Promise<void>;
+  onDeleteGarment?: (garment: Garment) => Promise<void>;
   onBookGarment?: (garment: Garment) => void;
   onBuyGarment?: (garment: Garment) => void;
   onAddToCart?: (garment: Garment) => void;
@@ -37,7 +83,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   garments,
   orders = [],
   storeId,
+  canManageGarments = false,
   onAddGarment,
+  onUpdateGarment,
+  onDeleteGarment,
   onBookGarment,
   onBuyGarment,
   onAddToCart,
@@ -51,10 +100,15 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   const [sizeFilter, setSizeFilter] = useState<string>('ALL');
   const [colorFilter, setColorFilter] = useState<string>('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<'ASYMMETRIC' | 'GRID'>('ASYMMETRIC');
+  const [viewMode, setViewMode] = useState<'ASYMMETRIC' | 'GRID' | 'MASTER'>('ASYMMETRIC');
   const [lookModalGarment, setLookModalGarment] = useState<Garment | null>(null);
   const [detailGarment, setDetailGarment] = useState<Garment | null>(null);
   const [qrLabelGarment, setQrLabelGarment] = useState<Garment | null>(null);
+  const [editingGarment, setEditingGarment] = useState<Garment | null>(null);
+  const [deleteCandidate, setDeleteCandidate] = useState<Garment | null>(null);
+  const [isSavingGarment, setIsSavingGarment] = useState(false);
+  const [isDeletingGarment, setIsDeletingGarment] = useState(false);
+  const modalSessionRef = useRef(0);
 
   // Form State
   const [nombre, setNombre] = useState('');
@@ -69,6 +123,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   const [categoryName, setCategoryName] = useState('Vestidos de Gala');
   const [descripcion, setDescripcion] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [estado, setEstado] = useState<Garment['estado']>('DISPONIBLE');
 
   useEffect(() => {
     if (!isModalOpen) return;
@@ -161,36 +216,122 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
     setColorFilter('ALL');
   };
 
-  const handleSubmitNewGarment = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    const token = ++modalSessionRef.current;
+    const localNext = computeNextLocalSku(garments);
+    setEditingGarment(null);
+    setCodigoUnico(localNext);
+    setNombre('');
+    setColor('');
+    setTalla('M');
+    setPrecioAlquiler(280);
+    setPrecioVenta(1800);
+    setDepositoGarantia(120);
+    setMaxUsosRecomendados(10);
+    setHorasTintoreriaBloqueo(24);
+    setCategoryName('Vestidos de Gala');
+    setDescripcion('');
+    setImageUrl('');
+    setEstado('DISPONIBLE');
+    setIsModalOpen(true);
+
+    void fetchNextGarmentCodeApi()
+      .then((serverNext) => {
+        if (modalSessionRef.current === token) {
+          setCodigoUnico(serverNext);
+        }
+      })
+      .catch(() => {
+        // Conserva el correlativo local si el servidor no responde
+      });
+  };
+
+  const openEditModal = (garment: Garment) => {
+    if (!canManageGarments) return;
+    ++modalSessionRef.current;
+    setEditingGarment(garment);
+    setCodigoUnico(garment.codigoUnico || '');
+    setNombre(garment.nombre || '');
+    setColor(garment.color || '');
+    setTalla(garment.talla || 'M');
+    setPrecioAlquiler(Number(garment.precioAlquiler || 0));
+    setPrecioVenta(Number(garment.precioVenta ?? Math.round((garment.precioAlquiler || 250) * 3)));
+    setDepositoGarantia(Number(garment.depositoGarantia || 0));
+    setMaxUsosRecomendados(Number(garment.maxUsosRecomendados || 12));
+    setHorasTintoreriaBloqueo(Number(garment.horasTintoreriaBloqueo || 24));
+    setCategoryName(garment.categoryName || 'Vestidos de Gala');
+    setDescripcion(garment.descripcion || '');
+    setImageUrl(garment.imageUrl || '');
+    setEstado(garment.estado || 'DISPONIBLE');
+    setIsModalOpen(true);
+  };
+
+  const handleSubmitGarment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre || !codigoUnico) {
+    if (!nombre.trim() || !codigoUnico.trim()) {
       toast.error('Por favor completa el nombre y el código de la prenda.');
       return;
     }
 
+    setIsSavingGarment(true);
     try {
-      await onAddGarment({
-        codigoUnico,
-        nombre,
-        descripcion: descripcion || 'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.',
-        color: color || 'Negro',
-        talla,
-        precioAlquiler: Number(precioAlquiler),
-        precioVenta: Number(precioVenta),
-        depositoGarantia: Number(depositoGarantia),
-        estado: 'DISPONIBLE',
-        maxUsosRecomendados: Number(maxUsosRecomendados),
-        horasTintoreriaBloqueo: Number(horasTintoreriaBloqueo),
-        categoryName,
-        imageUrl: imageUrl || 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800'
-      });
+      if (editingGarment && onUpdateGarment) {
+        await onUpdateGarment(editingGarment.id, {
+          codigoUnico: codigoUnico.trim(),
+          nombre: nombre.trim(),
+          descripcion: descripcion.trim(),
+          color: color.trim() || 'Negro',
+          talla,
+          precioAlquiler: Number(precioAlquiler),
+          precioVenta: Number(precioVenta),
+          categoryName,
+          imageUrl: imageUrl.trim(),
+          estado
+        });
+      } else {
+        await onAddGarment({
+          codigoUnico: codigoUnico.trim(),
+          nombre: nombre.trim(),
+          descripcion:
+            descripcion.trim() ||
+            'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.',
+          color: color.trim() || 'Negro',
+          talla,
+          precioAlquiler: Number(precioAlquiler),
+          precioVenta: Number(precioVenta),
+          depositoGarantia: Number(depositoGarantia),
+          estado: 'DISPONIBLE',
+          maxUsosRecomendados: Number(maxUsosRecomendados),
+          horasTintoreriaBloqueo: Number(horasTintoreriaBloqueo),
+          categoryName,
+          imageUrl:
+            imageUrl.trim() ||
+            'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800'
+        });
+      }
 
       setIsModalOpen(false);
+      setEditingGarment(null);
       setNombre('');
       setCodigoUnico('');
       setImageUrl('');
     } catch {
       // El error ya es notificado por el componente padre
+    } finally {
+      setIsSavingGarment(false);
+    }
+  };
+
+  const handleConfirmDeleteGarment = async () => {
+    if (!deleteCandidate || !onDeleteGarment) return;
+    setIsDeletingGarment(true);
+    try {
+      await onDeleteGarment(deleteCandidate);
+      setDeleteCandidate(null);
+    } catch {
+      // El error ya es notificado por el componente padre
+    } finally {
+      setIsDeletingGarment(false);
     }
   };
 
@@ -214,12 +355,13 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {/* View Switcher */}
-            <div className="hidden sm:flex items-center border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5 text-xs font-mono">
+            <div className="flex items-center border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5 text-xs font-mono">
               <button
+                type="button"
                 onClick={() => setViewMode('ASYMMETRIC')}
-                className={`px-3 py-1.5 flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 ${
                   viewMode === 'ASYMMETRIC'
                     ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -227,11 +369,12 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                 title="Vista Destacada"
               >
                 <Columns className="w-3.5 h-3.5" />
-                <span>Destacada</span>
+                <span className="hidden sm:inline">Destacada</span>
               </button>
               <button
+                type="button"
                 onClick={() => setViewMode('GRID')}
-                className={`px-3 py-1.5 flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 ${
                   viewMode === 'GRID'
                     ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -239,13 +382,27 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                 title="Vista en Cuadrícula"
               >
                 <Grid className="w-3.5 h-3.5" />
-                <span>Cuadrícula</span>
+                <span className="hidden sm:inline">Cuadrícula</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('MASTER')}
+                className={`px-2.5 sm:px-3 py-1.5 flex items-center gap-1.5 ${
+                  viewMode === 'MASTER'
+                    ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title="Maestro de Prendas (Listado y edición)"
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Maestro</span>
               </button>
             </div>
 
             <button
-              onClick={() => setIsModalOpen(true)}
-              className="px-5 py-2.5 text-xs tracking-wider uppercase font-sans-editorial font-semibold bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] flex items-center gap-2 shadow-[var(--shadow-sm)]"
+              type="button"
+              onClick={openCreateModal}
+              className="px-4 sm:px-5 py-2.5 text-xs tracking-wider uppercase font-sans-editorial font-semibold bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] flex items-center gap-2 shadow-[var(--shadow-sm)]"
             >
               <Plus className="w-4 h-4" />
               <span>Registrar Nueva Prenda</span>
@@ -296,7 +453,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
             { id: 'DISPONIBLE', label: 'Disponibles' },
             { id: 'ALQUILADO', label: 'Alquiladas' },
             { id: 'VENDIDO', label: 'Vendidas' },
-            { id: 'EN_TINTORERIA', label: 'En Lavandería' }
+            { id: 'EN_TINTORERIA', label: 'En Lavandería' },
+            { id: 'DADO_DE_BAJA', label: 'Retiradas' }
           ].map((btn) => (
             <button
               key={btn.id}
@@ -393,6 +551,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     onSuggestLook={setLookModalGarment}
                     onInspectGarment={setDetailGarment}
                     onShowQr={setQrLabelGarment}
+                    onEditGarment={openEditModal}
+                    canEdit={canManageGarments}
                     complementCount={complementCounts.get(filteredGarments[0].id) ?? 0}
                     isInCart={cartGarmentIds?.includes(filteredGarments[0].id)}
                   />
@@ -423,6 +583,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                       onSuggestLook={setLookModalGarment}
                       onInspectGarment={setDetailGarment}
                       onShowQr={setQrLabelGarment}
+                      onEditGarment={openEditModal}
+                      canEdit={canManageGarments}
                       complementCount={complementCounts.get(filteredGarments[1].id) ?? 0}
                       isInCart={cartGarmentIds?.includes(filteredGarments[1].id)}
                     />
@@ -441,6 +603,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     onSuggestLook={setLookModalGarment}
                     onInspectGarment={setDetailGarment}
                     onShowQr={setQrLabelGarment}
+                    onEditGarment={openEditModal}
+                    canEdit={canManageGarments}
                     complementCount={complementCounts.get(garment.id) ?? 0}
                     isInCart={cartGarmentIds?.includes(garment.id)}
                   />
@@ -449,7 +613,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
             </div>
           )}
         </div>
-      ) : (
+      ) : viewMode === 'GRID' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredGarments.map((garment) => (
             <DressRentalCard
@@ -461,10 +625,226 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
               onSuggestLook={setLookModalGarment}
               onInspectGarment={setDetailGarment}
               onShowQr={setQrLabelGarment}
+              onEditGarment={openEditModal}
+              canEdit={canManageGarments}
               complementCount={complementCounts.get(garment.id) ?? 0}
               isInCart={cartGarmentIds?.includes(garment.id)}
             />
           ))}
+        </div>
+      ) : (
+        <div className="border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-sm)] overflow-hidden">
+          <div className="p-4 border-b border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Table2 className="w-4 h-4 text-[var(--accent-gold-text)]" />
+              <h3 className="font-serif-editorial text-lg italic text-[var(--text-primary)]">
+                Maestro de Prendas del Inventario
+              </h3>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] font-mono text-[var(--text-secondary)]">
+              <span>{filteredGarments.length} prendas</span>
+              {!canManageGarments && (
+                <span className="px-2 py-0.5 border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[10px]">
+                  Solo lectura (edición exclusiva Admin)
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile Master List (< md) */}
+          <div className="md:hidden divide-y divide-[var(--border-subtle)]">
+            {filteredGarments.length === 0 ? (
+              <div className="p-8 text-center text-[var(--text-secondary)] font-serif-editorial text-lg italic">
+                No hay prendas que coincidan con el filtro.
+              </div>
+            ) : (
+              filteredGarments.map((g) => (
+                <div key={g.id} className="p-3.5 space-y-2.5 bg-[var(--surface-card)]">
+                  <div className="flex items-start gap-3">
+                    <div className="relative w-12 h-16 shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] overflow-hidden">
+                      <GarmentImage src={g.imageUrl} alt={g.nombre} sizes="48px" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold text-[var(--accent-gold-text)]">
+                          {g.codigoUnico}
+                        </span>
+                        <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]">
+                          {formatGarmentStatusLabel(g.estado)}
+                        </span>
+                      </div>
+                      <p className="font-serif-editorial text-sm italic text-[var(--text-primary)] truncate mt-0.5">
+                        {g.nombre}
+                      </p>
+                      <p className="text-[11px] font-mono text-[var(--text-secondary)] mt-0.5">
+                        {formatSize(g.talla)} · {g.color} · Alquiler S/ {g.precioAlquiler.toFixed(0)}
+                        {typeof g.precioVenta === 'number' && g.precioVenta > 0 ? ` · Compra S/ ${g.precioVenta.toFixed(0)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setDetailGarment(g)}
+                      className="px-2.5 py-1.5 border border-[var(--border-subtle)] text-[10px] font-mono uppercase text-[var(--text-secondary)] flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Ficha</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrLabelGarment(g)}
+                      className="px-2.5 py-1.5 border border-[var(--border-subtle)] text-[10px] font-mono uppercase text-[var(--text-secondary)] flex items-center gap-1"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>QR</span>
+                    </button>
+                    {canManageGarments && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(g)}
+                          className="px-2.5 py-1.5 border border-[var(--accent-gold)]/50 bg-[var(--accent-gold-light)]/60 text-[var(--accent-gold-text)] text-[10px] font-mono font-semibold uppercase flex items-center gap-1"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteCandidate(g)}
+                          className="px-2.5 py-1.5 border border-[var(--accent-burgundy)]/45 text-[var(--accent-burgundy)] bg-[var(--accent-burgundy-light)]/50 text-[10px] font-mono uppercase flex items-center gap-1"
+                          aria-label={`Eliminar ${g.nombre}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Master Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)] uppercase font-mono text-[9px] tracking-[0.18em]">
+                  <th className="p-3.5">Código</th>
+                  <th className="p-3.5">Prenda</th>
+                  <th className="p-3.5">Talla / Color</th>
+                  <th className="p-3.5 text-right">Alquiler</th>
+                  <th className="p-3.5 text-right">Compra</th>
+                  <th className="p-3.5 text-center">Usos</th>
+                  <th className="p-3.5 text-center">Estado</th>
+                  <th className="p-3.5 text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)] font-mono text-[11px]">
+                {filteredGarments.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-12 text-center text-[var(--text-secondary)] font-serif-editorial text-lg italic">
+                      No hay prendas que coincidan con el filtro.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredGarments.map((g) => (
+                    <tr key={g.id} className="hover:bg-[var(--surface-elevated)] transition-colors">
+                      <td className="p-3.5 font-bold text-[var(--accent-gold-text)] whitespace-nowrap">
+                        {g.codigoUnico}
+                      </td>
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-3">
+                          <div className="relative w-10 h-12 shrink-0 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] overflow-hidden">
+                            <GarmentImage src={g.imageUrl} alt={g.nombre} sizes="40px" />
+                          </div>
+                          <div className="min-w-0 max-w-xs">
+                            <div className="font-serif-editorial text-sm italic text-[var(--text-primary)] truncate">
+                              {g.nombre}
+                            </div>
+                            <div className="text-[10px] font-mono text-[var(--text-tertiary)] truncate">
+                              {g.categoryName || 'Colección de Gala'}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-[var(--text-secondary)]">
+                        <span>{formatSize(g.talla)}</span> · <span>{g.color}</span>
+                      </td>
+                      <td className="p-3.5 text-right font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                        S/ {g.precioAlquiler.toFixed(2)}
+                      </td>
+                      <td className="p-3.5 text-right text-[var(--text-secondary)] whitespace-nowrap">
+                        {typeof g.precioVenta === 'number' && g.precioVenta > 0
+                          ? `S/ ${g.precioVenta.toFixed(2)}`
+                          : '—'}
+                      </td>
+                      <td className="p-3.5 text-center text-[var(--text-secondary)]">
+                        {g.usosAcumulados}/{g.maxUsosRecomendados}
+                      </td>
+                      <td className="p-3.5 text-center">
+                        <span className={`px-2 py-0.5 text-[9px] uppercase tracking-wider font-mono border inline-block ${
+                          g.estado === 'DISPONIBLE'
+                            ? 'bg-[var(--accent-sage-light)] text-[var(--accent-sage)] border-[var(--accent-sage)]/40'
+                            : g.estado === 'VENDIDO'
+                            ? 'bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border-[var(--accent-gold)]/45'
+                            : g.estado === 'DADO_DE_BAJA' || g.estado === 'EN_TINTORERIA'
+                            ? 'bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] border-[var(--accent-burgundy)]/40'
+                            : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                        }`}>
+                          {formatGarmentStatusLabel(g.estado)}
+                        </span>
+                      </td>
+                      <td className="p-3.5 text-center">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDetailGarment(g)}
+                            className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--surface-card)]"
+                            title="Ver ficha completa"
+                            aria-label={`Ver ficha de ${g.nombre}`}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setQrLabelGarment(g)}
+                            className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] bg-[var(--surface-card)]"
+                            title="Etiqueta QR"
+                            aria-label={`Etiqueta QR de ${g.nombre}`}
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                          </button>
+                          {canManageGarments && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(g)}
+                                className="p-1.5 border border-[var(--accent-gold)]/45 hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] bg-[var(--accent-gold-light)]/50"
+                                title="Editar prenda (Solo Admin)"
+                                aria-label={`Editar ${g.nombre}`}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteCandidate(g)}
+                                className="p-1.5 border border-[var(--accent-burgundy)]/40 hover:border-[var(--accent-burgundy)] text-[var(--accent-burgundy)] bg-[var(--accent-burgundy-light)]/40"
+                                title="Eliminar o retirar prenda (Solo Admin)"
+                                aria-label={`Eliminar ${g.nombre}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -482,14 +862,18 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold-text)]">
-                    Registro de Prenda
+                    {editingGarment ? 'Maestro de Prendas · Edición Admin' : 'Registro de Prenda'}
                   </p>
                   <h3 className="font-serif-editorial text-2xl italic text-[var(--text-primary)]">
-                    Agregar Prenda al Catálogo
+                    {editingGarment ? `Editar ${editingGarment.codigoUnico}` : 'Agregar Prenda al Catálogo'}
                   </h3>
                 </div>
                 <button
-                  onClick={() => setIsModalOpen(false)}
+                  type="button"
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingGarment(null);
+                  }}
                   className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   aria-label="Cerrar modal"
                 >
@@ -497,19 +881,22 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                 </button>
               </div>
 
-              <form onSubmit={handleSubmitNewGarment} className="space-y-4 text-xs font-mono">
+              <form onSubmit={handleSubmitGarment} className="space-y-4 text-xs font-mono">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Código *
+                      {editingGarment ? 'Código SKU *' : 'Código SKU (Correlativo automático)'}
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="SKU-GAL-008"
+                      readOnly={!editingGarment}
+                      placeholder="SKU-GAL-027"
                       value={codigoUnico}
                       onChange={(e) => setCodigoUnico(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono"
+                      className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono ${
+                        editingGarment ? 'bg-[var(--surface-elevated)]' : 'bg-[var(--surface-elevated)]/70 opacity-90 cursor-default'
+                      }`}
                     />
                   </div>
                   <div>
@@ -662,19 +1049,46 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                   />
                 </div>
 
+                {editingGarment && (
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
+                      Estado en Inventario
+                    </label>
+                    <select
+                      value={estado}
+                      onChange={(e) => setEstado(e.target.value as Garment['estado'])}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] font-mono focus:outline-none focus:border-[var(--accent-gold)]"
+                    >
+                      <option value="DISPONIBLE">Disponible</option>
+                      <option value="ALQUILADO">Alquilado</option>
+                      <option value="RESERVADO">Reservado</option>
+                      <option value="EN_TINTORERIA">En Lavandería</option>
+                      <option value="EN_REPARACION">En Reparación</option>
+                      <option value="VENDIDO">Vendido</option>
+                      <option value="DADO_DE_BAJA">Retirado (Baja)</option>
+                    </select>
+                  </div>
+                )}
+
                 <div className="pt-3 flex justify-end gap-3 border-t border-[var(--border-subtle)]">
                   <button
                     type="button"
-                    onClick={() => setIsModalOpen(false)}
+                    disabled={isSavingGarment}
+                    onClick={() => {
+                      setIsModalOpen(false);
+                      setEditingGarment(null);
+                    }}
                     className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-mono uppercase tracking-wider"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)] text-xs font-mono font-semibold tracking-wider uppercase"
+                    disabled={isSavingGarment}
+                    className="px-5 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)] text-xs font-mono font-semibold tracking-wider uppercase flex items-center gap-1.5 disabled:opacity-55"
                   >
-                    Guardar Prenda
+                    {isSavingGarment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{editingGarment ? 'Guardar Cambios' : 'Guardar Prenda'}</span>
                   </button>
                 </div>
               </form>
@@ -705,9 +1119,11 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
         garment={detailGarment}
         orders={orders}
         isInCart={detailGarment ? cartGarmentIds?.includes(detailGarment.id) : false}
+        canEdit={canManageGarments}
         onClose={() => setDetailGarment(null)}
         onBookNow={(g) => onBookGarment?.(g)}
         onBuyNow={(g) => onBuyGarment?.(g)}
+        onEditGarment={openEditModal}
         onAddToCart={(g) => onAddToCart?.(g)}
         onSuggestLook={(g) => setLookModalGarment(g)}
         onShowQr={(g) => setQrLabelGarment(g)}
@@ -717,6 +1133,64 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
         garment={qrLabelGarment}
         onClose={() => setQrLabelGarment(null)}
       />
+
+      {/* Delete / Retire Garment Confirmation Modal (Admin Only) */}
+      <AnimatePresence>
+        {deleteCandidate && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ transform: 'scale(0.96)', opacity: 0 }}
+              animate={{ transform: 'scale(1)', opacity: 1 }}
+              exit={{ transform: 'scale(0.96)', opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-5 sm:p-6 shadow-[var(--shadow-lg)] space-y-4"
+            >
+              <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-burgundy)] block">
+                    Maestro de Prendas · Eliminar
+                  </span>
+                  <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                    ¿Eliminar {deleteCandidate.codigoUnico}?
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteCandidate(null)}
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar confirmación"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                Prenda: <strong className="text-[var(--text-primary)]">{deleteCandidate.nombre}</strong>.
+                Si no tiene alquileres ni ventas registradas se eliminará de la base de datos; si ya figura en algún contrato se marcará como <strong>Retirada</strong> para preservar el historial.
+              </p>
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeletingGarment}
+                  onClick={() => setDeleteCandidate(null)}
+                  className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingGarment}
+                  onClick={() => void handleConfirmDeleteGarment()}
+                  className="px-4 py-2 bg-[var(--accent-burgundy)] text-white text-xs font-mono font-semibold uppercase flex items-center gap-1.5 disabled:opacity-55"
+                >
+                  {isDeletingGarment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Confirmar</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

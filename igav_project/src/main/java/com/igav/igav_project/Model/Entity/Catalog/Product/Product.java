@@ -32,7 +32,7 @@ public class Product {
     @Column (name = "tenant_id", insertable = false, updatable = false)
     private Long tenantId;
 
-    @Column(name = "nombre", nullable = false)
+    @Column(name = "nombre", nullable = false, length = 500)
     private String nombre;
 
     @Column(name = "base_sku", nullable = false)
@@ -46,7 +46,7 @@ public class Product {
     @JoinColumn (name = "category_id", nullable = false)
     private Category category;
 
-    @Column(name = "description")
+    @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "is_serial")
@@ -66,7 +66,7 @@ public class Product {
 
     @ElementCollection
     @CollectionTable(name = "product_images", joinColumns = @JoinColumn(name = "product_id"))
-    @Column(name = "image_url")
+    @Column(name = "image_url", columnDefinition = "TEXT")
     @Builder.Default
     private List<String> image = new ArrayList<>();
 

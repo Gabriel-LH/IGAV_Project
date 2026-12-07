@@ -18,7 +18,9 @@ import {
   Camera,
   PenTool,
   Tag,
-  Loader2
+  Loader2,
+  Pencil,
+  XCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, Customer } from '../lib/types';
@@ -52,7 +54,10 @@ interface OrderManagementProps {
   initialEventDate?: string;
   isOpenNewModal: boolean;
   setIsOpenNewModal: (open: boolean) => void;
+  canManageOrders?: boolean;
   onAddOrder: (order: Order) => Promise<void>;
+  onUpdateOrder?: (orderId: number, data: { fechaEntregaAcordada?: string; fechaDevolucionAcordada?: string; grupoEvento?: string; fechaEvento?: string; observaciones?: string }) => Promise<void>;
+  onCancelOrder?: (order: Order) => Promise<void>;
   onSaveOrderPayment?: (orderId: number, payload: { montoPagoAdicional?: number; liquidarSaldo?: boolean }) => Promise<void>;
   onConvertOrderToSale?: (order: Order) => Promise<void>;
   onDownloadPdf?: (order: Order) => void;
@@ -70,7 +75,10 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   initialEventDate,
   isOpenNewModal,
   setIsOpenNewModal,
+  canManageOrders = false,
   onAddOrder,
+  onUpdateOrder,
+  onCancelOrder,
   onSaveOrderPayment,
   onConvertOrderToSale,
   onDownloadPdf,
@@ -119,6 +127,59 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [convertCandidateOrder, setConvertCandidateOrder] = useState<Order | null>(null);
   const [isConvertingToSale, setIsConvertingToSale] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editEntrega, setEditEntrega] = useState('');
+  const [editDevolucion, setEditDevolucion] = useState('');
+  const [editEventoDate, setEditEventoDate] = useState('');
+  const [editGrupoEvento, setEditGrupoEvento] = useState('');
+  const [isSavingEditOrder, setIsSavingEditOrder] = useState(false);
+  const [cancelCandidateOrder, setCancelCandidateOrder] = useState<Order | null>(null);
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
+
+  const openEditOrderModal = (order: Order) => {
+    if (!canManageOrders) return;
+    setEditingOrder(order);
+    setEditEntrega(order.fechaEntregaAcordada ? order.fechaEntregaAcordada.slice(0, 10) : '');
+    setEditDevolucion(order.fechaDevolucionAcordada ? order.fechaDevolucionAcordada.slice(0, 10) : '');
+    setEditEventoDate(order.fechaEvento ? order.fechaEvento.slice(0, 10) : '');
+    setEditGrupoEvento(order.grupoEvento || '');
+  };
+
+  const handleConfirmEditOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingOrder || !onUpdateOrder) return;
+    if (editEntrega && editDevolucion && new Date(editDevolucion).getTime() <= new Date(editEntrega).getTime()) {
+      toast.error('La fecha de devolución debe ser posterior a la fecha de entrega.');
+      return;
+    }
+    setIsSavingEditOrder(true);
+    try {
+      await onUpdateOrder(editingOrder.id, {
+        fechaEntregaAcordada: editEntrega || undefined,
+        fechaDevolucionAcordada: editDevolucion || undefined,
+        fechaEvento: editEventoDate,
+        grupoEvento: editGrupoEvento.trim()
+      });
+      setEditingOrder(null);
+    } catch {
+      // El error ya es notificado por el componente padre
+    } finally {
+      setIsSavingEditOrder(false);
+    }
+  };
+
+  const handleConfirmCancelOrder = async () => {
+    if (!cancelCandidateOrder || !onCancelOrder) return;
+    setIsCancellingOrder(true);
+    try {
+      await onCancelOrder(cancelCandidateOrder);
+      setCancelCandidateOrder(null);
+    } catch {
+      // El error ya es notificado por el componente padre
+    } finally {
+      setIsCancellingOrder(false);
+    }
+  };
 
   const estimateConversionSummary = (order: Order) => {
     const rawSaleSum = (order.items || []).reduce((acc, it) => {
@@ -662,6 +723,33 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         <span>Convertir Alquiler a Compra</span>
                       </button>
                     )}
+                  {canManageOrders && order.estado !== 'CANCELADA' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {onUpdateOrder && (
+                        <button
+                          type="button"
+                          onClick={() => openEditOrderModal(order)}
+                          className="h-9 px-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)] text-[10px] font-mono uppercase tracking-wider flex items-center justify-center gap-1.5"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                          <span>Editar</span>
+                        </button>
+                      )}
+                      {onCancelOrder &&
+                        order.tipo !== 'VENTA' &&
+                        order.estado !== 'COMPLETADA' &&
+                        order.estado !== 'DEVUELTO_PENDIENTE_TINTORERIA' && (
+                          <button
+                            type="button"
+                            onClick={() => setCancelCandidateOrder(order)}
+                            className="h-9 px-3 border border-[var(--accent-burgundy)]/40 bg-[var(--accent-burgundy-light)]/50 text-[var(--accent-burgundy)] text-[10px] font-mono uppercase tracking-wider flex items-center justify-center gap-1.5"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Anular</span>
+                          </button>
+                        )}
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -808,6 +896,33 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                                 aria-label="Convertir Alquiler en Compra"
                               >
                                 <Tag className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          {canManageOrders && order.estado !== 'CANCELADA' && onUpdateOrder && (
+                            <button
+                              type="button"
+                              onClick={() => openEditOrderModal(order)}
+                              className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] bg-[var(--surface-card)]"
+                              title="Editar fechas y evento (Solo Admin)"
+                              aria-label="Editar contrato"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {canManageOrders &&
+                            onCancelOrder &&
+                            order.tipo !== 'VENTA' &&
+                            order.estado !== 'CANCELADA' &&
+                            order.estado !== 'COMPLETADA' &&
+                            order.estado !== 'DEVUELTO_PENDIENTE_TINTORERIA' && (
+                              <button
+                                type="button"
+                                onClick={() => setCancelCandidateOrder(order)}
+                                className="p-1.5 border border-[var(--accent-burgundy)]/40 hover:border-[var(--accent-burgundy)] text-[var(--accent-burgundy)] bg-[var(--accent-burgundy-light)]/40"
+                                title="Anular contrato y liberar prendas (Solo Admin)"
+                                aria-label="Anular contrato"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
                               </button>
                             )}
                         </div>
@@ -1321,6 +1436,172 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
             </div>
           );
         })()}
+      </AnimatePresence>
+
+      {/* Edit Order Modal (Admin Only) */}
+      <AnimatePresence>
+        {editingOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ transform: 'scale(0.96)', opacity: 0 }}
+              animate={{ transform: 'scale(1)', opacity: 1 }}
+              exit={{ transform: 'scale(0.96)', opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-5 sm:p-6 shadow-[var(--shadow-lg)] space-y-4"
+            >
+              <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] block">
+                    Gestión de Contratos · Admin
+                  </span>
+                  <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                    Editar {editingOrder.codigoContrato}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingOrder(null)}
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar edición"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmEditOrder} className="space-y-3 text-xs font-mono">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] uppercase text-[var(--text-secondary)] mb-1">
+                      Fecha Entrega
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={editEntrega}
+                      onChange={(e) => setEditEntrega(e.target.value)}
+                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                    />
+                  </div>
+                  {editingOrder.tipo !== 'VENTA' && (
+                    <div>
+                      <label className="block text-[10px] uppercase text-[var(--text-secondary)] mb-1">
+                        Fecha Devolución
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={editDevolucion}
+                        onChange={(e) => setEditDevolucion(e.target.value)}
+                        className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[10px] uppercase text-[var(--text-secondary)] mb-1">
+                    Fecha del Evento (Opcional)
+                  </label>
+                  <input
+                    type="date"
+                    value={editEventoDate}
+                    onChange={(e) => setEditEventoDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] uppercase text-[var(--text-secondary)] mb-1">
+                    Evento / Grupo
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej. Boda Quispe & Salas"
+                    value={editGrupoEvento}
+                    onChange={(e) => setEditGrupoEvento(e.target.value)}
+                    className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)]"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-3 border-t border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    disabled={isSavingEditOrder}
+                    onClick={() => setEditingOrder(null)}
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)]"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingEditOrder}
+                    className="px-4 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-mono font-semibold uppercase flex items-center gap-1.5 disabled:opacity-55"
+                  >
+                    {isSavingEditOrder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Guardar Cambios</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Cancel Order Confirmation Modal (Admin Only) */}
+      <AnimatePresence>
+        {cancelCandidateOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ transform: 'scale(0.96)', opacity: 0 }}
+              animate={{ transform: 'scale(1)', opacity: 1 }}
+              exit={{ transform: 'scale(0.96)', opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-5 sm:p-6 shadow-[var(--shadow-lg)] space-y-4"
+            >
+              <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-burgundy)] block">
+                    Contratos · Anular
+                  </span>
+                  <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                    ¿Anular {cancelCandidateOrder.codigoContrato}?
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCancelCandidateOrder(null)}
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar confirmación"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                El contrato de <strong className="text-[var(--text-primary)]">{cancelCandidateOrder.clienteNombreCompleto}</strong> pasará a estado <strong>Cancelado</strong> y todas sus prendas en alquiler volverán a estar <strong>Disponibles</strong> de inmediato.
+              </p>
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isCancellingOrder}
+                  onClick={() => setCancelCandidateOrder(null)}
+                  className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)]"
+                >
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  disabled={isCancellingOrder}
+                  onClick={() => void handleConfirmCancelOrder()}
+                  className="px-4 py-2 bg-[var(--accent-burgundy)] text-white text-xs font-mono font-semibold uppercase flex items-center gap-1.5 disabled:opacity-55"
+                >
+                  {isCancellingOrder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>Confirmar Anulación</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
       </AnimatePresence>
     </div>
   );

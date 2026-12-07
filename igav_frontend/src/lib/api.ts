@@ -177,6 +177,7 @@ function normalizeCustomer(raw: unknown): Customer {
     totalAlquileres: Number(c.totalAlquileres || 1),
     calificacion: Number(c.calificacion || 5.0),
     fechaRegistro: String(c.fechaRegistro || '2026-09-28'),
+    activo: c.clientStatus ? c.clientStatus === 'ACTIVE' : true,
     medidas: parsedMedidas
   };
 }
@@ -201,7 +202,8 @@ function normalizeStore(raw: unknown): Store {
     direccion: direccionStr,
     telefono: tel,
     ciudad: String(s.ciudad || (addrObj ? addrObj.departamento : 'Lima') || 'Lima'),
-    esSedePrincipal: typeof s.esSedePrincipal === 'boolean' ? s.esSedePrincipal : (id === 1)
+    esSedePrincipal: typeof s.esSedePrincipal === 'boolean' ? s.esSedePrincipal : (id === 1),
+    activo: typeof s.activo === 'boolean' ? s.activo : true
   };
 }
 
@@ -446,6 +448,53 @@ export async function createCustomerApi(
   throw new Error(await extractErrorMessage(res, 'No se pudo registrar el cliente en la base de datos'));
 }
 
+export async function updateCustomerApi(
+  customerId: number,
+  cust: Partial<Customer>
+): Promise<Customer> {
+  const cleanTel = cust.telefono ? cust.telefono.replace(/[\s\-()]/g, '') : undefined;
+  const res = await fetch(`${API_BASE}/customers/${customerId}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      nombres: cust.nombres,
+      apellidos: cust.apellidos,
+      nombreCompleto: cust.nombreCompleto,
+      tipoDocumento: cust.tipoDocumento,
+      numeroDocumento: cust.numeroDocumento,
+      email: cust.email,
+      telefono: cleanTel && cleanTel.match(/^\+?\d{9,12}$/) ? cleanTel : cust.telefono,
+      direccion: cust.direccion,
+      activo: cust.activo
+    })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeCustomer(data);
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el cliente'));
+}
+
+export async function deleteCustomerApi(
+  customerId: number
+): Promise<{ deleted: boolean; deactivated: boolean; id?: number; message: string; customer?: Customer }> {
+  const res = await fetch(`${API_BASE}/customers/${customerId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return {
+      deleted: Boolean(data.deleted),
+      deactivated: Boolean(data.deactivated),
+      id: data.id != null ? Number(data.id) : customerId,
+      message: String(data.message || 'Operación completada.'),
+      customer: data.customer ? normalizeCustomer(data.customer) : undefined
+    };
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo eliminar el cliente'));
+}
+
 export async function lookupDocumentApi(
   tipo: 'DNI' | 'RUC',
   numero: string
@@ -482,6 +531,50 @@ export async function createStoreApi(store: Omit<Store, 'id'>): Promise<Store> {
   throw new Error(await extractErrorMessage(res, 'No se pudo registrar la sede en la base de datos'));
 }
 
+export async function updateStoreApi(
+  storeId: number,
+  store: Partial<Store>
+): Promise<Store> {
+  const res = await fetch(`${API_BASE}/stores/${storeId}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      codigoTenant: store.codigoTenant,
+      nombreComercial: store.nombre,
+      nombre: store.nombre,
+      telefono: store.telefono,
+      direccion: store.direccion,
+      ciudad: store.ciudad,
+      activo: store.activo
+    })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return normalizeStore(data);
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar la sede'));
+}
+
+export async function deleteStoreApi(
+  storeId: number
+): Promise<{ deleted: boolean; deactivated: boolean; id?: number; message: string; store?: Store }> {
+  const res = await fetch(`${API_BASE}/stores/${storeId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return {
+      deleted: Boolean(data.deleted),
+      deactivated: Boolean(data.deactivated),
+      id: data.id != null ? Number(data.id) : storeId,
+      message: String(data.message || 'Operación completada.'),
+      store: data.store ? normalizeStore(data.store) : undefined
+    };
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo eliminar la sede'));
+}
+
 export async function createGarmentApi(
   garment: Omit<Garment, 'id' | 'usosAcumulados' | 'estado'>,
   storeId: number = 1
@@ -495,6 +588,47 @@ export async function createGarmentApi(
     return await res.json();
   }
   throw new Error(await extractErrorMessage(res, 'No se pudo registrar la prenda en la base de datos'));
+}
+
+export async function fetchNextGarmentCodeApi(): Promise<string> {
+  const res = await fetch(`${API_BASE}/garments/next-code`, {
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    const data = await res.json();
+    if (typeof data?.nextCode === 'string' && data.nextCode.trim()) {
+      return data.nextCode.trim();
+    }
+  }
+  throw new Error('No se pudo obtener el siguiente código correlativo');
+}
+
+export async function updateGarmentApi(
+  garmentId: number,
+  payload: Partial<Garment>
+): Promise<Garment> {
+  const res = await fetch(`${API_BASE}/garments/${garmentId}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar la prenda'));
+}
+
+export async function deleteGarmentApi(
+  garmentId: number
+): Promise<{ deleted: boolean; retired: boolean; id?: number; message: string; garment?: Garment }> {
+  const res = await fetch(`${API_BASE}/garments/${garmentId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo eliminar la prenda'));
 }
 
 export async function releaseGarmentApi(garmentId: number): Promise<Garment> {
@@ -552,6 +686,174 @@ export async function updateTailoringStatusApi(recordId: number, estado: Tailori
     return await res.json();
   }
   throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el estado de sastrería'));
+}
+
+export async function updateTailoringApi(
+  recordId: number,
+  payload: Partial<TailoringRecord>
+): Promise<TailoringRecord> {
+  const res = await fetch(`${API_BASE}/tailoring/${recordId}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar la ficha de sastrería'));
+}
+
+export async function deleteTailoringApi(
+  recordId: number
+): Promise<{ deleted: boolean; id?: number; message: string }> {
+  const res = await fetch(`${API_BASE}/tailoring/${recordId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo eliminar la ficha de sastrería'));
+}
+
+export async function updateOrderApi(
+  orderId: number,
+  payload: {
+    fechaEntregaAcordada?: string;
+    fechaDevolucionAcordada?: string;
+    grupoEvento?: string;
+    fechaEvento?: string;
+    observaciones?: string;
+  }
+): Promise<Order> {
+  const fEntrega = payload.fechaEntregaAcordada
+    ? (payload.fechaEntregaAcordada.includes('T')
+        ? payload.fechaEntregaAcordada
+        : `${payload.fechaEntregaAcordada}T10:00:00`)
+    : undefined;
+  const fDevolucion = payload.fechaDevolucionAcordada
+    ? (payload.fechaDevolucionAcordada.includes('T')
+        ? payload.fechaDevolucionAcordada
+        : `${payload.fechaDevolucionAcordada}T18:00:00`)
+    : undefined;
+
+  const res = await fetch(`${API_BASE}/orders/${orderId}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      ...payload,
+      fechaEntregaAcordada: fEntrega,
+      fechaDevolucionAcordada: fDevolucion
+    })
+  });
+  if (res.ok) {
+    const o = asRecord(await res.json()) ?? {};
+    return {
+      id: Number(o.id || orderId),
+      codigoContrato: String(o.codigoContrato || ''),
+      customerId: o.customerId != null ? Number(o.customerId) : undefined,
+      clienteDocumento: typeof o.clienteDocumento === 'string' ? o.clienteDocumento : undefined,
+      clienteNombreCompleto: String(o.clienteNombreCompleto || 'Cliente'),
+      clienteTelefono: typeof o.clienteTelefono === 'string' ? o.clienteTelefono : undefined,
+      storeId: Number(o.storeId || 1),
+      tipo: (o.tipo === 'ALQUILER' ? 'ALQUILAR' : (o.tipo || 'ALQUILAR')) as Order['tipo'],
+      fechaEntregaAcordada:
+        typeof o.fechaEntregaAcordada === 'string' ? o.fechaEntregaAcordada.split('T')[0] : '',
+      fechaDevolucionAcordada:
+        typeof o.fechaDevolucionAcordada === 'string' ? o.fechaDevolucionAcordada.split('T')[0] : '',
+      subtotal: Number(o.subtotal || 0),
+      montoGarantiaTotal: Number(o.montoGarantiaTotal || 0),
+      descuentoGarantia: Number(o.descuentoGarantia || 0),
+      montoPenalizacion: Number(o.montoPenalizacion || 0),
+      montoTotal: Number(o.montoTotal || 0),
+      garantiaDevueltaNeta: Number(o.garantiaDevueltaNeta || 0),
+      estado: (o.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : (o.estado || 'CONFIRMADA')) as Order['estado'],
+      grupoEvento: typeof o.grupoEvento === 'string' ? o.grupoEvento : undefined,
+      fechaEvento: typeof o.fechaEvento === 'string' ? o.fechaEvento : undefined,
+      descuentoPack: o.descuentoPack != null ? Number(o.descuentoPack) : 0,
+      seguroDanos: o.seguroDanos != null ? Number(o.seguroDanos) : 0,
+      tieneSeguroDanos: o.tieneSeguroDanos === true,
+      montoAdelanto: o.montoAdelanto != null ? Number(o.montoAdelanto) : undefined,
+      saldoPendiente: o.saldoPendiente != null ? Number(o.saldoPendiente) : 0,
+      firmaClienteDataUrl: typeof o.firmaClienteDataUrl === 'string' ? o.firmaClienteDataUrl : undefined,
+      evidenciaFotos: Array.isArray(o.evidenciaFotos) ? o.evidenciaFotos.filter((p): p is string => typeof p === 'string') : [],
+      items: Array.isArray(o.items)
+        ? o.items.map((rawItem: unknown): OrderItem => {
+            const it = asRecord(rawItem) ?? {};
+            return {
+              garmentId: Number(it.garmentId || 0),
+              garmentName: String(it.garmentName || 'Prenda de Gala'),
+              garmentSku: String(it.garmentSku || 'SKU-GAL'),
+              tipoItem: (it.tipoItem || 'ALQUILAR') as OrderItem['tipoItem'],
+              precioAplicado: Number(it.precioAplicado || 0),
+              garantiaAplicada: Number(it.garantiaAplicada || 0)
+            };
+          })
+        : []
+    };
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo actualizar el contrato'));
+}
+
+export async function cancelOrderApi(
+  orderId: number
+): Promise<{ success: boolean; message: string; order: Order }> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/cancel`, {
+    method: 'PATCH',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) {
+    const data = await res.json();
+    const o = asRecord(data.order) ?? {};
+    return {
+      success: Boolean(data.success),
+      message: String(data.message || 'Contrato anulado correctamente.'),
+      order: {
+        id: Number(o.id || orderId),
+        codigoContrato: String(o.codigoContrato || ''),
+        customerId: o.customerId != null ? Number(o.customerId) : undefined,
+        clienteDocumento: typeof o.clienteDocumento === 'string' ? o.clienteDocumento : undefined,
+        clienteNombreCompleto: String(o.clienteNombreCompleto || 'Cliente'),
+        clienteTelefono: typeof o.clienteTelefono === 'string' ? o.clienteTelefono : undefined,
+        storeId: Number(o.storeId || 1),
+        tipo: (o.tipo === 'ALQUILER' ? 'ALQUILAR' : (o.tipo || 'ALQUILAR')) as Order['tipo'],
+        fechaEntregaAcordada:
+          typeof o.fechaEntregaAcordada === 'string' ? o.fechaEntregaAcordada.split('T')[0] : '',
+        fechaDevolucionAcordada:
+          typeof o.fechaDevolucionAcordada === 'string' ? o.fechaDevolucionAcordada.split('T')[0] : '',
+        subtotal: Number(o.subtotal || 0),
+        montoGarantiaTotal: Number(o.montoGarantiaTotal || 0),
+        descuentoGarantia: Number(o.descuentoGarantia || 0),
+        montoPenalizacion: Number(o.montoPenalizacion || 0),
+        montoTotal: Number(o.montoTotal || 0),
+        garantiaDevueltaNeta: Number(o.garantiaDevueltaNeta || 0),
+        estado: (o.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : (o.estado || 'CANCELADA')) as Order['estado'],
+        grupoEvento: typeof o.grupoEvento === 'string' ? o.grupoEvento : undefined,
+        fechaEvento: typeof o.fechaEvento === 'string' ? o.fechaEvento : undefined,
+        descuentoPack: o.descuentoPack != null ? Number(o.descuentoPack) : 0,
+        seguroDanos: o.seguroDanos != null ? Number(o.seguroDanos) : 0,
+        tieneSeguroDanos: o.tieneSeguroDanos === true,
+        montoAdelanto: o.montoAdelanto != null ? Number(o.montoAdelanto) : undefined,
+        saldoPendiente: o.saldoPendiente != null ? Number(o.saldoPendiente) : 0,
+        firmaClienteDataUrl: typeof o.firmaClienteDataUrl === 'string' ? o.firmaClienteDataUrl : undefined,
+        evidenciaFotos: Array.isArray(o.evidenciaFotos) ? o.evidenciaFotos.filter((p): p is string => typeof p === 'string') : [],
+        items: Array.isArray(o.items)
+          ? o.items.map((rawItem: unknown): OrderItem => {
+              const it = asRecord(rawItem) ?? {};
+              return {
+                garmentId: Number(it.garmentId || 0),
+                garmentName: String(it.garmentName || 'Prenda de Gala'),
+                garmentSku: String(it.garmentSku || 'SKU-GAL'),
+                tipoItem: (it.tipoItem || 'ALQUILAR') as OrderItem['tipoItem'],
+                precioAplicado: Number(it.precioAplicado || 0),
+                garantiaAplicada: Number(it.garantiaAplicada || 0)
+              };
+            })
+          : []
+      }
+    };
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo anular el contrato'));
 }
 
 export async function fetchOrders(): Promise<Order[]> {

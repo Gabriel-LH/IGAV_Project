@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Calendar, ShoppingBag, Check, Sparkles, QrCode, Tag } from 'lucide-react';
+import { Calendar, ShoppingBag, Check, Sparkles, QrCode, Tag, Pencil } from 'lucide-react';
 import { Garment } from '../../lib/types';
 import { GarmentImage } from './GarmentImage';
 import { formatSize } from '../../lib/formatters';
@@ -14,6 +14,8 @@ interface DressRentalCardProps {
   onSuggestLook?: (item: Garment) => void;
   onInspectGarment?: (item: Garment) => void;
   onShowQr?: (item: Garment) => void;
+  onEditGarment?: (item: Garment) => void;
+  canEdit?: boolean;
   complementCount?: number;
   isInCart?: boolean;
 }
@@ -26,6 +28,8 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({
   onSuggestLook,
   onInspectGarment,
   onShowQr,
+  onEditGarment,
+  canEdit = false,
   complementCount = 0,
   isInCart
 }) => {
@@ -67,6 +71,20 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({
               aria-label={`Ver etiqueta QR de ${item.nombre}`}
             >
               <QrCode className="w-3 h-3" />
+            </button>
+          )}
+          {canEdit && onEditGarment && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditGarment(item);
+              }}
+              className="w-6 h-6 bg-[var(--photo-overlay-dark)] backdrop-blur-md text-[var(--photo-overlay-text)] border border-white/15 hover:border-[var(--accent-gold)] flex items-center justify-center"
+              title="Editar prenda (Solo Admin)"
+              aria-label={`Editar ${item.nombre}`}
+            >
+              <Pencil className="w-3 h-3" />
             </button>
           )}
         </div>

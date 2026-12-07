@@ -240,4 +240,142 @@ public class ClientController {
 
         return ResponseEntity.ok(clientRepository.save(client));
     }
+
+    /**
+     * Actualiza los datos personales de un cliente existente (Solo Administradores).
+     */
+    @PutMapping("/{id}")
+    @Transactional
+    @Operation(summary = "Actualizar cliente", description = "Modifica datos personales, documento, contacto o estado del cliente")
+    public ResponseEntity<Client> updateCustomer(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        Client client = clientRepository.findById(id)
+                .orElseThrow(() -> new com.igav.igav_project.Exception.ResourceNotFoundException(
+                        "Cliente no encontrado con ID: " + id));
+
+        String nombres = body.get("nombres") != null ? String.valueOf(body.get("nombres")).trim() : null;
+        String apellidos = body.get("apellidos") != null ? String.valueOf(body.get("apellidos")).trim() : null;
+        String nombreCompleto = body.get("nombreCompleto") != null ? String.valueOf(body.get("nombreCompleto")).trim() : null;
+
+        if ((nombres == null || nombres.isBlank()) && nombreCompleto != null && !nombreCompleto.isBlank()) {
+            String[] parts = nombreCompleto.split(" ", 2);
+            nombres = parts[0];
+            if (apellidos == null || apellidos.isBlank()) {
+                apellidos = parts.length > 1 ? parts[1] : "Cliente";
+            }
+        }
+        String finalNombres = (nombres != null && !nombres.isBlank())
+                ? nombres
+                : (client.getNombrePersona() != null ? client.getNombrePersona().nombres() : "Cliente");
+        String finalApellidos = (apellidos != null && !apellidos.isBlank())
+                ? apellidos
+                : (client.getNombrePersona() != null && client.getNombrePersona().apellidos() != null
+                        ? client.getNombrePersona().apellidos()
+                        : "Cliente");
+        client.setNombrePersona(NombrePersona.natural(finalNombres, finalApellidos));
+
+        TipoDocumento currentDocTipo = client.getDocumentoIdentidad() != null
+                ? client.getDocumentoIdentidad().tipo()
+                : TipoDocumento.DNI;
+        String currentDocNum = client.getDocumentoIdentidad() != null
+                ? client.getDocumentoIdentidad().numero()
+                : "";
+
+        TipoDocumento nextDocTipo = currentDocTipo;
+        if (body.get("tipoDocumento") != null) {
+            try {
+                nextDocTipo = TipoDocumento.valueOf(String.valueOf(body.get("tipoDocumento")).trim());
+            } catch (Exception ignored) {
+            }
+        }
+        String nextDocNum = body.get("numeroDocumento") != null
+                ? String.valueOf(body.get("numeroDocumento")).trim()
+                : currentDocNum;
+        if (!nextDocNum.isBlank() && !nextDocNum.equalsIgnoreCase(currentDocNum)) {
+            clientRepository.findByDocumentoIdentidadNumeroAndTenantId(nextDocNum, client.getTenantId())
+                    .ifPresent(existing -> {
+                        if (!existing.getId().equals(client.getId())) {
+                            throw new IllegalArgumentException("Ya existe otro cliente con ese documento en la sede.");
+                        }
+                    });
+            client.setDocumentoIdentidad(new DocumentoIdentidad(nextDocTipo, nextDocNum));
+        } else if (nextDocTipo != currentDocTipo && !currentDocNum.isBlank()) {
+            client.setDocumentoIdentidad(new DocumentoIdentidad(nextDocTipo, currentDocNum));
+        }
+
+        if (body.get("email") != null) {
+            String email = String.valueOf(body.get("email")).trim();
+            if (!email.isBlank()) {
+                client.setEmail(email);
+            }
+        }
+
+        if (body.get("telefono") != null) {
+            String tel = String.valueOf(body.get("telefono")).replaceAll("[\\s\\-\\(\\)]", "");
+            if (tel.matches("^\\+?\\d{9,12}$")) {
+                client.setTelefono(tel);
+            }
+        }
+
+        if (body.get("direccion") != null) {
+            String dir = String.valueOf(body.get("direccion")).trim();
+            if (!dir.isBlank()) {
+                Address prev = client.getAddress();
+                client.setAddress(new Address(
+                        dir,
+                        prev != null && prev.distrito() != null ? prev.distrito() : "San Isidro",
+                        prev != null && prev.departamento() != null ? prev.departamento() : "Lima",
+                        prev != null && prev.pais() != null ? prev.pais() : "Perú",
+                        prev != null && prev.codigoPostal() != null ? prev.codigoPostal() : "15073",
+                        prev != null && prev.referencia() != null ? prev.referencia() : "Domicilio",
+                        prev != null && prev.zipCode() != null ? prev.zipCode() : "15073"
+                ));
+            }
+        }
+
+        if (body.get("activo") instanceof Boolean activeFlag) {
+            client.setClientStatus(activeFlag ? ClientStatus.ACTIVE : ClientStatus.INACTIVE);
+        }
+
+        return ResponseEntity.ok(clientRepository.save(client));
+    }
+
+    /**
+     * Elimina un cliente sin contratos o lo marca como INACTIVE si tiene historial.
+     */
+    @DeleteMapping("/{id}")
+    @Transactional
+    @Operation(summary = "Eliminar o inactivar cliente", description = "Elimina el cliente si no tiene historial; en caso contrario lo marca como INACTIVE")
+    public ResponseEntity<Map<String, Object>> deleteCustomer(@PathVariable Long id) {
+        Client client = clientRepository.findById(id)
+                .orElseThrow(() -> new com.igav.igav_project.Exception.ResourceNotFoundException(
+                        "Cliente no encontrado con ID: " + id));
+
+        boolean hasHistory = !client.getRentals().isEmpty()
+                || !client.getReservations().isEmpty()
+                || !client.getSales().isEmpty();
+
+        if (hasHistory) {
+            client.setClientStatus(ClientStatus.INACTIVE);
+            Client saved = clientRepository.save(client);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("deleted", false);
+            response.put("deactivated", true);
+            response.put("id", saved.getId());
+            response.put("message", "El cliente tiene historial de contratos; se marcó como Inactivo para preservar la auditoría.");
+            response.put("customer", saved);
+            return ResponseEntity.ok(response);
+        }
+
+        clientRepository.delete(client);
+        clientRepository.flush();
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("deleted", true);
+        response.put("deactivated", false);
+        response.put("id", id);
+        response.put("message", "Cliente eliminado permanentemente del directorio.");
+        return ResponseEntity.ok(response);
+    }
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo } from 'react';
-import { X, Calendar, ShoppingBag, Sparkles, QrCode, Ruler, CheckCircle2, Clock, Tag } from 'lucide-react';
+import { X, Calendar, ShoppingBag, Sparkles, QrCode, Ruler, CheckCircle2, Clock, Tag, Pencil } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order } from '../lib/types';
 import { GarmentImage } from './ui/GarmentImage';
@@ -12,9 +12,11 @@ interface GarmentDetailModalProps {
   garment: Garment | null;
   orders: Order[];
   isInCart?: boolean;
+  canEdit?: boolean;
   onClose: () => void;
   onBookNow: (garment: Garment) => void;
   onBuyNow?: (garment: Garment) => void;
+  onEditGarment?: (garment: Garment) => void;
   onAddToCart: (garment: Garment) => void;
   onSuggestLook: (garment: Garment) => void;
   onShowQr: (garment: Garment) => void;
@@ -24,9 +26,11 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
   garment,
   orders,
   isInCart = false,
+  canEdit = false,
   onClose,
   onBookNow,
   onBuyNow,
+  onEditGarment,
   onAddToCart,
   onSuggestLook,
   onShowQr
@@ -253,6 +257,20 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                     >
                       <Tag className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
                       <span>Comprar Prenda (S/ {garment.precioVenta.toFixed(2)} — Sin garantía)</span>
+                    </button>
+                  )}
+
+                  {canEdit && onEditGarment && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onEditGarment(garment);
+                      }}
+                      className="w-full min-h-[36px] px-3 py-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-1.5"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Editar en Maestro de Prendas</span>
                     </button>
                   )}
 

@@ -78,6 +78,8 @@ public class FrontendApiCompatibilityController {
     private static final Set<String> VALID_GARMENT_SIZES = Set.of(
             "XS", "S", "M", "L", "XL", "XXL", "MEDIDA_CUSTOM"
     );
+    private static final java.util.regex.Pattern SKU_GAL_PATTERN =
+            java.util.regex.Pattern.compile("(?i)^SKU-GAL-(\\d+)$");
 
     private final BranchRepository branchRepository;
     private final TenantRepository tenantRepository;
@@ -182,6 +184,99 @@ public class FrontendApiCompatibilityController {
 
         Branch saved = branchRepository.save(branch);
         return new ResponseEntity<>(toFrontendStore(saved), HttpStatus.CREATED);
+    }
+
+    @PutMapping("/stores/{id}")
+    @Transactional
+    @Operation(summary = "Actualizar tienda/sede (Solo Administradores)", description = "Modifica datos de sucursal y estado activo/inactivo")
+    public ResponseEntity<Map<String, Object>> updateStore(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        Branch branch = branchRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Sede no encontrada con ID: " + id));
+
+        String nombre = firstNonBlank(asString(body.get("nombreComercial")), asString(body.get("nombre")), "");
+        if (!nombre.isBlank()) {
+            branch.setName(nombre.length() > 100 ? nombre.substring(0, 100) : nombre);
+        }
+
+        String code = firstNonBlank(asString(body.get("codigoTenant")), asString(body.get("code")), "");
+        if (!code.isBlank()) {
+            branch.setCode(code.length() > 100 ? code.substring(0, 100) : code);
+        }
+
+        Address prevAddr = branch.getAddress();
+        String direccion = asString(body.get("direccion"));
+        String ciudad = asString(body.get("ciudad"));
+        if ((direccion != null && !direccion.isBlank()) || (ciudad != null && !ciudad.isBlank())) {
+            String nextDir = (direccion != null && !direccion.isBlank())
+                    ? direccion
+                    : (prevAddr != null ? firstNonBlank(prevAddr.calle(), "Av. Principal 100") : "Av. Principal 100");
+            String nextCiudad = (ciudad != null && !ciudad.isBlank())
+                    ? ciudad
+                    : (prevAddr != null ? firstNonBlank(prevAddr.departamento(), prevAddr.distrito(), "Lima") : "Lima");
+            branch.setAddress(new Address(nextDir, nextCiudad, nextCiudad, "Perú", "", "", ""));
+        }
+
+        String emailRaw = asString(body.get("email"));
+        if (emailRaw != null && emailRaw.contains("@")) {
+            branch.setEmail(new Email(emailRaw));
+        }
+
+        String telRaw = asString(body.get("telefono"));
+        if (telRaw != null && !telRaw.isBlank()) {
+            String cleanTel = telRaw.replaceAll("[\\s\\-\\(\\)]", "");
+            if (cleanTel.matches("^\\+?\\d{9,12}$")) {
+                branch.setTelefono(new Telefono(cleanTel));
+            }
+        }
+
+        if (body.get("activo") instanceof Boolean activeFlag) {
+            if (!activeFlag && branch.isPrimary()) {
+                throw new IllegalArgumentException("No se puede desactivar la sede principal.");
+            }
+            branch.setStatus(activeFlag ? BranchStatus.ACTIVO : BranchStatus.INACTIVO);
+        }
+
+        Branch saved = branchRepository.save(branch);
+        return ResponseEntity.ok(toFrontendStore(saved));
+    }
+
+    @DeleteMapping("/stores/{id}")
+    @Transactional
+    @Operation(summary = "Eliminar o desactivar tienda/sede (Solo Administradores)", description = "Elimina una sucursal vacía o la marca INACTIVO si tiene registros")
+    public ResponseEntity<Map<String, Object>> deleteStore(@PathVariable Long id) {
+        Branch branch = branchRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Sede no encontrada con ID: " + id));
+        if (branch.isPrimary()) {
+            throw new IllegalArgumentException("No se puede eliminar la sede principal.");
+        }
+
+        boolean hasData = !inventoryRepository.findByBranchId(id).isEmpty()
+                || !rentalRepository.findByBranchId(id).isEmpty()
+                || !branch.getUsers().isEmpty();
+
+        if (hasData) {
+            branch.setStatus(BranchStatus.INACTIVO);
+            Branch saved = branchRepository.save(branch);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("deleted", false);
+            response.put("deactivated", true);
+            response.put("id", saved.getId());
+            response.put("message", "La sede tiene prendas, contratos o usuarios asociados; se marcó como Inactiva.");
+            response.put("store", toFrontendStore(saved));
+            return ResponseEntity.ok(response);
+        }
+
+        branchRepository.delete(branch);
+        branchRepository.flush();
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("deleted", true);
+        response.put("deactivated", false);
+        response.put("id", id);
+        response.put("message", "Sede eliminada permanentemente del sistema.");
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping({"/garments", "/garments/store/{storeId}"})
@@ -313,6 +408,13 @@ public class FrontendApiCompatibilityController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/garments/next-code")
+    @Transactional(readOnly = true)
+    @Operation(summary = "Obtener siguiente SKU correlativo", description = "Calcula el próximo código SKU-GAL-XXX disponible en inventario")
+    public ResponseEntity<Map<String, String>> getNextGarmentCode() {
+        return ResponseEntity.ok(Map.of("nextCode", generateNextGarmentSku()));
+    }
+
     @PostMapping("/garments")
     @Transactional
     @Operation(summary = "Registrar prenda de gala (Frontend)", description = "Crea un nuevo producto, variante e item de inventario desde igav_frontend")
@@ -322,11 +424,13 @@ public class FrontendApiCompatibilityController {
         if (nombre == null || nombre.isBlank()) {
             throw new IllegalArgumentException("El nombre de la prenda es obligatorio.");
         }
-        if (codigoUnico == null || codigoUnico.isBlank()) {
-            throw new IllegalArgumentException("El código SKU de la prenda es obligatorio.");
+        if (codigoUnico == null || codigoUnico.isBlank() || "AUTO".equalsIgnoreCase(codigoUnico)) {
+            codigoUnico = generateNextGarmentSku();
         }
-        if (inventoryRepository.findBySerialCode(codigoUnico).isPresent()) {
-            throw new IllegalArgumentException("Ya existe una prenda registrada con el código: " + codigoUnico);
+        String cleanNombre = nombre.length() > 500 ? nombre.substring(0, 500) : nombre;
+        String cleanSku = codigoUnico.length() > 100 ? codigoUnico.substring(0, 100) : codigoUnico;
+        if (inventoryRepository.findBySerialCode(cleanSku).isPresent()) {
+            throw new IllegalArgumentException("Ya existe una prenda registrada con el código: " + cleanSku);
         }
 
         Tenant tenant = tenantRepository.findAll().stream().findFirst()
@@ -346,11 +450,13 @@ public class FrontendApiCompatibilityController {
 
         String descripcion = firstNonBlank(asString(body.get("descripcion")), "Prenda de gala disponible para alquiler");
         String imageUrl = asString(body.get("imageUrl"));
-        List<String> images = (imageUrl != null && !imageUrl.isBlank()) ? List.of(imageUrl) : List.of();
+        List<String> images = (imageUrl != null && !imageUrl.isBlank())
+                ? new ArrayList<>(List.of(imageUrl))
+                : new ArrayList<>();
 
         Product product = Product.builder()
-                .nombre(nombre)
-                .baseSku(codigoUnico)
+                .nombre(cleanNombre)
+                .baseSku(cleanSku)
                 .model(model)
                 .category(category)
                 .description(descripcion)
@@ -375,8 +481,8 @@ public class FrontendApiCompatibilityController {
         ProductVariant variant = ProductVariant.builder()
                 .tenantId(tenant.getId())
                 .product(product)
-                .variantCode(codigoUnico + "-V1")
-                .barcode(codigoUnico)
+                .variantCode(cleanSku + "-V1")
+                .barcode(cleanSku)
                 .attributes(attrs)
                 .priceRent(priceRent)
                 .priceSell(priceSell)
@@ -388,7 +494,7 @@ public class FrontendApiCompatibilityController {
 
         InventoryItem item = InventoryItem.builder()
                 .tenant(tenant)
-                .serialCode(codigoUnico)
+                .serialCode(cleanSku)
                 .productVariant(variant)
                 .branch(branch)
                 .isForRent(true)
@@ -401,6 +507,182 @@ public class FrontendApiCompatibilityController {
         item = inventoryRepository.save(item);
 
         return new ResponseEntity<>(toFrontendGarment(item), HttpStatus.CREATED);
+    }
+
+    @PutMapping("/garments/{id}")
+    @Transactional
+    @Operation(summary = "Actualizar prenda del maestro (Solo Administradores)", description = "Modifica datos, precios, imagen o estado de una prenda")
+    public ResponseEntity<Map<String, Object>> updateGarment(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        InventoryItem item = inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda no encontrada con ID: " + id));
+        ProductVariant variant = item.getProductVariant();
+        Product product = variant != null ? variant.getProduct() : null;
+        if (variant == null || product == null) {
+            throw new IllegalStateException("La prenda no tiene variante o producto asociado.");
+        }
+
+        String requestedSku = asString(body.get("codigoUnico"));
+        if (requestedSku != null && !requestedSku.isBlank()) {
+            String cleanSku = requestedSku.length() > 100 ? requestedSku.substring(0, 100) : requestedSku;
+            if (!cleanSku.equalsIgnoreCase(item.getSerialCode())) {
+                Optional<InventoryItem> existingWithCode = inventoryRepository.findBySerialCode(cleanSku);
+                if (existingWithCode.isPresent() && !existingWithCode.get().getId().equals(item.getId())) {
+                    throw new IllegalArgumentException("Ya existe otra prenda registrada con el código: " + cleanSku);
+                }
+                item.setSerialCode(cleanSku);
+                product.setBaseSku(cleanSku);
+                variant.setBarcode(cleanSku);
+            }
+        }
+
+        String requestedNombre = asString(body.get("nombre"));
+        if (requestedNombre != null && !requestedNombre.isBlank()) {
+            product.setNombre(requestedNombre.length() > 500 ? requestedNombre.substring(0, 500) : requestedNombre);
+        }
+
+        if (body.containsKey("descripcion")) {
+            String desc = asString(body.get("descripcion"));
+            product.setDescription(desc != null ? desc : "");
+        }
+
+        String requestedCategory = asString(body.get("categoryName"));
+        if (requestedCategory != null && !requestedCategory.isBlank()) {
+            categoryRepository.findAll().stream()
+                    .filter(c -> c.getNombre() != null && c.getNombre().equalsIgnoreCase(requestedCategory))
+                    .findFirst()
+                    .ifPresent(product::setCategory);
+        }
+
+        if (body.containsKey("imageUrl")) {
+            String imageUrl = asString(body.get("imageUrl"));
+            List<String> updatedImages = new ArrayList<>();
+            if (imageUrl != null && !imageUrl.isBlank()) {
+                updatedImages.add(imageUrl);
+            }
+            product.setImage(updatedImages);
+        }
+
+        Map<String, String> attrs = variant.getAttributes() != null
+                ? new HashMap<>(variant.getAttributes())
+                : new HashMap<>();
+        String rawTalla = asString(body.get("talla"));
+        if (rawTalla != null && !rawTalla.isBlank()) {
+            String upperTalla = rawTalla.toUpperCase(Locale.ROOT);
+            attrs.put("talla", VALID_GARMENT_SIZES.contains(upperTalla) ? upperTalla : "MEDIDA_CUSTOM");
+        }
+        String color = asString(body.get("color"));
+        if (color != null && !color.isBlank()) {
+            attrs.put("color", color);
+        }
+        variant.setAttributes(attrs);
+
+        if (body.containsKey("precioAlquiler")) {
+            BigDecimal priceRent = asBigDecimal(body.get("precioAlquiler"), variant.getPriceRent());
+            if (priceRent != null && priceRent.signum() > 0) {
+                variant.setPriceRent(priceRent);
+            }
+        }
+        if (body.containsKey("precioVenta")) {
+            BigDecimal priceSell = asBigDecimal(body.get("precioVenta"), BigDecimal.ZERO);
+            if (priceSell != null && priceSell.signum() >= 0) {
+                variant.setPriceSell(priceSell);
+                item.setForSale(priceSell.signum() > 0);
+            }
+        }
+
+        String requestedStatus = asString(body.get("estado"));
+        if (requestedStatus != null && !requestedStatus.isBlank()) {
+            item.setInventoryStatus(parseInventoryStatus(requestedStatus));
+            if (item.getInventoryStatus() != InventoryStatus.EnLavanderia) {
+                item.setAvailableAt(null);
+            }
+        }
+
+        productRepository.save(product);
+        productVariantRepository.save(variant);
+        InventoryItem saved = inventoryRepository.save(item);
+        return ResponseEntity.ok(toFrontendGarment(saved));
+    }
+
+    @DeleteMapping("/garments/{id}")
+    @Transactional
+    @Operation(summary = "Eliminar o retirar prenda del maestro (Solo Administradores)", description = "Elimina la prenda si no tiene contratos; de lo contrario la marca como Retirada")
+    public ResponseEntity<Map<String, Object>> deleteGarment(@PathVariable Long id) {
+        InventoryItem item = inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda no encontrada con ID: " + id));
+
+        boolean hasHistory = !item.getRentalItems().isEmpty()
+                || !item.getSaleItems().isEmpty()
+                || item.getInventoryStatus() == InventoryStatus.Alquilado
+                || item.getInventoryStatus() == InventoryStatus.Reservado
+                || item.getInventoryStatus() == InventoryStatus.Vendido;
+
+        if (hasHistory) {
+            item.setInventoryStatus(InventoryStatus.Retirado);
+            InventoryItem saved = inventoryRepository.save(item);
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("deleted", false);
+            response.put("retired", true);
+            response.put("id", saved.getId());
+            response.put("message", "La prenda tiene historial de contratos; se marcó como Retirada para conservar la auditoría.");
+            response.put("garment", toFrontendGarment(saved));
+            return ResponseEntity.ok(response);
+        }
+
+        ProductVariant variant = item.getProductVariant();
+        if (variant != null) {
+            variant.getInventoryItems().remove(item);
+        }
+        inventoryRepository.delete(item);
+        inventoryRepository.flush();
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("deleted", true);
+        response.put("retired", false);
+        response.put("id", id);
+        response.put("message", "Prenda eliminada permanentemente del catálogo.");
+        return ResponseEntity.ok(response);
+    }
+
+    private String generateNextGarmentSku() {
+        int maxNum = 0;
+        for (InventoryItem existing : inventoryRepository.findAll()) {
+            String code = existing.getSerialCode();
+            if (code == null) continue;
+            java.util.regex.Matcher matcher = SKU_GAL_PATTERN.matcher(code.trim());
+            if (matcher.matches()) {
+                try {
+                    int n = Integer.parseInt(matcher.group(1));
+                    if (n > maxNum) {
+                        maxNum = n;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        int nextNum = maxNum + 1;
+        String candidate = String.format("SKU-GAL-%03d", nextNum);
+        while (inventoryRepository.findBySerialCode(candidate).isPresent()) {
+            nextNum++;
+            candidate = String.format("SKU-GAL-%03d", nextNum);
+        }
+        return candidate;
+    }
+
+    private InventoryStatus parseInventoryStatus(String status) {
+        return switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "DISPONIBLE" -> InventoryStatus.Disponible;
+            case "RESERVADO" -> InventoryStatus.Reservado;
+            case "ALQUILADO" -> InventoryStatus.Alquilado;
+            case "EN_TINTORERIA", "EN_LAVANDERIA" -> InventoryStatus.EnLavanderia;
+            case "EN_REPARACION", "EN_MANTENIMIENTO" -> InventoryStatus.EnMantenimiento;
+            case "VENDIDO" -> InventoryStatus.Vendido;
+            case "DADO_DE_BAJA", "RETIRADO" -> InventoryStatus.Retirado;
+            default -> throw new IllegalArgumentException("Estado de prenda no válido: " + status);
+        };
     }
 
     @PatchMapping("/garments/{id}/release")
@@ -731,6 +1013,87 @@ public class FrontendApiCompatibilityController {
         return ResponseEntity.ok(toFrontendOrder(saved, rentalResponseMapper.toResponse(saved)));
     }
 
+    @PutMapping("/orders/{id}")
+    @Transactional
+    @Operation(summary = "Actualizar contrato u orden (Solo Administradores)", description = "Modifica fechas acordadas, grupo/evento u observaciones del contrato")
+    public ResponseEntity<Map<String, Object>> updateOrder(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        Rental rental = rentalRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada con ID: " + id));
+        if (rental.getStatus() == RentalStatus.ANULADO) {
+            throw new IllegalArgumentException("No se puede editar un contrato anulado.");
+        }
+
+        LocalDateTime nextDelivery = parseDateTime(asString(body.get("fechaEntregaAcordada")), rental.getOutDate());
+        LocalDateTime nextReturn = parseDateTime(asString(body.get("fechaDevolucionAcordada")), rental.getExpectedReturnDate());
+        if (nextReturn != null && nextDelivery != null && !nextReturn.isAfter(nextDelivery)) {
+            throw new IllegalArgumentException("La fecha de devolución debe ser posterior a la fecha de entrega.");
+        }
+        if (nextDelivery != null) {
+            rental.setOutDate(nextDelivery);
+        }
+        if (nextReturn != null) {
+            rental.setExpectedReturnDate(nextReturn);
+        }
+
+        if (body.containsKey("grupoEvento")) {
+            String eventGroup = asString(body.get("grupoEvento"));
+            if (eventGroup == null || eventGroup.isBlank()) {
+                rental.setEventGroupName(null);
+            } else {
+                rental.setEventGroupName(eventGroup.length() > 160 ? eventGroup.substring(0, 160) : eventGroup);
+            }
+        }
+        if (body.containsKey("fechaEvento")) {
+            rental.setEventDate(parseLocalDate(asString(body.get("fechaEvento"))));
+        }
+        if (body.containsKey("observaciones")) {
+            String notes = asString(body.get("observaciones"));
+            rental.setNotes(notes != null && notes.length() > 500 ? notes.substring(0, 500) : notes);
+        }
+
+        Rental saved = rentalRepository.save(rental);
+        return ResponseEntity.ok(toFrontendOrder(saved, rentalResponseMapper.toResponse(saved)));
+    }
+
+    @PatchMapping("/orders/{id}/cancel")
+    @Transactional
+    @Operation(summary = "Anular contrato u orden (Solo Administradores)", description = "Anula un alquiler activo y libera sus prendas a DISPONIBLE")
+    public ResponseEntity<Map<String, Object>> cancelOrder(@PathVariable Long id) {
+        Rental rental = rentalRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada con ID: " + id));
+
+        if (rental.getStatus() == RentalStatus.ANULADO) {
+            throw new IllegalArgumentException("El contrato ya se encuentra anulado.");
+        }
+        if ("VENTA".equalsIgnoreCase(rental.getOrderMode()) || rental.getStatus() == RentalStatus.DEVUELTO) {
+            throw new IllegalArgumentException("No se puede anular un contrato completado o de venta definitiva.");
+        }
+
+        rental.setStatus(RentalStatus.ANULADO);
+        rental.setCancelDate(LocalDateTime.now());
+        for (RentalItem ri : rental.getRentalItems()) {
+            if (!"VENTA".equalsIgnoreCase(ri.getItemMode())) {
+                ri.setStatus(RentalItemStatus.Disponible);
+                InventoryItem inv = ri.getInventoryItem();
+                if (inv != null) {
+                    inv.setInventoryStatus(InventoryStatus.Disponible);
+                    inv.setAvailableAt(null);
+                    inventoryRepository.save(inv);
+                }
+            }
+        }
+
+        Rental saved = rentalRepository.save(rental);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("success", true);
+        response.put("message", "Contrato anulado y prendas liberadas al catálogo.");
+        response.put("order", toFrontendOrder(saved, rentalResponseMapper.toResponse(saved)));
+        return ResponseEntity.ok(response);
+    }
+
     @PostMapping("/orders/return")
     @Transactional
     @Operation(summary = "Procesar devolucion (Frontend)", description = "Recibe la inspeccion de devolucion desde igav_frontend y actualiza inventario/garantias")
@@ -860,6 +1223,81 @@ public class FrontendApiCompatibilityController {
         return ResponseEntity.ok(tailoringRecordRepository.save(entity));
     }
 
+    @PutMapping("/tailoring/{id}")
+    @Transactional
+    @Operation(summary = "Actualizar ficha de sastrería (Solo Administradores)", description = "Edita medidas, sastre asignado, instrucciones o estado de una ficha de sastrería")
+    public ResponseEntity<TailoringRecordEntity> updateTailoringRecord(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        TailoringRecordEntity entity = tailoringRecordRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ficha de sastrería no encontrada con ID: " + id));
+
+        String orderCodigo = asString(body.get("orderCodigo"));
+        if (orderCodigo != null && !orderCodigo.isBlank()) {
+            entity.setOrderCodigo(orderCodigo);
+        }
+        String clienteNombre = asString(body.get("clienteNombre"));
+        if (clienteNombre != null && !clienteNombre.isBlank()) {
+            entity.setClienteNombre(clienteNombre);
+        }
+        String prendaNombre = asString(body.get("prendaNombre"));
+        if (prendaNombre != null && !prendaNombre.isBlank()) {
+            entity.setPrendaNombre(prendaNombre);
+        }
+        String prendaSku = asString(body.get("prendaSku"));
+        if (prendaSku != null && !prendaSku.isBlank()) {
+            entity.setPrendaSku(prendaSku);
+        }
+        String sastre = asString(body.get("sastreAsignado"));
+        if (sastre != null && !sastre.isBlank()) {
+            entity.setSastreAsignado(sastre);
+        }
+        if (body.containsKey("bastaPantalonCm")) {
+            entity.setBastaPantalonCm(asDouble(body.get("bastaPantalonCm")));
+        }
+        if (body.containsKey("cinturaCm")) {
+            entity.setCinturaCm(asDouble(body.get("cinturaCm")));
+        }
+        if (body.containsKey("talleSacoCm")) {
+            entity.setTalleSacoCm(asDouble(body.get("talleSacoCm")));
+        }
+        if (body.containsKey("largoMangaCm")) {
+            entity.setLargoMangaCm(asDouble(body.get("largoMangaCm")));
+        }
+        if (body.containsKey("hombroCm")) {
+            entity.setHombroCm(asDouble(body.get("hombroCm")));
+        }
+        if (body.containsKey("instruccionesSastre")) {
+            String notes = asString(body.get("instruccionesSastre"));
+            entity.setInstruccionesSastre(notes != null ? notes : "");
+        }
+        String fechaPrueba = asString(body.get("fechaPrueba"));
+        if (fechaPrueba != null && !fechaPrueba.isBlank()) {
+            entity.setFechaPrueba(fechaPrueba);
+        }
+        String estado = asString(body.get("estado"));
+        if (estado != null && !estado.isBlank()) {
+            entity.setEstado(estado);
+        }
+
+        return ResponseEntity.ok(tailoringRecordRepository.save(entity));
+    }
+
+    @DeleteMapping("/tailoring/{id}")
+    @Transactional
+    @Operation(summary = "Eliminar ficha de sastrería (Solo Administradores)", description = "Elimina permanentemente la ficha técnica de sastrería")
+    public ResponseEntity<Map<String, Object>> deleteTailoringRecord(@PathVariable Long id) {
+        TailoringRecordEntity entity = tailoringRecordRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ficha de sastrería no encontrada con ID: " + id));
+        tailoringRecordRepository.delete(entity);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("deleted", true);
+        response.put("id", id);
+        response.put("message", "Ficha de sastrería eliminada correctamente.");
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/dashboard/counts")
     @Transactional(readOnly = true)
     @Operation(summary = "Conteos resumidos para Sidebar y Panel", description = "Retorna contadores ligeros sin cargar colecciones completas")
@@ -906,6 +1344,7 @@ public class FrontendApiCompatibilityController {
         map.put("telefono", branch.getTelefono() != null ? branch.getTelefono().value() : "+51999888777");
         map.put("ciudad", city);
         map.put("esSedePrincipal", branch.isPrimary());
+        map.put("activo", branch.getStatus() == BranchStatus.ACTIVO);
         return map;
     }
 

@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -771,5 +772,317 @@ class FrontendCompatibilityIntegrationTest {
         mockMvc.perform(get("/api/v1/garments/qr/" + targetSku).header("Authorization", sellerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.garment.estado", is("VENDIDO")));
+    }
+
+    @Test
+    @DisplayName("Debe permitir registrar prenda con descripcion e imageUrl mayores a 255 caracteres")
+    void createsGarmentWithLongDescriptionAndLongImageUrl() throws Exception {
+        String longDescription = "Es un basico esencial del armario formal para proyectar tu mejor version con un diseno minimalista, comodo y versatil que asegura maxima durabilidad en tus eventos de gala mas memorables. Confeccionado en lana fria y forro transpirable de alta sastreria para ceremonias de noche, bodas de etiqueta y galas corporativas.";
+        String longImageUrl = "https://arturocalle.vtexassets.com/arquivos/ids/919916/smoking-silueta-semi-slim-fit-lana-poliester-gala-formal-negro-etiqueta-alta-costura-igav-atelier-peru-edicion-limitada-temporada-2026-2027-vista-frontal-estudio.jpg?v=638451234567890123&width=1200&height=1600&aspect=true";
+
+        String payload = """
+                {
+                  "codigoUnico": "SKU-GAL-099",
+                  "categoryName": "Ternos de Gala",
+                  "nombre": "Smoking para Hombre de Silueta Semi Slim Fit en Lana y Poliester",
+                  "color": "Negro",
+                  "talla": "M",
+                  "precioAlquiler": 280,
+                  "depositoGarantia": 120,
+                  "precioVenta": 1800,
+                  "horasTintoreriaBloqueo": 12,
+                  "maxUsosRecomendados": 30,
+                  "imageUrl": "%s",
+                  "descripcion": "%s",
+                  "storeId": 1
+                }
+                """.formatted(longImageUrl, longDescription);
+
+        mockMvc.perform(post("/api/v1/garments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigoUnico", is("SKU-GAL-099")))
+                .andExpect(jsonPath("$.descripcion", is(longDescription)))
+                .andExpect(jsonPath("$.imageUrl", is(longImageUrl)));
+    }
+
+    @Test
+    @DisplayName("Debe generar SKU correlativo automatico y restringir PUT/DELETE de prendas a administradores")
+    void generatesCorrelativeSkuAndEnforcesAdminOnlyEditAndDelete() throws Exception {
+        MvcResult nextCodeRes = mockMvc.perform(get("/api/v1/garments/next-code")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextCode", matchesPattern("^SKU-GAL-\\d{3,}$")))
+                .andReturn();
+        String expectedCode = objectMapper.readTree(nextCodeRes.getResponse().getContentAsString())
+                .get("nextCode").asText();
+
+        String createAutoJson = """
+                {
+                  "nombre": "Vestido Prueba Maestro",
+                  "categoryName": "Vestidos de Gala",
+                  "color": "Zafiro",
+                  "talla": "M",
+                  "precioAlquiler": 290,
+                  "depositoGarantia": 120,
+                  "precioVenta": 1450,
+                  "storeId": 1
+                }
+                """;
+        MvcResult createdRes = mockMvc.perform(post("/api/v1/garments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createAutoJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigoUnico", is(expectedCode)))
+                .andReturn();
+        long garmentId = objectMapper.readTree(createdRes.getResponse().getContentAsString()).get("id").asLong();
+
+        String updatePayload = """
+                {
+                  "nombre": "Vestido Prueba Maestro Editado",
+                  "color": "Esmeralda",
+                  "talla": "L",
+                  "precioAlquiler": 340,
+                  "precioVenta": 1650,
+                  "estado": "EN_REPARACION"
+                }
+                """;
+
+        // Vendedor no puede editar ni eliminar prendas (403 Forbidden)
+        mockMvc.perform(put("/api/v1/garments/" + garmentId)
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatePayload))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/garments/" + garmentId)
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isForbidden());
+
+        // Administrador sí puede editar
+        mockMvc.perform(put("/api/v1/garments/" + garmentId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatePayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre", is("Vestido Prueba Maestro Editado")))
+                .andExpect(jsonPath("$.color", is("Esmeralda")))
+                .andExpect(jsonPath("$.talla", is("L")))
+                .andExpect(jsonPath("$.precioAlquiler", is(340.0)))
+                .andExpect(jsonPath("$.precioVenta", is(1650.0)))
+                .andExpect(jsonPath("$.estado", is("EN_REPARACION")));
+
+        // Administrador puede eliminar definitivamente una prenda sin historial
+        mockMvc.perform(delete("/api/v1/garments/" + garmentId)
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted", is(true)))
+                .andExpect(jsonPath("$.retired", is(false)));
+
+        mockMvc.perform(get("/api/v1/garments/qr/" + expectedCode)
+                        .header("Authorization", adminToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Debe completar CRUD solo para administradores en Clientes, Alquileres, Sastreria y Sedes")
+    void supportsAdminOnlyCrudAcrossCustomersOrdersTailoringAndStores() throws Exception {
+        // 1. Clientes: crear -> bloquear vendedor -> editar (admin) -> eliminar sin historial (admin)
+        String custJson = """
+                {
+                  "nombres": "Valeria",
+                  "apellidos": "Mendoza Cruz",
+                  "tipoDocumento": "DNI",
+                  "numeroDocumento": "88442211",
+                  "email": "valeria.crud@igav.pe",
+                  "telefono": "+51911223344",
+                  "direccion": "Calle Los Alamos 120",
+                  "branchId": 1
+                }
+                """;
+        MvcResult custRes = mockMvc.perform(post("/api/v1/customers")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(custJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long customerId = objectMapper.readTree(custRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(put("/api/v1/customers/" + customerId)
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"telefono\":\"+51955667788\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/customers/" + customerId)
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/customers/" + customerId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"telefono\":\"+51955667788\",\"direccion\":\"Av. Pardo 500\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.telefono", is("+51955667788")))
+                .andExpect(jsonPath("$.address.calle", is("Av. Pardo 500")));
+
+        mockMvc.perform(delete("/api/v1/customers/" + customerId)
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted", is(true)));
+
+        // 2. Sastrería: crear -> bloquear vendedor -> editar (admin) -> eliminar (admin)
+        String tailJson = """
+                {
+                  "orderCodigo": "ORD-CRUD-1",
+                  "clienteNombre": "Cliente Sastreria",
+                  "prendaNombre": "Esmoquin Gala",
+                  "prendaSku": "SKU-GAL-012",
+                  "sastreAsignado": "Carlos Mendez",
+                  "bastaPantalonCm": 78,
+                  "cinturaCm": 84,
+                  "talleSacoCm": 72,
+                  "largoMangaCm": 63,
+                  "hombroCm": 44,
+                  "instruccionesSastre": "Entalle inicial"
+                }
+                """;
+        MvcResult tailRes = mockMvc.perform(post("/api/v1/tailoring")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tailJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long tailId = objectMapper.readTree(tailRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(put("/api/v1/tailoring/" + tailId)
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sastreAsignado\":\"Otro\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/tailoring/" + tailId)
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/tailoring/" + tailId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sastreAsignado\":\"Maestro Ricardo\",\"cinturaCm\":82,\"instruccionesSastre\":\"Entalle fino 2cm\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sastreAsignado", is("Maestro Ricardo")))
+                .andExpect(jsonPath("$.cinturaCm", is(82.0)));
+
+        mockMvc.perform(delete("/api/v1/tailoring/" + tailId)
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted", is(true)));
+
+        // 3. Sedes: crear -> bloquear vendedor -> editar (admin) -> eliminar sede vacía (admin)
+        String storeJson = """
+                {
+                  "codigoTenant": "TENANT-CRUD-99",
+                  "nombreComercial": "Sede Barranco",
+                  "direccion": "Av. Grau 350",
+                  "ciudad": "Lima",
+                  "telefono": "+5114455667"
+                }
+                """;
+        MvcResult storeRes = mockMvc.perform(post("/api/v1/stores")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(storeJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long storeId = objectMapper.readTree(storeRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(put("/api/v1/stores/" + storeId)
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Bloqueado\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/stores/" + storeId)
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/stores/" + storeId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Sede Barranco Atelier\",\"ciudad\":\"Lima\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre", is("Sede Barranco Atelier")));
+
+        mockMvc.perform(delete("/api/v1/stores/" + storeId)
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted", is(true)));
+
+        // 4. Alquileres: crear sobre SKU-GAL-012 -> bloquear vendedor -> editar (admin) -> anular (admin) -> prenda DISPONIBLE
+        MvcResult qrRes = mockMvc.perform(get("/api/v1/garments/qr/SKU-GAL-012")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long garmentId = objectMapper.readTree(qrRes.getResponse().getContentAsString()).get("garment").get("id").asLong();
+
+        LocalDateTime delivery = LocalDateTime.now().plusHours(3).withNano(0);
+        LocalDateTime expectedReturn = delivery.plusDays(3);
+        String orderJson = """
+                {
+                  "storeId": 1,
+                  "customerId": 1,
+                  "tipo": "ALQUILER",
+                  "fechaEntregaAcordada": "%s",
+                  "fechaDevolucionAcordada": "%s",
+                  "grupoEvento": "Gala Corporativa",
+                  "items": [
+                    {
+                      "garmentId": %d,
+                      "tipoItem": "ALQUILER",
+                      "precioAplicado": 260.00,
+                      "garantiaAplicada": 130.00
+                    }
+                  ],
+                  "createdBy": "ADMIN"
+                }
+                """.formatted(delivery.toString(), expectedReturn.toString(), garmentId);
+        MvcResult orderRes = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long orderId = objectMapper.readTree(orderRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(put("/api/v1/orders/" + orderId)
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grupoEvento\":\"No autorizado\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/v1/orders/" + orderId + "/cancel")
+                        .header("Authorization", sellerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/orders/" + orderId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grupoEvento\":\"Boda Actualizada\",\"fechaDevolucionAcordada\":\"" + expectedReturn.plusDays(1) + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grupoEvento", is("Boda Actualizada")));
+
+        mockMvc.perform(patch("/api/v1/orders/" + orderId + "/cancel")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.order.estado", is("CANCELADA")));
+
+        mockMvc.perform(get("/api/v1/garments/qr/SKU-GAL-012")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.garment.estado", is("DISPONIBLE")));
     }
 }

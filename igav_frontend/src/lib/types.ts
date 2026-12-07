@@ -63,6 +63,7 @@ export interface Customer {
   totalAlquileres: number;
   calificacion: number;
   fechaRegistro: string;
+  activo?: boolean;
   medidas?: CustomerMeasurements;
 }
 
@@ -74,6 +75,7 @@ export interface Store {
   telefono: string;
   ciudad: string;
   esSedePrincipal: boolean;
+  activo?: boolean;
 }
 
 export type UserRole = 'SUPER_ADMIN' | 'ADMIN_SAAS' | 'ADMIN_TIENDA' | 'ADMIN_STORE' | 'VENDEDOR' | 'ENCARGADO_TINTORERIA';
