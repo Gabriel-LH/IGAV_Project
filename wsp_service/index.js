@@ -79,9 +79,14 @@ function extractConnectedPhone(user) {
 }
 
 function clearAuthDir() {
+    if (!fs.existsSync(AUTH_DIR)) return;
     try {
-        if (fs.existsSync(AUTH_DIR)) {
-            fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+        for (const entry of fs.readdirSync(AUTH_DIR)) {
+            try {
+                fs.rmSync(path.join(AUTH_DIR, entry), { recursive: true, force: true });
+            } catch (entryErr) {
+                console.warn(`>>> [BAILEYS] No se pudo eliminar ${entry}:`, entryErr.message);
+            }
         }
     } catch (err) {
         console.warn('>>> [BAILEYS] No se pudo limpiar el directorio auth:', err.message);
@@ -169,6 +174,11 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
     if (forceReset) {
         closeActiveSocket();
         clearAuthDir();
+        lastQrRaw = null;
+        lastQrDataUrl = null;
+        lastPairingCode = null;
+        connectedPhone = null;
+        connectedName = null;
     } else if (isConnecting) {
         return;
     }
@@ -251,17 +261,17 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
                     lastQrDataUrl = null;
                     lastPairingCode = null;
                     lastError = 'La sesión fue cerrada desde el dispositivo.';
-                    console.warn('>>> [BAILEYS] Sesión cerrada (LoggedOut).');
+                    console.warn(`>>> [BAILEYS] Sesión cerrada (LoggedOut, status=${statusCode}): ${reasonMsg}`);
                 } else if (state.creds?.registered) {
                     connectionStatus = 'CONNECTING';
-                    lastError = `Reconectando (${reasonMsg})...`;
+                    lastError = `Reconectando (código ${statusCode ?? 'N/A'}: ${reasonMsg})...`;
                     console.warn(`>>> [BAILEYS] Reconectando sesión (${statusCode}): ${reasonMsg}`);
                     reconnectTimer = setTimeout(() => {
                         startBaileysSession({ mode: 'qr' }).catch(() => {});
                     }, 3500);
                 } else {
                     connectionStatus = 'DISCONNECTED';
-                    lastError = `Vinculación no completada (${reasonMsg}). Intenta generar un nuevo QR o código.`;
+                    lastError = `Vinculación no completada (código ${statusCode ?? 'N/A'}: ${reasonMsg}). Intenta generar un nuevo QR o código.`;
                 }
             }
         });
