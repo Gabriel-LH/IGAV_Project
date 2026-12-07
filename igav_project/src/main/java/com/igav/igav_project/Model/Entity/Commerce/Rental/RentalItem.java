@@ -99,6 +99,9 @@ public class RentalItem {
     @Column(name = "list_price", precision = 12, scale = 2, nullable = false)
     private BigDecimal listPrice;
 
+    @Column(name = "item_mode", length = 20)
+    private String itemMode;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private RentalItemStatus status;

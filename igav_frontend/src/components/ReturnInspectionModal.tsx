@@ -75,7 +75,9 @@ export const ReturnInspectionModal: React.FC<ReturnInspectionModalProps> = ({
     };
   }, [isOpen, onClose]);
 
-  const activeOrders = orders.filter(o => isActiveRentalOrder(o.estado) || o.estado === 'BORRADOR');
+  const activeOrders = orders.filter(
+    (o) => o.tipo !== 'VENTA' && (isActiveRentalOrder(o.estado) || o.estado === 'BORRADOR')
+  );
 
   const [selectedOverride, setSelectedOverride] = useState<{ propId?: number; value: number } | null>(null);
   const orderId = selectedOverride !== null && selectedOverride.propId === selectedOrderId

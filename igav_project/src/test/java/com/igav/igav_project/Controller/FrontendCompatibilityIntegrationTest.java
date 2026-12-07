@@ -620,4 +620,156 @@ class FrontendCompatibilityIntegrationTest {
                 .andExpect(jsonPath("$.order.evidenciaFotos", hasSize(1)))
                 .andExpect(jsonPath("$.order.evidenciaFotos[0]", is("data:image/jpeg;base64,AAAA")));
     }
+
+    @Test
+    @DisplayName("Debe crear cliente enviando branchId y storeId simultáneamente sin Type definition error")
+    void createCustomerAcceptsBothBranchIdAndStoreIdWithoutJacksonError() throws Exception {
+        String customerPayload = """
+                {
+                  "nombres": "Sherina Alexandra",
+                  "apellidos": "Panizo Ccente",
+                  "tipoDocumento": "DNI",
+                  "numeroDocumento": "72485980",
+                  "email": "sherialexa.15@gmail.com",
+                  "telefono": "+51925900449",
+                  "direccion": "Mz 45B lt 10 Ct 32 Urb Nicolas de Pierola",
+                  "branchId": 1,
+                  "storeId": 1
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/customers")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(customerPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.documentoIdentidad.numero", is("72485980")))
+                .andExpect(jsonPath("$.nombrePersona.nombres", is("Sherina Alexandra")))
+                .andExpect(jsonPath("$.nombrePersona.apellidos", is("Panizo Ccente")));
+    }
+
+    @Test
+    @DisplayName("Debe registrar compra directa con garantia cero y marcar la prenda como VENDIDO")
+    void createDirectSaleOrderMarksGarmentAsVendidoAndWaivesGuarantee() throws Exception {
+        MvcResult garmentsRes = mockMvc.perform(get("/api/v1/garments").header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode garmentsNode = objectMapper.readTree(garmentsRes.getResponse().getContentAsString());
+        Long targetGarmentId = null;
+        String targetSku = null;
+        double salePrice = 1500.0;
+        for (JsonNode g : garmentsNode) {
+            if ("SKU-GAL-014".equals(g.get("codigoUnico").asText())) {
+                targetGarmentId = g.get("id").asLong();
+                targetSku = g.get("codigoUnico").asText();
+                salePrice = g.has("precioVenta") ? g.get("precioVenta").asDouble(1500.0) : 1500.0;
+                break;
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(targetGarmentId).isNotNull();
+
+        LocalDateTime delivery = LocalDateTime.now().plusHours(1).withNano(0);
+        String salePayload = """
+                {
+                  "storeId": 1,
+                  "customerId": 1,
+                  "tipo": "VENTA",
+                  "fechaEntregaAcordada": "%s",
+                  "fechaDevolucionAcordada": "%s",
+                  "items": [
+                    {
+                      "garmentId": %d,
+                      "tipoItem": "VENTA",
+                      "precioAplicado": %s,
+                      "garantiaAplicada": 0
+                    }
+                  ],
+                  "createdBy": "VENDEDOR"
+                }
+                """.formatted(delivery.toString(), delivery.plusDays(1).toString(), targetGarmentId, salePrice);
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(salePayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tipo", is("VENTA")))
+                .andExpect(jsonPath("$.estado", is("COMPLETADA")))
+                .andExpect(jsonPath("$.montoGarantiaTotal", is(0)))
+                .andExpect(jsonPath("$.items[0].tipoItem", is("VENTA")))
+                .andExpect(jsonPath("$.items[0].garantiaAplicada", is(0)));
+
+        mockMvc.perform(get("/api/v1/garments/qr/" + targetSku).header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.garment.estado", is("VENDIDO")));
+    }
+
+    @Test
+    @DisplayName("Debe convertir un alquiler activo en compra definitiva descontando lo ya pagado")
+    void convertActiveRentalToSaleUpdatesGarmentAndCreditsPriorPayment() throws Exception {
+        MvcResult garmentsRes = mockMvc.perform(get("/api/v1/garments").header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode garmentsNode = objectMapper.readTree(garmentsRes.getResponse().getContentAsString());
+        Long targetGarmentId = null;
+        String targetSku = null;
+        double rentalPrice = 300.0;
+        double guarantee = 150.0;
+        for (JsonNode g : garmentsNode) {
+            if ("SKU-GAL-016".equals(g.get("codigoUnico").asText())) {
+                targetGarmentId = g.get("id").asLong();
+                targetSku = g.get("codigoUnico").asText();
+                rentalPrice = g.get("precioAlquiler").asDouble(300.0);
+                guarantee = g.get("depositoGarantia").asDouble(150.0);
+                break;
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(targetGarmentId).isNotNull();
+
+        LocalDateTime delivery = LocalDateTime.now().plusHours(2).withNano(0);
+        LocalDateTime expectedReturn = delivery.plusDays(3);
+        String rentalPayload = """
+                {
+                  "storeId": 1,
+                  "customerId": 1,
+                  "tipo": "ALQUILER",
+                  "fechaEntregaAcordada": "%s",
+                  "fechaDevolucionAcordada": "%s",
+                  "items": [
+                    {
+                      "garmentId": %d,
+                      "tipoItem": "ALQUILER",
+                      "precioAplicado": %s,
+                      "garantiaAplicada": %s
+                    }
+                  ],
+                  "createdBy": "VENDEDOR"
+                }
+                """.formatted(delivery.toString(), expectedReturn.toString(), targetGarmentId, rentalPrice, guarantee);
+
+        MvcResult createdRes = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rentalPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tipo", is("ALQUILAR")))
+                .andReturn();
+        long orderId = objectMapper.readTree(createdRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(post("/api/v1/orders/" + orderId + "/convert-to-sale")
+                        .header("Authorization", sellerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"liquidarDiferencia\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.diferenciaAPagar", greaterThanOrEqualTo(0.0)))
+                .andExpect(jsonPath("$.order.tipo", is("VENTA")))
+                .andExpect(jsonPath("$.order.estado", is("COMPLETADA")))
+                .andExpect(jsonPath("$.order.montoGarantiaTotal", is(0)))
+                .andExpect(jsonPath("$.order.items[0].tipoItem", is("VENTA")));
+
+        mockMvc.perform(get("/api/v1/garments/qr/" + targetSku).header("Authorization", sellerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.garment.estado", is("VENDIDO")));
+    }
 }

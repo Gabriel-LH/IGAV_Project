@@ -436,8 +436,7 @@ export async function createCustomerApi(
       email: cust.email,
       telefono: cleanTel.match(/^\+?\d{9,12}$/) ? cleanTel : '+51999888777',
       direccion: cust.direccion,
-      branchId: storeId,
-      storeId
+      branchId: storeId
     })
   });
   if (res.ok) {
@@ -624,16 +623,25 @@ export async function createOrderApi(order: Order): Promise<Order> {
     ? order.fechaDevolucionAcordada
     : `${order.fechaDevolucionAcordada}T18:00:00`;
 
+  const resolvedApiTipo =
+    order.tipo === 'VENTA' ? 'VENTA' : order.tipo === 'MIXTO' ? 'MIXTO' : 'ALQUILER';
+  const orderObservation =
+    resolvedApiTipo === 'VENTA'
+      ? `Contrato de Compraventa de Gala ${order.codigoContrato}`
+      : resolvedApiTipo === 'MIXTO'
+      ? `Contrato de Alquiler y Compra ${order.codigoContrato}`
+      : `Contrato de Alquiler de Gala ${order.codigoContrato}`;
+
   const res = await fetch(`${API_BASE}/orders`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({
       storeId: order.storeId || 1,
       customerId: order.customerId || 1,
-      tipo: 'ALQUILER',
+      tipo: resolvedApiTipo,
       fechaEntregaAcordada: fEntrega,
       fechaDevolucionAcordada: fDevolucion,
-      observaciones: `Contrato de Alquiler de Gala ${order.codigoContrato}`,
+      observaciones: orderObservation,
       grupoEvento: order.grupoEvento,
       fechaEvento: order.fechaEvento,
       descuentoPack: order.descuentoPack,
@@ -644,7 +652,7 @@ export async function createOrderApi(order: Order): Promise<Order> {
         garmentId: i.garmentId,
         tipoItem: i.tipoItem === 'VENTA' ? 'VENTA' : 'ALQUILER',
         precioAplicado: i.precioAplicado,
-        garantiaAplicada: i.garantiaAplicada
+        garantiaAplicada: i.tipoItem === 'VENTA' ? 0 : i.garantiaAplicada
       })),
       createdBy: 'SYSTEM'
     })
@@ -652,14 +660,23 @@ export async function createOrderApi(order: Order): Promise<Order> {
 
   if (res.ok) {
     const data = await res.json();
+    const mappedTipo = (
+      data.tipo === 'ALQUILER' ? 'ALQUILAR' : (data.tipo || order.tipo)
+    ) as Order['tipo'];
+    const mappedEstado = (
+      data.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : (data.estado || order.estado)
+    ) as Order['estado'];
     return {
       ...order,
       id: data.id || order.id,
       codigoContrato: data.codigoContrato || order.codigoContrato,
       clienteNombreCompleto: data.clienteNombreCompleto || order.clienteNombreCompleto,
-      subtotal: Number(data.subtotal || order.subtotal),
-      montoGarantiaTotal: Number(data.montoGarantiaTotal || order.montoGarantiaTotal),
-      montoTotal: Number(data.montoTotal || order.montoTotal),
+      tipo: mappedTipo,
+      estado: mappedEstado,
+      subtotal: data.subtotal != null ? Number(data.subtotal) : order.subtotal,
+      montoGarantiaTotal:
+        data.montoGarantiaTotal != null ? Number(data.montoGarantiaTotal) : order.montoGarantiaTotal,
+      montoTotal: data.montoTotal != null ? Number(data.montoTotal) : order.montoTotal,
       grupoEvento: typeof data.grupoEvento === 'string' ? data.grupoEvento : order.grupoEvento,
       fechaEvento: typeof data.fechaEvento === 'string' ? data.fechaEvento : order.fechaEvento,
       descuentoPack: data.descuentoPack != null ? Number(data.descuentoPack) : (order.descuentoPack || 0),
@@ -1003,4 +1020,83 @@ export async function lookupGarmentByQrApi(serialCode: string): Promise<QrLookup
     return await res.json();
   }
   throw new Error(await extractErrorMessage(res, 'No se encontró ninguna prenda para este código QR'));
+}
+
+export interface ConvertToSaleResult {
+  success: boolean;
+  message: string;
+  precioVentaTotal: number;
+  yaPagadoPrevio: number;
+  diferenciaAPagar: number;
+  order: Order;
+}
+
+export async function convertOrderToSaleApi(
+  orderId: number,
+  liquidarDiferencia = true
+): Promise<ConvertToSaleResult> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/convert-to-sale`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ liquidarDiferencia })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    const rawOrder = asRecord(data.order) ?? {};
+    const mappedOrder: Order = {
+      id: Number(rawOrder.id || orderId),
+      codigoContrato: String(rawOrder.codigoContrato || ''),
+      customerId: rawOrder.customerId != null ? Number(rawOrder.customerId) : undefined,
+      clienteDocumento: typeof rawOrder.clienteDocumento === 'string' ? rawOrder.clienteDocumento : undefined,
+      clienteNombreCompleto: String(rawOrder.clienteNombreCompleto || 'Cliente'),
+      clienteTelefono: typeof rawOrder.clienteTelefono === 'string' ? rawOrder.clienteTelefono : undefined,
+      storeId: Number(rawOrder.storeId || 1),
+      tipo: (rawOrder.tipo === 'ALQUILER' ? 'ALQUILAR' : (rawOrder.tipo || 'VENTA')) as Order['tipo'],
+      fechaEntregaAcordada:
+        typeof rawOrder.fechaEntregaAcordada === 'string' ? rawOrder.fechaEntregaAcordada.split('T')[0] : '',
+      fechaDevolucionAcordada:
+        typeof rawOrder.fechaDevolucionAcordada === 'string' ? rawOrder.fechaDevolucionAcordada.split('T')[0] : '',
+      subtotal: Number(rawOrder.subtotal || 0),
+      montoGarantiaTotal: Number(rawOrder.montoGarantiaTotal || 0),
+      descuentoGarantia: Number(rawOrder.descuentoGarantia || 0),
+      montoPenalizacion: Number(rawOrder.montoPenalizacion || 0),
+      montoTotal: Number(rawOrder.montoTotal || 0),
+      garantiaDevueltaNeta: Number(rawOrder.garantiaDevueltaNeta || 0),
+      estado: (rawOrder.estado === 'EN_ALQUILER' ? 'EN_ALQUILAR' : (rawOrder.estado || 'COMPLETADA')) as Order['estado'],
+      grupoEvento: typeof rawOrder.grupoEvento === 'string' ? rawOrder.grupoEvento : undefined,
+      fechaEvento: typeof rawOrder.fechaEvento === 'string' ? rawOrder.fechaEvento : undefined,
+      descuentoPack: rawOrder.descuentoPack != null ? Number(rawOrder.descuentoPack) : 0,
+      seguroDanos: rawOrder.seguroDanos != null ? Number(rawOrder.seguroDanos) : 0,
+      tieneSeguroDanos: rawOrder.tieneSeguroDanos === true,
+      montoAdelanto: rawOrder.montoAdelanto != null ? Number(rawOrder.montoAdelanto) : undefined,
+      saldoPendiente: rawOrder.saldoPendiente != null ? Number(rawOrder.saldoPendiente) : 0,
+      firmaClienteDataUrl:
+        typeof rawOrder.firmaClienteDataUrl === 'string' ? rawOrder.firmaClienteDataUrl : undefined,
+      evidenciaFotos: Array.isArray(rawOrder.evidenciaFotos)
+        ? rawOrder.evidenciaFotos.filter((p): p is string => typeof p === 'string')
+        : [],
+      items: Array.isArray(rawOrder.items)
+        ? rawOrder.items.map((rawItem: unknown): OrderItem => {
+            const it = asRecord(rawItem) ?? {};
+            return {
+              garmentId: Number(it.garmentId || 0),
+              garmentName: String(it.garmentName || 'Prenda de Gala'),
+              garmentSku: String(it.garmentSku || 'SKU-GAL'),
+              tipoItem: (it.tipoItem || 'VENTA') as OrderItem['tipoItem'],
+              precioAplicado: Number(it.precioAplicado || 0),
+              garantiaAplicada: Number(it.garantiaAplicada || 0)
+            };
+          })
+        : []
+    };
+    return {
+      success: Boolean(data.success),
+      message: String(data.message || 'Orden convertida a compra definitiva.'),
+      precioVentaTotal: Number(data.precioVentaTotal || 0),
+      yaPagadoPrevio: Number(data.yaPagadoPrevio || 0),
+      diferenciaAPagar: Number(data.diferenciaAPagar || 0),
+      order: mappedOrder
+    };
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo convertir la orden a compra'));
 }

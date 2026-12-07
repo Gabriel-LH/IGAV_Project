@@ -26,6 +26,7 @@ interface GarmentCatalogProps {
   storeId?: number;
   onAddGarment: (garment: Omit<Garment, 'id' | 'usosAcumulados'>) => Promise<void>;
   onBookGarment?: (garment: Garment) => void;
+  onBuyGarment?: (garment: Garment) => void;
   onAddToCart?: (garment: Garment) => void;
   onAddLookToCart?: (items: Garment[]) => void;
   onOpenCart?: () => void;
@@ -38,6 +39,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   storeId,
   onAddGarment,
   onBookGarment,
+  onBuyGarment,
   onAddToCart,
   onAddLookToCart,
   onOpenCart,
@@ -293,6 +295,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
             { id: 'ALL', label: 'Todas' },
             { id: 'DISPONIBLE', label: 'Disponibles' },
             { id: 'ALQUILADO', label: 'Alquiladas' },
+            { id: 'VENDIDO', label: 'Vendidas' },
             { id: 'EN_TINTORERIA', label: 'En Lavandería' }
           ].map((btn) => (
             <button
@@ -385,6 +388,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                   <DressRentalCard
                     item={filteredGarments[0]}
                     onBookNow={onBookGarment}
+                    onBuyNow={onBuyGarment}
                     onAddToCart={onAddToCart}
                     onSuggestLook={setLookModalGarment}
                     onInspectGarment={setDetailGarment}
@@ -414,6 +418,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     <DressRentalCard
                       item={filteredGarments[1]}
                       onBookNow={onBookGarment}
+                      onBuyNow={onBuyGarment}
                       onAddToCart={onAddToCart}
                       onSuggestLook={setLookModalGarment}
                       onInspectGarment={setDetailGarment}
@@ -431,6 +436,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                   <DressRentalCard
                     item={garment}
                     onBookNow={onBookGarment}
+                    onBuyNow={onBuyGarment}
                     onAddToCart={onAddToCart}
                     onSuggestLook={setLookModalGarment}
                     onInspectGarment={setDetailGarment}
@@ -450,6 +456,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
               key={garment.id}
               item={garment}
               onBookNow={onBookGarment}
+              onBuyNow={onBuyGarment}
               onAddToCart={onAddToCart}
               onSuggestLook={setLookModalGarment}
               onInspectGarment={setDetailGarment}
@@ -700,6 +707,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
         isInCart={detailGarment ? cartGarmentIds?.includes(detailGarment.id) : false}
         onClose={() => setDetailGarment(null)}
         onBookNow={(g) => onBookGarment?.(g)}
+        onBuyNow={(g) => onBuyGarment?.(g)}
         onAddToCart={(g) => onAddToCart?.(g)}
         onSuggestLook={(g) => setLookModalGarment(g)}
         onShowQr={(g) => setQrLabelGarment(g)}

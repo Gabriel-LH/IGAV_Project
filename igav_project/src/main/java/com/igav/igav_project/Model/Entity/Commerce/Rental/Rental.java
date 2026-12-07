@@ -108,6 +108,9 @@ public class Rental {
     @Column(name = "return_evidence_photos", columnDefinition = "TEXT")
     private String returnEvidencePhotosJson;
 
+    @Column(name = "order_mode", length = 20)
+    private String orderMode;
+
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted;
 

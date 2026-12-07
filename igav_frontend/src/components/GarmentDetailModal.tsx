@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo } from 'react';
-import { X, Calendar, ShoppingBag, Sparkles, QrCode, Ruler, CheckCircle2, Clock } from 'lucide-react';
+import { X, Calendar, ShoppingBag, Sparkles, QrCode, Ruler, CheckCircle2, Clock, Tag } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order } from '../lib/types';
 import { GarmentImage } from './ui/GarmentImage';
@@ -14,6 +14,7 @@ interface GarmentDetailModalProps {
   isInCart?: boolean;
   onClose: () => void;
   onBookNow: (garment: Garment) => void;
+  onBuyNow?: (garment: Garment) => void;
   onAddToCart: (garment: Garment) => void;
   onSuggestLook: (garment: Garment) => void;
   onShowQr: (garment: Garment) => void;
@@ -25,6 +26,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
   isInCart = false,
   onClose,
   onBookNow,
+  onBuyNow,
   onAddToCart,
   onSuggestLook,
   onShowQr
@@ -183,19 +185,27 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
 
                 {/* Pricing + Actions */}
                 <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-                  <div className="flex items-end justify-between">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-end">
                     <div>
-                      <span className="text-[10px] font-mono uppercase text-[var(--text-secondary)] block">Alquiler (hasta 4 días)</span>
+                      <span className="text-[10px] font-mono uppercase text-[var(--text-secondary)] block">Alquiler (4 días)</span>
                       <span className="font-serif-editorial text-2xl italic font-semibold text-[var(--accent-gold-text)]">
                         S/ {garment.precioAlquiler.toFixed(2)}
                       </span>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[10px] font-mono uppercase text-[var(--text-secondary)] block">Garantía reembolsable</span>
+                    <div>
+                      <span className="text-[10px] font-mono uppercase text-[var(--text-secondary)] block">Garantía</span>
                       <span className="font-mono text-sm font-semibold text-[var(--accent-sage)]">
                         S/ {garment.depositoGarantia.toFixed(2)}
                       </span>
                     </div>
+                    {typeof garment.precioVenta === 'number' && garment.precioVenta > 0 && (
+                      <div className="col-span-2 sm:col-span-1 sm:text-right">
+                        <span className="text-[10px] font-mono uppercase text-[var(--text-secondary)] block">Compra Directa</span>
+                        <span className="font-mono text-base font-bold text-[var(--text-primary)]">
+                          S/ {garment.precioVenta.toFixed(2)}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -209,7 +219,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                       className="sm:col-span-2 min-h-[40px] px-3 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-[11px] font-mono font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 disabled:opacity-45"
                     >
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>{isAvailable ? 'Alquilar Ahora' : 'No Disponible'}</span>
+                      <span>{isAvailable ? 'Alquilar Ahora' : garment.estado === 'VENDIDO' ? 'Vendido' : 'No Disponible'}</span>
                     </button>
 
                     <button
@@ -231,6 +241,20 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                       <span>QR</span>
                     </button>
                   </div>
+
+                  {isAvailable && onBuyNow && typeof garment.precioVenta === 'number' && garment.precioVenta > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onBuyNow(garment);
+                      }}
+                      className="w-full min-h-[38px] px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] hover:text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-1.5"
+                    >
+                      <Tag className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                      <span>Comprar Prenda (S/ {garment.precioVenta.toFixed(2)} — Sin garantía)</span>
+                    </button>
+                  )}
 
                   {isAvailable && (
                     <button

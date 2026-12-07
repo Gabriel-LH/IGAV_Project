@@ -82,6 +82,9 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
   const storePhone = store?.telefono || '+51 1 421-9988';
   const storeRuc = '20608912345';
 
+  const isSaleOrder = order?.tipo === 'VENTA';
+  const isMixedOrder = order?.tipo === 'MIXTO';
+
   const clientName = order?.clienteNombreCompleto || customer?.nombreCompleto || 'Cliente Distinguido';
   const clientDoc = order?.clienteDocumento || customer?.numeroDocumento || 'DNI/RUC Pendiente';
   const clientPhone = order?.clienteTelefono || customer?.telefono || '+51 900 000 000';
@@ -106,10 +109,18 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                 </div>
                 <div>
                   <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] block">
-                    Comprobante Oficial de Alquiler
+                    {isSaleOrder
+                      ? 'Comprobante Oficial de Compraventa'
+                      : isMixedOrder
+                      ? 'Comprobante Oficial de Alquiler y Venta'
+                      : 'Comprobante Oficial de Alquiler'}
                   </span>
                   <h3 className="text-lg font-serif-editorial font-medium text-[var(--text-primary)] leading-tight">
-                    Contrato y Recibo de Garantía —{' '}
+                    {isSaleOrder
+                      ? 'Contrato de Compraventa — '
+                      : isMixedOrder
+                      ? 'Contrato Mixto de Gala — '
+                      : 'Contrato y Recibo de Garantía — '}
                     <span className="font-mono text-xs text-[var(--accent-gold-text)] not-italic">{order.codigoContrato}</span>
                   </h3>
                 </div>
@@ -163,7 +174,9 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                     </span>
                   </div>
                   <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-[var(--paper-muted)] font-semibold mt-1.5">
-                    Alquiler de Trajes, Vestidos de Gala y Sastrería
+                    {isSaleOrder
+                      ? 'Alta Costura, Compraventa de Gala y Sastrería a Medida'
+                      : 'Alquiler y Venta de Trajes, Vestidos de Gala y Sastrería'}
                   </p>
                   <div className="text-xs text-[var(--paper-muted)] mt-2.5 space-y-0.5">
                     <p><strong>Razón Social:</strong> IGAV Gala S.A.C. | RUC: {storeRuc}</p>
@@ -174,7 +187,11 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
 
                 <div className="text-right border border-[var(--paper-ink)] p-4 bg-[var(--paper-surface)] shrink-0">
                   <span className="text-[10px] font-mono font-bold tracking-[0.18em] uppercase text-[var(--paper-muted)] block">
-                    CONTRATO DE ALQUILER
+                    {isSaleOrder
+                      ? 'CONTRATO DE COMPRAVENTA'
+                      : isMixedOrder
+                      ? 'CONTRATO DE ALQUILER Y VENTA'
+                      : 'CONTRATO DE ALQUILER'}
                   </span>
                   <span className="font-mono text-xl font-bold text-[var(--paper-ink)] block mt-1">
                     {order.codigoContrato}
@@ -201,13 +218,17 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
 
                 <div>
                   <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px] mb-2 border-b border-[var(--paper-border)] pb-1">
-                    2. Fechas Acordadas de Alquiler
+                    {isSaleOrder ? '2. Datos de la Compraventa' : '2. Fechas Acordadas del Servicio'}
                   </h4>
                   <div className="space-y-1 text-[var(--paper-ink)]">
                     <p><strong>Fecha de Entrega/Retiro:</strong> {order.fechaEntregaAcordada || '2026-09-28'}</p>
-                    <p><strong>Fecha Límite Devolución:</strong> <span className="font-bold underline">{order.fechaDevolucionAcordada || '2026-10-01'}</span></p>
+                    {!isSaleOrder ? (
+                      <p><strong>Fecha Límite Devolución:</strong> <span className="font-bold underline">{order.fechaDevolucionAcordada || '2026-10-01'}</span></p>
+                    ) : (
+                      <p><strong>Devolución:</strong> <span className="font-semibold">No aplica (Propiedad definitiva)</span></p>
+                    )}
                     <p><strong>Estado del Contrato:</strong> {formatOrderStatus(order.estado)}</p>
-                    <p><strong>Modalidad:</strong> {order.tipo === 'VENTA' ? 'Venta' : order.tipo === 'MIXTO' ? 'Alquiler y Venta' : 'Alquiler'}</p>
+                    <p><strong>Modalidad:</strong> {order.tipo === 'VENTA' ? 'Venta Definitiva' : order.tipo === 'MIXTO' ? 'Alquiler y Venta' : 'Alquiler'}</p>
                   </div>
                 </div>
               </div>
@@ -215,21 +236,29 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               {/* Resumen de Condiciones Clave */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 border-2 border-[var(--paper-ink)] bg-[var(--paper-surface)] mb-6 text-xs">
                 <div>
-                  <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Vigencia de Uso</span>
+                  <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">
+                    {isSaleOrder ? 'Propiedad' : 'Vigencia de Uso'}
+                  </span>
                   <strong className="font-mono text-[var(--paper-ink)]">
-                    {order.fechaEntregaAcordada?.slice(0, 10)} → {order.fechaDevolucionAcordada?.slice(0, 10)}
+                    {isSaleOrder
+                      ? 'Definitiva (Sin devolución)'
+                      : `${order.fechaEntregaAcordada?.slice(0, 10)} → ${order.fechaDevolucionAcordada?.slice(0, 10)}`}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Evento / Grupo</span>
                   <strong className="text-[var(--paper-ink)]">
-                    {order.grupoEvento || 'Alquiler Individual'}
+                    {order.grupoEvento || (isSaleOrder ? 'Compra Directa' : 'Alquiler Individual')}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[9px] font-mono uppercase text-[var(--paper-muted)] block">Protección / Pack</span>
                   <strong className="text-[var(--paper-ink)]">
-                    {order.tieneSeguroDanos ? 'Seguro Daños Activo' : 'Garantía Estándar'}
+                    {isSaleOrder
+                      ? 'Garantía: No aplica'
+                      : order.tieneSeguroDanos
+                      ? 'Seguro Daños Activo'
+                      : 'Garantía Estándar'}
                   </strong>
                 </div>
                 <div>
@@ -243,7 +272,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               {/* Tabla Detallada de Prendas */}
               <div className="mb-8">
                 <h4 className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[11px] mb-3">
-                  3. Prendas de Gala Alquiladas
+                  {isSaleOrder ? '3. Prendas Adquiridas en Compraventa' : '3. Prendas de Gala Incluidas'}
                 </h4>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-xs text-left border-collapse border border-[var(--paper-border)]">
@@ -252,25 +281,32 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                         <th className="py-2.5 px-3">Código</th>
                         <th className="py-2.5 px-3">Nombre de la Prenda</th>
                         <th className="py-2.5 px-3">Modalidad</th>
-                        <th className="py-2.5 px-3 text-right">Alquiler</th>
+                        <th className="py-2.5 px-3 text-right">{isSaleOrder ? 'Precio Venta' : 'Importe'}</th>
                         <th className="py-2.5 px-3 text-right">Garantía</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--paper-border)]">
-                      {(order.items || []).map((item, idx) => (
+                      {(order.items || []).map((item, idx) => {
+                        const isItemSale = item.tipoItem === 'VENTA';
+                        return (
                         <tr key={idx}>
                           <td className="py-3 px-3 font-mono font-bold text-[var(--paper-ink)]">{item.garmentSku}</td>
                           <td className="py-3 px-3">
                             <span className="font-semibold text-[var(--paper-ink)] block">{item.garmentName}</span>
-                            <span className="text-[11px] text-[var(--paper-muted)]">Ajuste temporal de bastas y lavado a vapor incluidos</span>
+                            <span className="text-[11px] text-[var(--paper-muted)]">
+                              {isItemSale
+                                ? 'Propiedad definitiva — entrega con revisión de calidad y vaporizado'
+                                : 'Ajuste temporal de bastas y lavado a vapor incluidos'}
+                            </span>
                           </td>
-                          <td className="py-3 px-3 font-mono text-[11px]">{item.tipoItem}</td>
+                          <td className="py-3 px-3 font-mono text-[11px]">{isItemSale ? 'VENTA' : 'ALQUILER'}</td>
                           <td className="py-3 px-3 text-right font-mono font-semibold">S/. {item.precioAplicado.toFixed(2)}</td>
                           <td className="py-3 px-3 text-right font-mono font-bold">
-                            S/. {item.garantiaAplicada.toFixed(2)}
+                            S/. {(isItemSale ? 0 : item.garantiaAplicada).toFixed(2)}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -280,7 +316,7 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
               <div className="flex justify-end mb-8">
                 <div className="w-80 bg-[var(--paper-surface)] border border-[var(--paper-border)] p-4 text-xs space-y-2">
                   <div className="flex justify-between text-[var(--paper-ink)]">
-                    <span>Subtotal Alquiler:</span>
+                    <span>{isSaleOrder ? 'Subtotal Compraventa:' : isMixedOrder ? 'Subtotal Alquiler + Venta:' : 'Subtotal Alquiler:'}</span>
                     <span className="font-mono font-semibold">S/. {order.subtotal.toFixed(2)}</span>
                   </div>
                   {(order.descuentoPack || 0) > 0 && (
@@ -289,16 +325,18 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                       <span className="font-mono font-semibold">- S/. {(order.descuentoPack || 0).toFixed(2)}</span>
                     </div>
                   )}
-                  {(order.seguroDanos || 0) > 0 && (
+                  {!isSaleOrder && (order.seguroDanos || 0) > 0 && (
                     <div className="flex justify-between text-[var(--paper-ink)]">
                       <span>Seguro Daños Menores:</span>
                       <span className="font-mono font-semibold">+ S/. {(order.seguroDanos || 0).toFixed(2)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-[var(--paper-ink)] font-semibold border-t border-[var(--paper-border)] pt-2">
-                    <span>Garantía Reembolsable:</span>
-                    <span className="font-mono">S/. {order.montoGarantiaTotal.toFixed(2)}</span>
-                  </div>
+                  {!isSaleOrder && (
+                    <div className="flex justify-between text-[var(--paper-ink)] font-semibold border-t border-[var(--paper-border)] pt-2">
+                      <span>Garantía Reembolsable:</span>
+                      <span className="font-mono">S/. {order.montoGarantiaTotal.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-[var(--paper-ink)] font-bold text-sm border-t-2 border-[var(--paper-ink)] pt-2">
                     <span>Total Contrato:</span>
                     <span className="font-mono">S/. {order.montoTotal.toFixed(2)}</span>
@@ -312,29 +350,53 @@ export const ContractPdfModal: React.FC<ContractPdfModalProps> = ({
                     </div>
                   )}
                   <p className="text-[10px] text-[var(--paper-muted)] italic text-right mt-1">
-                    * La garantía se devolverá completa luego de revisar el estado de la prenda al regresarla.
+                    {isSaleOrder
+                      ? '* Operación de compraventa definitiva sin depósito ni devolución posterior.'
+                      : '* La garantía aplica únicamente sobre las prendas en alquiler y se liquida al retorno.'}
                   </p>
                 </div>
               </div>
 
-              {/* Cláusulas Legales del Arrendamiento */}
-              <div className="border border-[var(--paper-border)] p-4 bg-[var(--paper-surface)] text-[10px] text-[var(--paper-muted)] mb-10 space-y-1.5 leading-relaxed">
-                <p className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px]">
-                  Términos y Condiciones del Alquiler:
-                </p>
-                <p>
-                  <strong>1. Devolución y Horario:</strong> Las piezas deben ser restituidas en la sede emisora a más tardar el <strong>{order.fechaDevolucionAcordada || 'la fecha acordada'}</strong> antes de las 19:00 hrs.
-                </p>
-                <p>
-                  <strong>2. Compensación por Mora:</strong> Todo retraso en la devolución devengará una compensación automática de <strong>S/. 50.00 por día calendario</strong>, descontada directamente del depósito en garantía (RF-08).
-                </p>
-                <p>
-                  <strong>3. Revisión de Prendas y Reparación:</strong> Al devolver la prenda, el personal revisará telas, forros y pedrería. En caso de manchas difíciles o daños se aplicará el tarifario de reparación o lavado especial (RF-13).
-                </p>
-                <p>
-                  <strong>4. Lavado y Cuidado Especializado:</strong> El cliente no debe lavar la prenda por su cuenta. Toda prenda pasa por lavado y vaporizado profesional durante 24 a 48 horas (RF-05).
-                </p>
-              </div>
+              {/* Cláusulas Legales */}
+              {isSaleOrder ? (
+                <div className="border border-[var(--paper-border)] p-4 bg-[var(--paper-surface)] text-[10px] text-[var(--paper-muted)] mb-10 space-y-1.5 leading-relaxed">
+                  <p className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px]">
+                    Términos y Condiciones de la Compraventa:
+                  </p>
+                  <p>
+                    <strong>1. Transferencia de Propiedad:</strong> Con la emisión y cancelación del presente comprobante, I.G.A.V. Gala S.A.C. transfiere de manera definitiva la propiedad de las prendas detalladas al comprador.
+                  </p>
+                  <p>
+                    <strong>2. Conformidad a la Entrega:</strong> El cliente verifica telas, costuras, cierres, pedrería y tallaje en tienda o al momento de la recepción, declarando su entera conformidad sin depósito de garantía.
+                  </p>
+                  <p>
+                    <strong>3. Ajustes y Entalle a Medida:</strong> Los entalles definitivos o modificaciones solicitadas por el cliente quedan registrados en sastrería y no admiten reversión una vez intervenida la prenda.
+                  </p>
+                  <p>
+                    <strong>4. Política de Cambios:</strong> Cambios únicamente por talla o defecto de fábrica dentro de los primeros 7 días con etiqueta intacta y sin señales de uso.
+                  </p>
+                </div>
+              ) : (
+                <div className="border border-[var(--paper-border)] p-4 bg-[var(--paper-surface)] text-[10px] text-[var(--paper-muted)] mb-10 space-y-1.5 leading-relaxed">
+                  <p className="font-mono font-bold text-[var(--paper-ink)] uppercase tracking-wider text-[10px]">
+                    {isMixedOrder
+                      ? 'Términos y Condiciones (Alquiler y Venta Mixta):'
+                      : 'Términos y Condiciones del Alquiler:'}
+                  </p>
+                  <p>
+                    <strong>1. Devolución y Horario:</strong> Las piezas en alquiler deben ser restituidas en la sede emisora a más tardar el <strong>{order.fechaDevolucionAcordada || 'la fecha acordada'}</strong> antes de las 19:00 hrs.{isMixedOrder ? ' Las prendas marcadas como VENTA pasan a propiedad definitiva del cliente.' : ''}
+                  </p>
+                  <p>
+                    <strong>2. Compensación por Mora:</strong> Todo retraso en la devolución de piezas alquiladas devengará una compensación automática de <strong>S/. 50.00 por día calendario</strong>, descontada del depósito en garantía (RF-08).
+                  </p>
+                  <p>
+                    <strong>3. Revisión de Prendas y Reparación:</strong> Al devolver la prenda en alquiler, el personal revisará telas, forros y pedrería. En caso de manchas difíciles o daños se aplicará el tarifario de reparación o lavado especial (RF-13).
+                  </p>
+                  <p>
+                    <strong>4. Lavado y Cuidado Especializado:</strong> El cliente no debe lavar las prendas alquiladas por su cuenta. Toda prenda devuelta pasa por lavado y vaporizado profesional durante 24 a 48 horas (RF-05).
+                  </p>
+                </div>
+              )}
 
               {/* Evidencia Fotográfica si existe */}
               {order.evidenciaFotos && order.evidenciaFotos.length > 0 && (

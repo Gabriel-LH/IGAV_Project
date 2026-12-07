@@ -22,7 +22,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Garment, GarmentRecommendation, Customer, Order, OrderItem } from '../lib/types';
+import { Garment, GarmentRecommendation, Customer, Order, OrderItem, CartItemMode } from '../lib/types';
 import { lookupDocumentApi, fetchGarmentRecommendationsApi } from '../lib/api';
 import { getLookRecommendations, classifyGarmentArchetype, isComplementGarment } from '../lib/recommendations';
 import { GarmentImage } from './ui/GarmentImage';
@@ -40,6 +40,8 @@ interface RentalCartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cart: Garment[];
+  cartModes: Record<number, CartItemMode>;
+  onToggleItemMode: (garmentId: number, mode: CartItemMode) => void;
   allGarments: Garment[];
   storeId?: number;
   onAddToCart: (garment: Garment) => void;
@@ -55,6 +57,8 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   isOpen,
   onClose,
   cart,
+  cartModes,
+  onToggleItemMode,
   allGarments,
   storeId,
   onAddToCart,
@@ -194,22 +198,47 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   const [paymentPlan, setPaymentPlan] = useState<'FULL' | 'ADVANCE'>('FULL');
   const [customAdvance, setCustomAdvance] = useState<number | null>(null);
 
+  const getItemMode = (item: Garment): CartItemMode =>
+    cartModes[item.id] === 'VENTA' && typeof item.precioVenta === 'number' && item.precioVenta > 0
+      ? 'VENTA'
+      : 'ALQUILAR';
+
+  const getItemSalePrice = (item: Garment): number =>
+    typeof item.precioVenta === 'number' && item.precioVenta > 0
+      ? item.precioVenta
+      : item.precioAlquiler * 3;
+
+  const hasRentalItems = cart.some((g) => getItemMode(g) === 'ALQUILAR');
+  const hasSaleItems = cart.some((g) => getItemMode(g) === 'VENTA');
+  const orderType: Order['tipo'] =
+    hasSaleItems && !hasRentalItems ? 'VENTA' : hasSaleItems && hasRentalItems ? 'MIXTO' : 'ALQUILAR';
+  const isPureSale = orderType === 'VENTA';
+
   const hasPrimaryOutfit = cart.some((g) => {
     const t = classifyGarmentArchetype(g);
     return t === 'DRESS' || t === 'SUIT';
   });
   const complementSubtotal = cart
     .filter((g) => isComplementGarment(g))
-    .reduce((acc, g) => acc + g.precioAlquiler, 0);
+    .reduce((acc, g) => acc + (getItemMode(g) === 'VENTA' ? getItemSalePrice(g) : g.precioAlquiler), 0);
   const descuentoPack = hasPrimaryOutfit && complementSubtotal > 0
     ? Math.round(complementSubtotal * 0.1 * 100) / 100
     : 0;
-  const seguroDanosFee = includeDamageWaiver ? 15 : 0;
+  const seguroDanosFee = hasRentalItems && includeDamageWaiver ? 15 : 0;
 
   // Summary totals
-  const subtotalAlquiler = cart.reduce((acc, item) => acc + item.precioAlquiler, 0);
-  const totalGarantia = cart.reduce((acc, item) => acc + item.depositoGarantia, 0);
-  const montoTotal = Math.max(0, subtotalAlquiler - descuentoPack) + seguroDanosFee + totalGarantia;
+  const subtotalAlquiler = cart
+    .filter((item) => getItemMode(item) === 'ALQUILAR')
+    .reduce((acc, item) => acc + item.precioAlquiler, 0);
+  const subtotalVenta = cart
+    .filter((item) => getItemMode(item) === 'VENTA')
+    .reduce((acc, item) => acc + getItemSalePrice(item), 0);
+  const subtotalTotal = subtotalAlquiler + subtotalVenta;
+  const totalGarantia = cart.reduce(
+    (acc, item) => acc + (getItemMode(item) === 'VENTA' ? 0 : item.depositoGarantia),
+    0
+  );
+  const montoTotal = Math.max(0, subtotalTotal - descuentoPack) + seguroDanosFee + totalGarantia;
   const effectiveAdvance = paymentPlan === 'FULL'
     ? montoTotal
     : Math.min(montoTotal, Math.max(0, customAdvance ?? Math.round(montoTotal * 0.5)));
@@ -224,7 +253,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
   };
 
   const isInvalidDates = Boolean(
-    fechaEntrega && fechaDevolucion && new Date(fechaDevolucion).getTime() <= new Date(fechaEntrega).getTime()
+    !isPureSale && fechaEntrega && fechaDevolucion && new Date(fechaDevolucion).getTime() <= new Date(fechaEntrega).getTime()
   );
 
   const handleCompleteOrder = async (e: React.FormEvent) => {
@@ -296,17 +325,20 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
       };
     }
 
-    const orderItems: OrderItem[] = cart.map(g => ({
-      garmentId: g.id,
-      garmentName: g.nombre,
-      garmentSku: g.codigoUnico,
-      tipoItem: 'ALQUILAR',
-      precioAplicado: g.precioAlquiler,
-      garantiaAplicada: g.depositoGarantia
-    }));
+    const orderItems: OrderItem[] = cart.map((g) => {
+      const mode = getItemMode(g);
+      return {
+        garmentId: g.id,
+        garmentName: g.nombre,
+        garmentSku: g.codigoUnico,
+        tipoItem: mode,
+        precioAplicado: mode === 'VENTA' ? getItemSalePrice(g) : g.precioAlquiler,
+        garantiaAplicada: mode === 'VENTA' ? 0 : g.depositoGarantia
+      };
+    });
 
     const orderTs = new Date().getTime();
-    const contractCode = 'CTR-2026-' + String((orderTs % 9000) + 1000);
+    const contractCode = (isPureSale ? 'VTA-2026-' : 'CTR-2026-') + String((orderTs % 9000) + 1000);
 
     const newOrder: Order = {
       id: orderTs,
@@ -316,22 +348,22 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
       clienteNombreCompleto: customerObj.nombreCompleto || 'Cliente',
       clienteTelefono: customerObj.telefono,
       storeId: 1,
-      tipo: 'ALQUILAR',
+      tipo: orderType,
       fechaEntregaAcordada: fechaEntrega,
-      fechaDevolucionAcordada: fechaDevolucion,
-      subtotal: subtotalAlquiler,
+      fechaDevolucionAcordada: isPureSale ? addDaysToIso(fechaEntrega, 1) : fechaDevolucion,
+      subtotal: subtotalTotal,
       montoGarantiaTotal: totalGarantia,
       descuentoGarantia: 0,
       montoPenalizacion: 0,
       montoTotal: montoTotal,
       garantiaDevueltaNeta: totalGarantia,
-      estado: 'EN_ALQUILAR',
+      estado: isPureSale ? 'COMPLETADA' : 'EN_ALQUILAR',
       metodoPago: paymentMethod,
       grupoEvento: grupoEvento.trim() || undefined,
       fechaEvento: fechaEvento || undefined,
       descuentoPack,
       seguroDanos: seguroDanosFee,
-      tieneSeguroDanos: includeDamageWaiver,
+      tieneSeguroDanos: hasRentalItems && includeDamageWaiver,
       montoAdelanto: effectiveAdvance,
       saldoPendiente,
       items: orderItems
@@ -409,14 +441,14 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-[9px] font-mono uppercase tracking-[0.22em] text-[var(--accent-gold-text)]">
-                      Alquiler Rápido
+                      {isPureSale ? 'Venta Directa' : orderType === 'MIXTO' ? 'Alquiler y Venta' : 'Alquiler Rápido'}
                     </span>
                     <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-[var(--accent-gold-light)] text-[var(--accent-gold-text)] border border-[var(--accent-gold)]/40">
                       {cart.length} {cart.length === 1 ? 'prenda' : 'prendas'}
                     </span>
                   </div>
                   <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] leading-tight mt-0.5">
-                    Carrito de Alquiler
+                    {isPureSale ? 'Carrito de Compra' : orderType === 'MIXTO' ? 'Carrito Mixto' : 'Carrito de Alquiler'}
                   </h3>
                 </div>
               </div>
@@ -464,7 +496,11 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                    {cart.map((item) => (
+                    {cart.map((item) => {
+                      const mode = getItemMode(item);
+                      const hasSaleOption = typeof item.precioVenta === 'number' && item.precioVenta > 0;
+                      const salePrice = getItemSalePrice(item);
+                      return (
                       <div
                         key={item.id}
                         className="p-3 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] flex items-center gap-3.5 transition-colors"
@@ -477,24 +513,66 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                           />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] bg-[var(--accent-gold-light)] border border-[var(--accent-gold)]/30 px-1.5 py-0.5">
-                              {item.codigoUnico}
-                            </span>
-                            <span className="text-[10px] font-mono text-[var(--text-secondary)]">
-                              Talla {formatSize(item.talla)}
-                            </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--accent-gold-text)] bg-[var(--accent-gold-light)] border border-[var(--accent-gold)]/30 px-1.5 py-0.5 shrink-0">
+                                {item.codigoUnico}
+                              </span>
+                              <span className="text-[10px] font-mono text-[var(--text-secondary)] truncate">
+                                Talla {formatSize(item.talla)}
+                              </span>
+                            </div>
+
+                            {hasSaleOption && (
+                              <div className="inline-flex border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5 text-[9px] font-mono uppercase shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleItemMode(item.id, 'ALQUILAR')}
+                                  className={`px-1.5 py-0.5 ${
+                                    mode === 'ALQUILAR'
+                                      ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                                      : 'text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  Alquilar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleItemMode(item.id, 'VENTA')}
+                                  className={`px-1.5 py-0.5 ${
+                                    mode === 'VENTA'
+                                      ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold'
+                                      : 'text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  Comprar
+                                </button>
+                              </div>
+                            )}
                           </div>
                           <h5 className="font-serif-editorial text-sm font-medium truncate text-[var(--text-primary)] mt-1">
                             {item.nombre}
                           </h5>
-                          <div className="flex items-center gap-3 text-[11px] font-mono mt-1">
-                            <span className="text-[var(--accent-gold-text)] font-semibold">
-                              Alquiler: S/ {item.precioAlquiler.toFixed(2)}
-                            </span>
-                            <span className="text-[var(--accent-sage)] text-[10px]">
-                              Garantía: S/ {item.depositoGarantia.toFixed(2)}
-                            </span>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono mt-1">
+                            {mode === 'VENTA' ? (
+                              <>
+                                <span className="text-[var(--accent-gold-text)] font-semibold">
+                                  Compra: S/ {salePrice.toFixed(2)}
+                                </span>
+                                <span className="text-[var(--accent-sage)] text-[10px]">
+                                  Sin devolución (Garantía S/ 0.00)
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="text-[var(--accent-gold-text)] font-semibold">
+                                  Alquiler: S/ {item.precioAlquiler.toFixed(2)}
+                                </span>
+                                <span className="text-[var(--accent-sage)] text-[10px]">
+                                  Garantía: S/ {item.depositoGarantia.toFixed(2)}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -508,7 +586,8 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -727,7 +806,7 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
                 <h4 className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-secondary)] flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                  <span>3. Fecha del Evento y Alquiler</span>
+                  <span>{isPureSale ? '3. Entrega y Evento' : '3. Fecha del Evento y Alquiler'}</span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[var(--surface-elevated)] p-3 border border-[var(--border-subtle)]">
                   <div>
@@ -754,10 +833,10 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className={`grid grid-cols-1 ${isPureSale ? '' : 'sm:grid-cols-2'} gap-3 text-xs`}>
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                      Fecha de Entrega
+                      {isPureSale ? 'Fecha de Entrega / Retiro' : 'Fecha de Entrega'}
                     </label>
                     <input
                       type="date"
@@ -766,18 +845,26 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
-                      Fecha de Devolución
-                    </label>
-                    <input
-                      type="date"
-                      value={fechaDevolucion}
-                      onChange={(e) => setFechaDevolucion(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
-                    />
-                  </div>
+                  {!isPureSale && (
+                    <div>
+                      <label className="block text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                        Fecha de Devolución
+                      </label>
+                      <input
+                        type="date"
+                        value={fechaDevolucion}
+                        onChange={(e) => setFechaDevolucion(e.target.value)}
+                        className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] font-mono text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      />
+                    </div>
+                  )}
                 </div>
+
+                {isPureSale && (
+                  <p className="text-[11px] font-mono text-[var(--accent-sage)] bg-[var(--accent-sage-light)]/50 border border-[var(--accent-sage)]/30 px-3 py-2">
+                    Compra definitiva: la prenda pasa a propiedad del cliente sin fecha de devolución ni depósito de garantía.
+                  </p>
+                )}
 
                 {isInvalidDates && (
                   <div className="p-2.5 border border-[var(--accent-burgundy)]/50 bg-[var(--accent-burgundy-light)] text-[var(--accent-burgundy)] flex items-center gap-2 text-[11px] font-mono">
@@ -826,23 +913,25 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
 
               {/* Protection & Payment Schedule */}
               <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
-                <label className="flex items-start gap-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer text-xs">
-                  <input
-                    type="checkbox"
-                    checked={includeDamageWaiver}
-                    onChange={(e) => setIncludeDamageWaiver(e.target.checked)}
-                    className="mt-0.5 accent-[var(--accent-gold)]"
-                  />
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between font-mono font-semibold text-[var(--text-primary)]">
-                      <span>Seguro contra daños menores y manchas</span>
-                      <span className="text-[var(--accent-gold-text)]">+ S/ 15.00</span>
+                {hasRentalItems && (
+                  <label className="flex items-start gap-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      checked={includeDamageWaiver}
+                      onChange={(e) => setIncludeDamageWaiver(e.target.checked)}
+                      className="mt-0.5 accent-[var(--accent-gold)]"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between font-mono font-semibold text-[var(--text-primary)]">
+                        <span>Seguro contra daños menores y manchas</span>
+                        <span className="text-[var(--accent-gold-text)]">+ S/ 15.00</span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                        Cubre lavado especial de manchas leves o botones sueltos sin descuento en garantía.
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                      Cubre lavado especial de manchas leves o botones sueltos sin descuento en garantía.
-                    </p>
-                  </div>
-                </label>
+                  </label>
+                )}
 
                 <div className="grid grid-cols-2 p-0.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[10px] font-mono uppercase">
                   <button
@@ -897,10 +986,18 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
 
               {/* STEP 5: Financial Breakdown */}
               <div className="p-4 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2.5 text-xs">
-                <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
-                  <span>Subtotal de Alquiler ({cart.length} {cart.length === 1 ? 'prenda' : 'prendas'}):</span>
-                  <span className="font-semibold text-[var(--text-primary)]">S/ {subtotalAlquiler.toFixed(2)}</span>
-                </div>
+                {subtotalAlquiler > 0 && (
+                  <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
+                    <span>Subtotal de Alquiler:</span>
+                    <span className="font-semibold text-[var(--text-primary)]">S/ {subtotalAlquiler.toFixed(2)}</span>
+                  </div>
+                )}
+                {subtotalVenta > 0 && (
+                  <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
+                    <span>Subtotal de Compra:</span>
+                    <span className="font-semibold text-[var(--text-primary)]">S/ {subtotalVenta.toFixed(2)}</span>
+                  </div>
+                )}
                 {descuentoPack > 0 && (
                   <div className="flex justify-between text-[var(--accent-sage)] font-mono text-[11px] font-semibold">
                     <span>Descuento Pack «Completa el Look» (10%):</span>
@@ -913,13 +1010,15 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                     <span className="font-semibold text-[var(--text-primary)]">+ S/ {seguroDanosFee.toFixed(2)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
-                  <span className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
-                    <span>Garantía Reembolsable:</span>
-                  </span>
-                  <span className="font-semibold text-[var(--accent-sage)]">S/ {totalGarantia.toFixed(2)}</span>
-                </div>
+                {!isPureSale && (
+                  <div className="flex justify-between text-[var(--text-secondary)] font-mono text-[11px]">
+                    <span className="flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-sage)]" />
+                      <span>Garantía Reembolsable:</span>
+                    </span>
+                    <span className="font-semibold text-[var(--accent-sage)]">S/ {totalGarantia.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="pt-2.5 border-t border-[var(--border-subtle)] flex justify-between items-baseline">
                   <span className="font-serif-editorial text-base font-medium text-[var(--text-primary)]">
                     {paymentPlan === 'ADVANCE' ? 'Adelanto a Pagar Hoy:' : 'Total a Pagar:'}
@@ -942,7 +1041,13 @@ export const RentalCartDrawer: React.FC<RentalCartDrawerProps> = ({
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Confirmar Alquiler y Emitir Contrato</span>
+                  <span>
+                    {isPureSale
+                      ? 'Confirmar Compra y Emitir Comprobante'
+                      : orderType === 'MIXTO'
+                      ? 'Confirmar Alquiler y Compra'
+                      : 'Confirmar Alquiler y Emitir Contrato'}
+                  </span>
                   <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
                 </button>
               </div>

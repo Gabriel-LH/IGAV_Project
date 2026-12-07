@@ -15,8 +15,10 @@ import com.igav.igav_project.Model.Entity.Catalog.Category.Category;
 import com.igav.igav_project.Model.Entity.Catalog.Product.Product;
 import com.igav.igav_project.Model.Entity.Catalog.Product.ProductVariant.ProductVariant;
 import com.igav.igav_project.Model.Entity.Client.Client;
+import com.igav.igav_project.Model.Entity.Commerce.Operation.OperationType;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.Rental;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalItem;
+import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalItemStatus;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.RentalStatus;
 import com.igav.igav_project.Model.Entity.Commerce.Rental.ReturnCondition;
 import com.igav.igav_project.Model.Entity.Inventory.InventoryItem.InventoryCondition;
@@ -30,7 +32,9 @@ import com.igav.igav_project.Model.Entity.User.User;
 import com.igav.igav_project.Model.Shared.ValueObjects.Address;
 import com.igav.igav_project.Model.Shared.ValueObjects.AuditMetadata;
 import com.igav.igav_project.Model.Shared.ValueObjects.Email;
+import com.igav.igav_project.Model.Shared.ValueObjects.Moneda;
 import com.igav.igav_project.Model.Shared.ValueObjects.Telefono;
+import com.igav.igav_project.Model.Shared.ValueObjects.TipoMoneda;
 import com.igav.igav_project.Repository.BranchRepository;
 import com.igav.igav_project.Repository.CategoryRepository;
 import com.igav.igav_project.Repository.ClientRepository;
@@ -468,18 +472,43 @@ public class FrontendApiCompatibilityController {
         }
 
         List<RentalItemRequestDTO> rentalItems = new ArrayList<>();
+        List<String> itemModes = new ArrayList<>();
+        boolean hasSale = false;
+        boolean hasRental = false;
         BigDecimal totalGarantia = BigDecimal.ZERO;
         for (Map<String, Object> rawItem : rawItems) {
             Long garmentId = asLong(rawItem.get("garmentId"));
+            String rawItemType = firstNonBlank(asString(rawItem.get("tipoItem")), "ALQUILAR").toUpperCase(Locale.ROOT);
+            boolean isSaleItem = "VENTA".equals(rawItemType);
+            String normalizedItemMode = isSaleItem ? "VENTA" : "ALQUILAR";
+            itemModes.add(normalizedItemMode);
+            if (isSaleItem) {
+                hasSale = true;
+            } else {
+                hasRental = true;
+            }
+
             BigDecimal precio = asBigDecimal(rawItem.get("precioAplicado"), null);
-            BigDecimal garantia = asBigDecimal(rawItem.get("garantiaAplicada"), BigDecimal.ZERO);
+            if (isSaleItem && (precio == null || precio.signum() <= 0) && garmentId != null) {
+                InventoryItem inv = inventoryRepository.findById(garmentId).orElse(null);
+                if (inv != null && inv.getProductVariant() != null) {
+                    BigDecimal sellPrice = inv.getProductVariant().getPriceSell();
+                    if (sellPrice != null && sellPrice.signum() > 0) {
+                        precio = sellPrice;
+                    } else if (inv.getProductVariant().getPriceRent() != null) {
+                        precio = inv.getProductVariant().getPriceRent().multiply(new BigDecimal("3"));
+                    }
+                }
+            }
+            BigDecimal garantia = isSaleItem ? BigDecimal.ZERO : asBigDecimal(rawItem.get("garantiaAplicada"), BigDecimal.ZERO);
             rentalItems.add(new RentalItemRequestDTO(garmentId, null, precio, null));
             totalGarantia = totalGarantia.add(garantia.max(BigDecimal.ZERO));
         }
 
-        if (totalGarantia.signum() <= 0) {
-            totalGarantia = new BigDecimal("100.00");
-        }
+        String resolvedOrderMode = (hasSale && !hasRental) ? "VENTA" : (hasSale ? "MIXTO" : "ALQUILAR");
+        BigDecimal initialGuaranteeAmount = hasRental
+                ? (totalGarantia.signum() > 0 ? totalGarantia : new BigDecimal("100.00"))
+                : new BigDecimal("1.00");
 
         CreateRentalRequestDTO createRequest = new CreateRentalRequestDTO(
                 null,
@@ -492,12 +521,40 @@ public class FrontendApiCompatibilityController {
                 asString(body.get("observaciones")),
                 firstNonBlank(asString(body.get("createdBy")), "SYSTEM"),
                 rentalItems,
-                List.of(new GuaranteeRequestDTO("Dinero", totalGarantia.toPlainString(), "Garantia de alquiler"))
+                List.of(new GuaranteeRequestDTO("Dinero", initialGuaranteeAmount.toPlainString(),
+                        hasRental ? "Garantia de alquiler" : "Registro temporal de venta"))
         );
 
         RentalResponseDTO createdDto = rentalService.createRental(createRequest);
         Rental persisted = rentalRepository.findById(createdDto.id())
                 .orElseThrow(() -> new ResourceNotFoundException("Alquiler recién creado no encontrado: " + createdDto.id()));
+
+        persisted.setOrderMode(resolvedOrderMode);
+        List<RentalItem> persistedItems = persisted.getRentalItems();
+        for (int i = 0; i < persistedItems.size(); i++) {
+            RentalItem ri = persistedItems.get(i);
+            String mode = i < itemModes.size() ? itemModes.get(i) : "ALQUILAR";
+            ri.setItemMode(mode);
+            if ("VENTA".equals(mode)) {
+                ri.setStatus(RentalItemStatus.Devuelto);
+                InventoryItem inv = ri.getInventoryItem();
+                if (inv != null) {
+                    inv.setInventoryStatus(InventoryStatus.Vendido);
+                    inv.setAvailableAt(null);
+                    inventoryRepository.save(inv);
+                }
+            }
+        }
+
+        if ("VENTA".equals(resolvedOrderMode)) {
+            persisted.getGuarantees().clear();
+            persisted.setDamageWaiverFee(BigDecimal.ZERO);
+            persisted.setStatus(RentalStatus.DEVUELTO);
+            persisted.setActualReturnDate(LocalDateTime.now());
+            if (persisted.getOperation() != null) {
+                persisted.getOperation().setOperationType(OperationType.VENTA);
+            }
+        }
 
         String eventGroup = asString(body.get("grupoEvento"));
         if (eventGroup != null && !eventGroup.isBlank()) {
@@ -511,7 +568,9 @@ public class FrontendApiCompatibilityController {
         if (bundleDiscount != null && bundleDiscount.signum() > 0) {
             persisted.setBundleDiscount(bundleDiscount);
         }
-        BigDecimal damageWaiver = asBigDecimal(body.get("seguroDanos"), null);
+        BigDecimal damageWaiver = "VENTA".equals(resolvedOrderMode)
+                ? BigDecimal.ZERO
+                : asBigDecimal(body.get("seguroDanos"), null);
         if (damageWaiver != null && damageWaiver.signum() > 0) {
             persisted.setDamageWaiverFee(damageWaiver);
         }
@@ -524,15 +583,99 @@ public class FrontendApiCompatibilityController {
             persisted.setCustomerSignatureDataUrl(signatureDataUrl);
         }
         persisted = rentalRepository.save(persisted);
+        RentalResponseDTO refreshedDto = rentalResponseMapper.toResponse(persisted);
 
         if (whatsAppGatewayService != null) {
             try {
-                whatsAppGatewayService.sendOrderReceiptAsync(persisted, createdDto);
+                whatsAppGatewayService.sendOrderReceiptAsync(persisted, refreshedDto);
             } catch (Exception ignored) {
-                // No interrumpir el registro del alquiler si WhatsApp falla
+                // No interrumpir el registro de la orden si WhatsApp falla
             }
         }
-        return new ResponseEntity<>(toFrontendOrder(persisted, createdDto), HttpStatus.CREATED);
+        return new ResponseEntity<>(toFrontendOrder(persisted, refreshedDto), HttpStatus.CREATED);
+    }
+
+    @PostMapping("/orders/{id}/convert-to-sale")
+    @Transactional
+    @Operation(summary = "Convertir alquiler en compra", description = "Convierte una orden de alquiler activo en compraventa definitiva descontando lo ya pagado")
+    public ResponseEntity<Map<String, Object>> convertOrderToSale(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        Rental rental = rentalRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada con ID: " + id));
+        if (rental.getStatus() == RentalStatus.ANULADO) {
+            throw new IllegalArgumentException("No se puede convertir a compra una orden cancelada.");
+        }
+        if ("VENTA".equalsIgnoreCase(rental.getOrderMode())) {
+            throw new IllegalArgumentException("Esta orden ya fue registrada como compra definitiva.");
+        }
+
+        RentalResponseDTO beforeDto = rentalResponseMapper.toResponse(rental);
+        BigDecimal prevSubtotal = beforeDto.subtotal() != null ? beforeDto.subtotal() : BigDecimal.ZERO;
+        BigDecimal prevGarantia = beforeDto.garantiaTotal() != null ? beforeDto.garantiaTotal() : BigDecimal.ZERO;
+        BigDecimal prevBundleDiscount = rental.getBundleDiscount() != null ? rental.getBundleDiscount() : BigDecimal.ZERO;
+        BigDecimal prevDamageWaiver = rental.getDamageWaiverFee() != null ? rental.getDamageWaiverFee() : BigDecimal.ZERO;
+        BigDecimal prevNetPayable = prevSubtotal.subtract(prevBundleDiscount).max(BigDecimal.ZERO)
+                .add(prevDamageWaiver)
+                .add(prevGarantia);
+        BigDecimal yaPagadoPrevio = rental.getAdvancePaid() != null ? rental.getAdvancePaid() : prevNetPayable;
+
+        BigDecimal newSubtotal = BigDecimal.ZERO;
+        for (RentalItem ri : rental.getRentalItems()) {
+            InventoryItem inv = ri.getInventoryItem();
+            ProductVariant variant = inv != null ? inv.getProductVariant() : ri.getProductVariant();
+            BigDecimal currentPrice = ri.getPriceAtMoment() != null ? ri.getPriceAtMoment() : BigDecimal.ZERO;
+            BigDecimal salePrice;
+            if ("VENTA".equalsIgnoreCase(ri.getItemMode())) {
+                salePrice = currentPrice;
+            } else {
+                BigDecimal variantSell = (variant != null && variant.getPriceSell() != null && variant.getPriceSell().signum() > 0)
+                        ? variant.getPriceSell()
+                        : null;
+                salePrice = variantSell != null ? variantSell : currentPrice.multiply(new BigDecimal("3"));
+            }
+            ri.setItemMode("VENTA");
+            ri.setPriceAtMoment(salePrice);
+            ri.setListPrice(salePrice);
+            ri.setStatus(RentalItemStatus.Devuelto);
+            if (inv != null) {
+                inv.setInventoryStatus(InventoryStatus.Vendido);
+                inv.setAvailableAt(null);
+                inventoryRepository.save(inv);
+            }
+            newSubtotal = newSubtotal.add(salePrice);
+        }
+
+        TipoMoneda currency = rental.getSubTotal() != null && rental.getSubTotal().tipoMoneda() != null
+                ? rental.getSubTotal().tipoMoneda()
+                : TipoMoneda.PEN;
+        rental.setSubTotal(new Moneda(newSubtotal, currency));
+        rental.getGuarantees().clear();
+        rental.setDamageWaiverFee(BigDecimal.ZERO);
+        rental.setOrderMode("VENTA");
+        rental.setStatus(RentalStatus.DEVUELTO);
+        rental.setActualReturnDate(LocalDateTime.now());
+        if (rental.getOperation() != null) {
+            rental.getOperation().setOperationType(OperationType.VENTA);
+        }
+
+        BigDecimal netSaleTotal = newSubtotal.subtract(prevBundleDiscount).max(BigDecimal.ZERO);
+        BigDecimal diferenciaAPagar = netSaleTotal.subtract(yaPagadoPrevio).max(BigDecimal.ZERO);
+        boolean liquidarDiferencia = body == null || !Boolean.FALSE.equals(body.get("liquidarDiferencia"));
+        rental.setAdvancePaid(liquidarDiferencia ? netSaleTotal : yaPagadoPrevio.min(netSaleTotal));
+
+        Rental saved = rentalRepository.save(rental);
+        RentalResponseDTO afterDto = rentalResponseMapper.toResponse(saved);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("success", true);
+        response.put("message", "Orden convertida a compraventa definitiva correctamente.");
+        response.put("precioVentaTotal", netSaleTotal);
+        response.put("yaPagadoPrevio", yaPagadoPrevio);
+        response.put("diferenciaAPagar", diferenciaAPagar);
+        response.put("order", toFrontendOrder(saved, afterDto));
+        return ResponseEntity.ok(response);
     }
 
     @PatchMapping("/orders/{id}/signature")
@@ -598,6 +741,9 @@ public class FrontendApiCompatibilityController {
         }
         Rental rental = rentalRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Orden no encontrada con ID: " + orderId));
+        if ("VENTA".equalsIgnoreCase(rental.getOrderMode())) {
+            throw new IllegalArgumentException("Esta orden corresponde a una compra definitiva y no requiere devolución.");
+        }
 
         List<Map<String, Object>> incidencias = asListOfMaps(body.get("incidencias"));
         Map<Long, Map<String, Object>> byGarment = new HashMap<>();
@@ -609,8 +755,16 @@ public class FrontendApiCompatibilityController {
         }
 
         List<RentalReturnItemRequestDTO> returnItems = new ArrayList<>();
+        List<InventoryItem> soldItemsToRestore = new ArrayList<>();
         for (RentalItem rentalItem : rental.getRentalItems()) {
-            Long inventoryItemId = rentalItem.getInventoryItem().getId();
+            InventoryItem inv = rentalItem.getInventoryItem();
+            Long inventoryItemId = inv.getId();
+            if ("VENTA".equalsIgnoreCase(rentalItem.getItemMode())) {
+                soldItemsToRestore.add(inv);
+                returnItems.add(new RentalReturnItemRequestDTO(
+                        inventoryItemId, ReturnCondition.LIMPIA, BigDecimal.ZERO, "Prenda adquirida en venta definitiva"));
+                continue;
+            }
             Map<String, Object> inc = byGarment.get(inventoryItemId);
             if (inc != null) {
                 String tipo = firstNonBlank(asString(inc.get("tipoIncidencia")), "MANCHA");
@@ -630,6 +784,11 @@ public class FrontendApiCompatibilityController {
         String inspectedBy = firstNonBlank(asString(body.get("updatedBy")), "SYSTEM");
         RentalResponseDTO updated = rentalReturnService.processReturn(
                 orderId, new RentalReturnRequestDTO(returnItems, inspectedBy));
+        for (InventoryItem soldInv : soldItemsToRestore) {
+            soldInv.setInventoryStatus(InventoryStatus.Vendido);
+            soldInv.setAvailableAt(null);
+            inventoryRepository.save(soldInv);
+        }
         Rental persisted = rentalRepository.findById(orderId).orElse(rental);
 
         List<String> validPhotos = extractValidPhotos(body.get("evidenciaFotos"));
@@ -802,24 +961,40 @@ public class FrontendApiCompatibilityController {
 
         List<Map<String, Object>> orderItems = new ArrayList<>();
         List<RentalItemResponseDTO> dtoItems = dto.items() != null ? dto.items() : List.of();
+        boolean hasSaleItem = false;
+        boolean hasRentalItem = false;
         for (int i = 0; i < dtoItems.size(); i++) {
             RentalItemResponseDTO itemDto = dtoItems.get(i);
-            BigDecimal itemPrice = i < rental.getRentalItems().size()
-                    && rental.getRentalItems().get(i).getPriceAtMoment() != null
-                    ? rental.getRentalItems().get(i).getPriceAtMoment()
+            RentalItem rentalItem = i < rental.getRentalItems().size() ? rental.getRentalItems().get(i) : null;
+            BigDecimal itemPrice = rentalItem != null && rentalItem.getPriceAtMoment() != null
+                    ? rentalItem.getPriceAtMoment()
                     : BigDecimal.ZERO;
+            String itemMode = rentalItem != null && rentalItem.getItemMode() != null
+                    ? rentalItem.getItemMode().toUpperCase(Locale.ROOT)
+                    : "ALQUILAR";
+            if ("VENTA".equals(itemMode)) {
+                hasSaleItem = true;
+            } else {
+                hasRentalItem = true;
+            }
             Map<String, Object> itemMap = new LinkedHashMap<>();
             itemMap.put("garmentId", itemDto.inventoryItemId());
             itemMap.put("garmentName", itemDto.productName());
             itemMap.put("garmentSku", itemDto.serialCode());
-            itemMap.put("tipoItem", "ALQUILAR");
+            itemMap.put("tipoItem", itemMode);
             itemMap.put("precioAplicado", itemPrice);
-            itemMap.put("garantiaAplicada", itemDto.garantiaAplicada());
+            itemMap.put("garantiaAplicada", "VENTA".equals(itemMode) ? BigDecimal.ZERO : itemDto.garantiaAplicada());
             orderItems.add(itemMap);
         }
 
+        String orderMode = rental.getOrderMode() != null && !rental.getOrderMode().isBlank()
+                ? rental.getOrderMode().toUpperCase(Locale.ROOT)
+                : ((hasSaleItem && !hasRentalItem) ? "VENTA" : (hasSaleItem ? "MIXTO" : "ALQUILAR"));
+
         BigDecimal baseSubtotal = dto.subtotal() != null ? dto.subtotal() : BigDecimal.ZERO;
-        BigDecimal garantiaTotal = dto.garantiaTotal() != null ? dto.garantiaTotal() : BigDecimal.ZERO;
+        BigDecimal garantiaTotal = "VENTA".equals(orderMode)
+                ? BigDecimal.ZERO
+                : (dto.garantiaTotal() != null ? dto.garantiaTotal() : BigDecimal.ZERO);
         BigDecimal bundleDiscount = rental.getBundleDiscount() != null ? rental.getBundleDiscount() : BigDecimal.ZERO;
         BigDecimal damageWaiver = rental.getDamageWaiverFee() != null ? rental.getDamageWaiverFee() : BigDecimal.ZERO;
         BigDecimal netPayable = baseSubtotal.subtract(bundleDiscount).max(BigDecimal.ZERO)
@@ -827,7 +1002,7 @@ public class FrontendApiCompatibilityController {
                 .add(garantiaTotal);
         BigDecimal advancePaid = rental.getAdvancePaid() != null ? rental.getAdvancePaid() : netPayable;
         BigDecimal pendingBalance = netPayable.subtract(advancePaid).max(BigDecimal.ZERO);
-        BigDecimal totalDisplay = (bundleDiscount.signum() > 0 || damageWaiver.signum() > 0)
+        BigDecimal totalDisplay = ("VENTA".equals(orderMode) || bundleDiscount.signum() > 0 || damageWaiver.signum() > 0)
                 ? netPayable
                 : dto.totalCargos();
 
@@ -839,7 +1014,7 @@ public class FrontendApiCompatibilityController {
         order.put("clienteNombreCompleto", dto.clienteNombreCompleto());
         order.put("clienteTelefono", phone);
         order.put("storeId", dto.branchId());
-        order.put("tipo", "ALQUILAR");
+        order.put("tipo", orderMode);
         order.put("fechaEntregaAcordada", dto.fechaSalida() != null ? dto.fechaSalida().toString() : LocalDateTime.now().toString());
         order.put("fechaDevolucionAcordada", dto.fechaDevolucionPrevista() != null ? dto.fechaDevolucionPrevista().toString() : LocalDateTime.now().plusDays(3).toString());
         order.put("subtotal", baseSubtotal);
@@ -872,7 +1047,8 @@ public class FrontendApiCompatibilityController {
             case Alquilado, AlquiladoPendienteEntrega, EnTransito -> "ALQUILADO";
             case EnLavanderia -> "EN_TINTORERIA";
             case EnMantenimiento -> "EN_REPARACION";
-            case Retirado, Vendido, VendidoPendienteEntrega -> "DADO_DE_BAJA";
+            case Vendido, VendidoPendienteEntrega -> "VENDIDO";
+            case Retirado -> "DADO_DE_BAJA";
         };
     }
 

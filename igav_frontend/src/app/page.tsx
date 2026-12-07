@@ -32,11 +32,11 @@ import {
   Garment, Customer, CustomerMeasurements, Order, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, 
   fetchDashboardCounts, fetchGarmentsByStore, fetchCustomers, fetchStores, fetchUsers, fetchOrders, fetchTailoringRecords,
   createUserApi, updateUserApi, resetUserPasswordApi, toggleUserStatusApi, createCustomerApi, saveCustomerMeasurementsApi,
-  createStoreApi, createOrderApi, registerOrderPaymentApi,
+  createStoreApi, createOrderApi, registerOrderPaymentApi, convertOrderToSaleApi,
   createGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
   createTailoringApi, updateTailoringStatusApi
 } from '@/lib/api';
-import { UserRole } from '@/lib/types';
+import { CartItemMode, UserRole } from '@/lib/types';
 import { formatSize } from '@/lib/formatters';
 import { getComplementCount } from '@/lib/recommendations';
 import { toast } from 'sonner';
@@ -98,6 +98,7 @@ export default function AppHome() {
   const [isOpenReturnModal, setIsOpenReturnModal] = useState<boolean>(false);
   const [selectedReturnOrderId, setSelectedReturnOrderId] = useState<number | undefined>(undefined);
   const [cart, setCart] = useState<Garment[]>([]);
+  const [cartModes, setCartModes] = useState<Record<number, CartItemMode>>({});
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState<boolean>(false);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState<boolean>(false);
@@ -525,14 +526,20 @@ export default function AppHome() {
     try {
       const saved = await createOrderApi({ ...newOrder, storeId: newOrder.storeId || activeStoreId });
       setOrders((prev) => [saved, ...prev]);
-      const garmentIds = (saved.items || newOrder.items || []).map(i => i.garmentId);
-      if (garmentIds.length > 0) {
+      const itemList = saved.items || newOrder.items || [];
+      const soldIds = new Set(itemList.filter((i) => i.tipoItem === 'VENTA').map((i) => i.garmentId));
+      const rentedIds = new Set(itemList.filter((i) => i.tipoItem !== 'VENTA').map((i) => i.garmentId));
+      if (soldIds.size > 0 || rentedIds.size > 0) {
         setGarments((prev) =>
-          prev.map((g) =>
-            garmentIds.includes(g.id)
-              ? { ...g, estado: 'ALQUILADO', usosAcumulados: g.usosAcumulados + 1 }
-              : g
-          )
+          prev.map((g) => {
+            if (soldIds.has(g.id)) {
+              return { ...g, estado: 'VENDIDO' };
+            }
+            if (rentedIds.has(g.id)) {
+              return { ...g, estado: 'ALQUILADO', usosAcumulados: g.usosAcumulados + 1 };
+            }
+            return g;
+          })
         );
       }
       if (saved.customerId || newOrder.customerId) {
@@ -545,7 +552,9 @@ export default function AppHome() {
           )
         );
       }
-      toast.success(`Reserva ${saved.codigoContrato} guardada correctamente.`);
+      const actionLabel =
+        saved.tipo === 'VENTA' ? 'Compra' : saved.tipo === 'MIXTO' ? 'Orden mixta' : 'Reserva';
+      toast.success(`${actionLabel} ${saved.codigoContrato} guardada correctamente.`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Error al registrar la reserva en el sistema.';
       toast.error(message);
@@ -574,7 +583,9 @@ export default function AppHome() {
       })
     );
     const orderObj = orders.find((o) => o.id === updatedOrderId);
-    const returnedGarmentIds = new Set((orderObj?.items || []).map((i) => i.garmentId));
+    const returnedGarmentIds = new Set(
+      (orderObj?.items || []).filter((i) => i.tipoItem !== 'VENTA').map((i) => i.garmentId)
+    );
     if (returnedGarmentIds.size > 0) {
       setGarments((prev) =>
         prev.map((g) =>
@@ -621,6 +632,26 @@ export default function AppHome() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo actualizar el pago.';
       toast.error(message);
+    }
+  };
+
+  const handleConvertOrderToSale = async (order: Order) => {
+    try {
+      const result = await convertOrderToSaleApi(order.id, true);
+      handleOrderUpdated(result.order);
+      const soldIds = new Set((result.order.items || order.items || []).map((i) => i.garmentId));
+      if (soldIds.size > 0) {
+        setGarments((prev) =>
+          prev.map((g) => (soldIds.has(g.id) ? { ...g, estado: 'VENDIDO' } : g))
+        );
+      }
+      toast.success(
+        `Orden ${result.order.codigoContrato} convertida a compra definitiva (Diferencia liquidada: S/ ${result.diferenciaAPagar.toFixed(2)}).`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo convertir el alquiler a compra.';
+      toast.error(message);
+      throw err;
     }
   };
 
@@ -678,27 +709,50 @@ export default function AppHome() {
   };
 
   
-  const handleAddToCart = (garment: Garment) => {
+  const handleAddToCart = (garment: Garment, mode: CartItemMode = 'ALQUILAR') => {
     if (garment.estado !== 'DISPONIBLE') {
       toast.warning(`La prenda "${garment.nombre}" no está disponible actualmente.`);
       return;
     }
     if (cart.some(g => g.id === garment.id)) {
+      if (mode === 'VENTA') {
+        setCartModes((prev) => ({ ...prev, [garment.id]: 'VENTA' }));
+        toast.info(`"${garment.nombre}" actualizada a Compra en tu carrito.`);
+        return;
+      }
       toast.info(`La prenda "${garment.nombre}" ya se encuentra en tu carrito.`);
       return;
     }
     const nextCartIds = [...cart.map(g => g.id), garment.id];
     const suggestionsCount = getComplementCount(garment, garments, nextCartIds);
     setCart(prev => [...prev, garment]);
-    toast.success(`"${garment.nombre}" agregada al carrito de alquileres.`, {
-      description: `Talla ${formatSize(garment.talla)} • Alquiler S/ ${garment.precioAlquiler.toFixed(2)}`,
-      action: suggestionsCount > 0
-        ? {
-            label: 'Ver complementos',
-            onClick: () => setIsCartOpen(true)
-          }
-        : undefined
-    });
+    setCartModes((prev) => ({ ...prev, [garment.id]: mode }));
+    toast.success(
+      mode === 'VENTA'
+        ? `"${garment.nombre}" agregada para Compra.`
+        : `"${garment.nombre}" agregada al carrito de alquileres.`,
+      {
+        description:
+          mode === 'VENTA' && typeof garment.precioVenta === 'number'
+            ? `Talla ${formatSize(garment.talla)} • Compra S/ ${garment.precioVenta.toFixed(2)}`
+            : `Talla ${formatSize(garment.talla)} • Alquiler S/ ${garment.precioAlquiler.toFixed(2)}`,
+        action: suggestionsCount > 0
+          ? {
+              label: 'Ver complementos',
+              onClick: () => setIsCartOpen(true)
+            }
+          : undefined
+      }
+    );
+  };
+
+  const handleBuyGarment = (garment: Garment) => {
+    handleAddToCart(garment, 'VENTA');
+    setIsCartOpen(true);
+  };
+
+  const handleToggleCartItemMode = (garmentId: number, mode: CartItemMode) => {
+    setCartModes((prev) => ({ ...prev, [garmentId]: mode }));
   };
 
   const handleAddLookToCart = (items: Garment[]) => {
@@ -709,6 +763,13 @@ export default function AppHome() {
       return;
     }
     setCart((prev) => [...prev, ...toAdd]);
+    setCartModes((prev) => {
+      const next = { ...prev };
+      for (const item of toAdd) {
+        if (!next[item.id]) next[item.id] = 'ALQUILAR';
+      }
+      return next;
+    });
     toast.success(
       toAdd.length === 1
         ? `"${toAdd[0].nombre}" agregada al carrito.`
@@ -719,11 +780,17 @@ export default function AppHome() {
 
   const handleRemoveFromCart = (garmentId: number) => {
     setCart(prev => prev.filter(g => g.id !== garmentId));
+    setCartModes((prev) => {
+      const next = { ...prev };
+      delete next[garmentId];
+      return next;
+    });
     toast.info('Prenda removida del carrito.');
   };
 
   const handleClearCart = () => {
     setCart([]);
+    setCartModes({});
   };
 
   const handleCheckoutComplete = async (newOrder: Order, newCustomer?: Customer) => {
@@ -863,9 +930,10 @@ export default function AppHome() {
               storeId={activeStoreId}
               onAddGarment={handleAddGarment}
               onBookGarment={(garment) => {
-                handleAddToCart(garment);
+                handleAddToCart(garment, 'ALQUILAR');
                 setIsCartOpen(true);
               }}
+              onBuyGarment={handleBuyGarment}
               onAddToCart={handleAddToCart}
               onAddLookToCart={handleAddLookToCart}
               onOpenCart={() => setIsCartOpen(true)}
@@ -908,6 +976,7 @@ export default function AppHome() {
               }}
               onAddOrder={handleAddOrder}
               onSaveOrderPayment={handleRegisterOrderPayment}
+              onConvertOrderToSale={handleConvertOrderToSale}
               onDownloadPdf={(order) => setSelectedOrderForPdf(order)}
               onSendWhatsApp={(order) => setSelectedOrderForWhatsApp(order)}
             />
@@ -1002,6 +1071,8 @@ export default function AppHome() {
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         cart={cart}
+        cartModes={cartModes}
+        onToggleItemMode={handleToggleCartItemMode}
         allGarments={garments}
         storeId={activeStoreId}
         onAddToCart={handleAddToCart}
@@ -1067,9 +1138,10 @@ export default function AppHome() {
         isInCart={inspectedGarment ? cart.some((g) => g.id === inspectedGarment.id) : false}
         onClose={() => setInspectedGarment(null)}
         onBookNow={(garment) => {
-          handleAddToCart(garment);
+          handleAddToCart(garment, 'ALQUILAR');
           setIsCartOpen(true);
         }}
+        onBuyNow={handleBuyGarment}
         onAddToCart={handleAddToCart}
         onSuggestLook={(garment) => setLookSuggestionsGarment(garment)}
         onShowQr={(garment) => setQrLabelGarment(garment)}

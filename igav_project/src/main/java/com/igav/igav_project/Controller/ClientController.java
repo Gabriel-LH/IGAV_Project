@@ -157,7 +157,7 @@ public class ClientController {
             throw new IllegalArgumentException("El número de documento es obligatorio.");
         }
 
-        Long branchId = request.branchId();
+        Long branchId = request.resolvedBranchId();
         Branch branch = (branchId != null ? branchRepository.findById(branchId).orElse(null) : null);
         if (branch == null) {
             branch = branchRepository.findAll().stream().findFirst()

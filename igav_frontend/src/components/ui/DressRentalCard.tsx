@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Calendar, ShoppingBag, Check, Sparkles, QrCode } from 'lucide-react';
+import { Calendar, ShoppingBag, Check, Sparkles, QrCode, Tag } from 'lucide-react';
 import { Garment } from '../../lib/types';
 import { GarmentImage } from './GarmentImage';
 import { formatSize } from '../../lib/formatters';
@@ -9,6 +9,7 @@ import { formatSize } from '../../lib/formatters';
 interface DressRentalCardProps {
   item: Garment;
   onBookNow?: (item: Garment) => void;
+  onBuyNow?: (item: Garment) => void;
   onAddToCart?: (item: Garment) => void;
   onSuggestLook?: (item: Garment) => void;
   onInspectGarment?: (item: Garment) => void;
@@ -20,6 +21,7 @@ interface DressRentalCardProps {
 export const DressRentalCard: React.FC<DressRentalCardProps> = ({
   item,
   onBookNow,
+  onBuyNow,
   onAddToCart,
   onSuggestLook,
   onInspectGarment,
@@ -28,6 +30,7 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({
   isInCart
 }) => {
   const isAvailable = item.estado === 'DISPONIBLE';
+  const hasSalePrice = typeof item.precioVenta === 'number' && item.precioVenta > 0;
   const collectionLabel = item.categoryName || 'Colección de Gala';
 
   return (
@@ -75,9 +78,19 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({
               ? 'bg-[var(--photo-badge-sage)] text-[var(--photo-overlay-text)] border-white/20'
               : item.estado === 'EN_TINTORERIA'
               ? 'bg-[var(--photo-badge-burgundy)] text-[var(--photo-overlay-text)] border-white/20'
+              : item.estado === 'VENDIDO'
+              ? 'bg-[#2C2520]/90 text-[#F6E5C6] border-[#E5C9A4]/50'
               : 'bg-[var(--photo-overlay-dark)] text-[var(--photo-badge-gold-text)] border-[var(--photo-badge-gold-text)]/40'
           }`}>
-            {isAvailable ? 'Disponible' : item.estado === 'EN_TINTORERIA' ? 'En Lavandería' : 'Alquilado'}
+            {isAvailable
+              ? 'Disponible'
+              : item.estado === 'EN_TINTORERIA'
+              ? 'En Lavandería'
+              : item.estado === 'VENDIDO'
+              ? 'Vendido'
+              : item.estado === 'DADO_DE_BAJA'
+              ? 'Retirado'
+              : 'Alquilado'}
           </span>
         </div>
 
@@ -109,24 +122,38 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({
         </div>
 
         {/* Pricing */}
-        <div className="flex items-end justify-between pt-2.5 border-t border-[var(--border-subtle)] text-xs">
-          <div>
-            <span className="text-[9px] text-[var(--text-secondary)] block uppercase tracking-[0.16em] font-mono">
-              Alquiler
-            </span>
-            <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
-              S/ {item.precioAlquiler.toFixed(2)}
-            </span>
+        <div className="pt-2.5 border-t border-[var(--border-subtle)] text-xs space-y-1.5">
+          <div className="flex items-end justify-between">
+            <div>
+              <span className="text-[9px] text-[var(--text-secondary)] block uppercase tracking-[0.16em] font-mono">
+                Alquiler
+              </span>
+              <span className="font-serif-editorial text-xl italic font-semibold text-[var(--accent-gold-text)]">
+                S/ {item.precioAlquiler.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="text-right">
+              <span className="text-[9px] text-[var(--text-secondary)] block uppercase tracking-[0.16em] font-mono">
+                Garantía
+              </span>
+              <span className="font-mono text-xs text-[var(--text-secondary)]">
+                S/ {item.depositoGarantia.toFixed(2)}
+              </span>
+            </div>
           </div>
 
-          <div className="text-right">
-            <span className="text-[9px] text-[var(--text-secondary)] block uppercase tracking-[0.16em] font-mono">
-              Garantía
-            </span>
-            <span className="font-mono text-xs text-[var(--text-secondary)]">
-              S/ {item.depositoGarantia.toFixed(2)}
-            </span>
-          </div>
+          {hasSalePrice && (
+            <div className="flex items-center justify-between pt-1 border-t border-dashed border-[var(--border-subtle)]/80 font-mono text-[11px]">
+              <span className="text-[9px] uppercase tracking-[0.14em] text-[var(--text-secondary)] flex items-center gap-1">
+                <Tag className="w-3 h-3 text-[var(--accent-gold-text)]" />
+                <span>Precio Compra</span>
+              </span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                S/ {item.precioVenta!.toFixed(2)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Action Buttons */}
@@ -170,6 +197,17 @@ export const DressRentalCard: React.FC<DressRentalCardProps> = ({
               )}
             </button>
           </div>
+
+          {isAvailable && hasSalePrice && onBuyNow && (
+            <button
+              type="button"
+              onClick={() => onBuyNow(item)}
+              className="w-full min-h-[34px] px-3 py-1.5 text-[10px] font-mono uppercase tracking-[0.15em] text-[var(--text-primary)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] hover:text-[var(--accent-gold-text)] border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+            >
+              <Tag className="w-3 h-3 shrink-0 text-[var(--accent-gold-text)]" />
+              <span>Comprar (S/ {item.precioVenta!.toFixed(2)})</span>
+            </button>
+          )}
 
           {isAvailable && onSuggestLook && complementCount > 0 && (
             <button

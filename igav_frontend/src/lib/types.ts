@@ -4,7 +4,10 @@ export type GarmentStatus =
   | 'ALQUILADO' 
   | 'EN_TINTORERIA' 
   | 'EN_REPARACION' 
+  | 'VENDIDO'
   | 'DADO_DE_BAJA';
+
+export type CartItemMode = 'ALQUILAR' | 'VENTA';
 
 export type GarmentSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'MEDIDA_CUSTOM';
 

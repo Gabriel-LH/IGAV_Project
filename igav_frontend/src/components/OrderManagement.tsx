@@ -16,7 +16,9 @@ import {
   Search,
   CheckCircle2,
   Camera,
-  PenTool
+  PenTool,
+  Tag,
+  Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, Customer } from '../lib/types';
@@ -52,6 +54,7 @@ interface OrderManagementProps {
   setIsOpenNewModal: (open: boolean) => void;
   onAddOrder: (order: Order) => Promise<void>;
   onSaveOrderPayment?: (orderId: number, payload: { montoPagoAdicional?: number; liquidarSaldo?: boolean }) => Promise<void>;
+  onConvertOrderToSale?: (order: Order) => Promise<void>;
   onDownloadPdf?: (order: Order) => void;
   onSendWhatsApp?: (order: Order) => void;
 }
@@ -69,6 +72,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   setIsOpenNewModal,
   onAddOrder,
   onSaveOrderPayment,
+  onConvertOrderToSale,
   onDownloadPdf,
   onSendWhatsApp
 }) => {
@@ -113,6 +117,42 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
   const [customAdvance, setCustomAdvance] = useState<number | null>(null);
 
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [convertCandidateOrder, setConvertCandidateOrder] = useState<Order | null>(null);
+  const [isConvertingToSale, setIsConvertingToSale] = useState(false);
+
+  const estimateConversionSummary = (order: Order) => {
+    const rawSaleSum = (order.items || []).reduce((acc, it) => {
+      if (it.tipoItem === 'VENTA') return acc + it.precioAplicado;
+      const g = garments.find((gm) => gm.id === it.garmentId);
+      const sellPrice =
+        g && typeof g.precioVenta === 'number' && g.precioVenta > 0
+          ? g.precioVenta
+          : it.precioAplicado * 3;
+      return acc + sellPrice;
+    }, 0);
+    const netSale = Math.max(0, rawSaleSum - (order.descuentoPack || 0));
+    const priorPaid =
+      order.montoAdelanto != null
+        ? order.montoAdelanto
+        : Math.max(0, order.subtotal - (order.descuentoPack || 0)) +
+          (order.seguroDanos || 0) +
+          order.montoGarantiaTotal;
+    const difference = Math.max(0, netSale - priorPaid);
+    return { netSale, priorPaid, difference };
+  };
+
+  const handleConfirmConvertToSale = async () => {
+    if (!convertCandidateOrder || !onConvertOrderToSale) return;
+    setIsConvertingToSale(true);
+    try {
+      await onConvertOrderToSale(convertCandidateOrder);
+      setConvertCandidateOrder(null);
+    } catch {
+      // El error ya es notificado por el componente padre
+    } finally {
+      setIsConvertingToSale(false);
+    }
+  };
 
   const closeNewModal = () => {
     setSelectedComplementIds([]);
@@ -493,9 +533,16 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                 <div key={order.id} className="p-4 space-y-3 bg-[var(--surface-card)]">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-mono text-xs font-bold text-[var(--accent-gold-text)] tracking-wider block">
-                        {order.codigoContrato}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-[var(--accent-gold-text)] tracking-wider">
+                          {order.codigoContrato}
+                        </span>
+                        {(order.tipo === 'VENTA' || order.tipo === 'MIXTO') && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--accent-gold)]/40">
+                            {order.tipo}
+                          </span>
+                        )}
+                      </div>
                       <p className="font-sans-editorial text-sm font-medium text-[var(--text-primary)] truncate mt-0.5">
                         {order.clienteNombreCompleto}
                       </p>
@@ -551,11 +598,15 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                     <div>
                       <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">Devolución</span>
                       <span className="text-[var(--text-primary)]">
-                        {new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        {order.tipo === 'VENTA'
+                          ? 'No aplica (Compra)'
+                          : new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">Alquiler</span>
+                      <span className="text-[9px] uppercase text-[var(--text-tertiary)] block">
+                        {order.tipo === 'VENTA' ? 'Compra' : 'Alquiler'}
+                      </span>
                       <span className="font-semibold text-[var(--text-primary)]">S/ {order.subtotal.toFixed(2)}</span>
                     </div>
                     <div>
@@ -599,6 +650,18 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                       <span>WhatsApp</span>
                     </button>
                   </div>
+                  {onConvertOrderToSale &&
+                    order.tipo !== 'VENTA' &&
+                    (isActiveRentalOrder(order.estado) || order.estado === 'CONFIRMADA') && (
+                      <button
+                        type="button"
+                        onClick={() => setConvertCandidateOrder(order)}
+                        className="w-full h-9 px-3 border border-[var(--accent-gold)]/45 bg-[var(--accent-gold-light)]/60 text-[var(--accent-gold-text)] text-[10px] font-mono font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                      >
+                        <Tag className="w-3.5 h-3.5" />
+                        <span>Convertir Alquiler a Compra</span>
+                      </button>
+                    )}
                 </div>
               );
             })
@@ -634,7 +697,14 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                   return (
                     <tr key={order.id} className="hover:bg-[var(--surface-elevated)] transition-colors">
                       <td className="p-3.5 font-bold text-[var(--accent-gold-text)] tracking-wider">
-                        <div>{order.codigoContrato}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span>{order.codigoContrato}</span>
+                          {(order.tipo === 'VENTA' || order.tipo === 'MIXTO') && (
+                            <span className="px-1.5 py-0.5 text-[8px] font-mono uppercase bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--accent-gold)]/40">
+                              {order.tipo}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1 mt-1 font-normal">
                           {order.firmaClienteDataUrl && (
                             <span title="Contrato firmado digitalmente" className="text-[9px] text-[var(--accent-sage)] flex items-center gap-0.5">
@@ -672,7 +742,9 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         {new Date(order.fechaEntregaAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
                       <td className="p-3.5 text-[var(--text-secondary)]">
-                        {new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        {order.tipo === 'VENTA'
+                          ? 'No aplica (Compra)'
+                          : new Date(order.fechaDevolucionAcordada).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
                       </td>
                       <td className="p-3.5 text-right font-serif-editorial text-sm italic font-medium text-[var(--text-primary)]">
                         <div>S/ {order.subtotal.toFixed(2)}</div>
@@ -708,7 +780,7 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                         </span>
                       </td>
                       <td className="p-3.5 text-center">
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => onDownloadPdf?.(order)}
                             className="p-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] bg-[var(--surface-card)]"
@@ -725,6 +797,19 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
                           >
                             <Send className="w-3.5 h-3.5" />
                           </button>
+                          {onConvertOrderToSale &&
+                            order.tipo !== 'VENTA' &&
+                            (isActiveRentalOrder(order.estado) || order.estado === 'CONFIRMADA') && (
+                              <button
+                                type="button"
+                                onClick={() => setConvertCandidateOrder(order)}
+                                className="p-1.5 border border-[var(--accent-gold)]/45 hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] bg-[var(--accent-gold-light)]/60"
+                                title="Convertir Alquiler en Compra Definitiva"
+                                aria-label="Convertir Alquiler en Compra"
+                              >
+                                <Tag className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                         </div>
                       </td>
                     </tr>
@@ -1151,6 +1236,91 @@ export const OrderManagement: React.FC<OrderManagementProps> = ({
             </motion.div>
           </div>
         )}
+      </AnimatePresence>
+
+      {/* Convert Rental to Sale Confirmation Modal */}
+      <AnimatePresence>
+        {convertCandidateOrder && (() => {
+          const summary = estimateConversionSummary(convertCandidateOrder);
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+              <motion.div
+                initial={{ transform: 'scale(0.96)', opacity: 0 }}
+                animate={{ transform: 'scale(1)', opacity: 1 }}
+                exit={{ transform: 'scale(0.96)', opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-md p-5 sm:p-6 shadow-[var(--shadow-lg)] space-y-4"
+              >
+                <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-gold-text)] block">
+                      Compra Post-Alquiler
+                    </span>
+                    <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                      Convertir {convertCandidateOrder.codigoContrato} en Compra
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setConvertCandidateOrder(null)}
+                    className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    aria-label="Cerrar confirmación"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  El cliente <strong>{convertCandidateOrder.clienteNombreCompleto}</strong> conservará la(s) prenda(s) en propiedad definitiva. Se descontará automáticamente lo ya pagado entre alquiler y garantía, y el inventario pasará a estado <strong>VENDIDO</strong>.
+                </p>
+
+                <div className="p-3.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] space-y-2 text-xs font-mono">
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-secondary)]">Valor de Venta Total:</span>
+                    <span className="font-semibold text-[var(--text-primary)]">S/ {summary.netSale.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-secondary)]">Crédito ya Pagado (Alquiler + Garantía):</span>
+                    <span className="font-semibold text-[var(--accent-sage)]">- S/ {summary.priorPaid.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-[var(--border-subtle)] text-sm font-bold">
+                    <span className="text-[var(--text-primary)]">Diferencia a Liquidar:</span>
+                    <span className="text-[var(--accent-gold-text)]">S/ {summary.difference.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={isConvertingToSale}
+                    onClick={() => setConvertCandidateOrder(null)}
+                    className="px-4 py-2 border border-[var(--border-subtle)] text-xs font-mono uppercase text-[var(--text-secondary)]"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isConvertingToSale}
+                    onClick={() => void handleConfirmConvertToSale()}
+                    className="px-4 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-mono font-semibold uppercase flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {isConvertingToSale ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Procesando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Tag className="w-3.5 h-3.5" />
+                        <span>Confirmar Compra</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );
