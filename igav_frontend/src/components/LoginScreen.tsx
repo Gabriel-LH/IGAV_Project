@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
+import Image from 'next/image';
 import {
   User as UserIcon,
   KeyRound,
@@ -13,9 +14,11 @@ import {
   AlertCircle,
   Loader2,
   CheckCircle2,
-  ArrowLeft
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 import { API_BASE, activatePasswordApi } from '../lib/api';
@@ -33,12 +36,66 @@ interface LoginScreenProps {
   onLoginSuccess: (session: AuthSession) => void;
 }
 
-const HERO_EDITORIAL_IMAGE =
-  'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=1400&auto=format&fit=crop';
+interface EditorialSlide {
+  image: string;
+  seasonLabel: string;
+  titleLine1: string;
+  titleAccent: string;
+  description: string;
+  alt: string;
+}
+
+const EDITORIAL_SLIDES: EditorialSlide[] = [
+  {
+    image:
+      'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=1400&auto=format&fit=crop',
+    seasonLabel: 'Alta Costura · 2026',
+    titleLine1: 'Alta costura y etiqueta,',
+    titleAccent: 'bajo control preciso.',
+    description:
+      'Plataforma operativa para alquiler de vestidos de gala y ternos, contratos con garantía, lavandería trazable y sastrería a medida.',
+    alt: 'Colección de vestidos de gala alta costura IGAV'
+  },
+  {
+    image:
+      'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?q=80&w=1400&auto=format&fit=crop',
+    seasonLabel: 'Sastrería Italiana',
+    titleLine1: 'Ternos y esmoquin,',
+    titleAccent: 'entalle a medida.',
+    description:
+      'Registro histórico de medidas, reservas por fecha de evento y seguimiento completo de ajustes por sede.',
+    alt: 'Terno de etiqueta y sastrería a medida IGAV'
+  },
+  {
+    image:
+      'https://images.unsplash.com/photo-1595777457583-95e059d581b8?q=80&w=1400&auto=format&fit=crop',
+    seasonLabel: 'Colección Gala',
+    titleLine1: 'Cada detalle del look,',
+    titleAccent: 'sincronizado al instante.',
+    description:
+      'Sugerencias inteligentes para completar el atuendo, verificación con código QR y contratos con firma digital.',
+    alt: 'Vestido de noche colección gala IGAV'
+  },
+  {
+    image:
+      'https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1400&auto=format&fit=crop',
+    seasonLabel: 'Eventos & Bodas',
+    titleLine1: 'Operación multisede,',
+    titleAccent: 'sin contratiempos.',
+    description:
+      'Calendario de disponibilidad en tiempo real, inspección de devoluciones con evidencia fotográfica y control financiero.',
+    alt: 'Colección bodas y celebraciones IGAV'
+  }
+];
+
+const CAROUSEL_INTERVAL_MS = 5500;
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
+  const prefersReducedMotion = useReducedMotion();
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -174,22 +231,89 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     }
   };
 
+  const handlePrevSlide = useCallback(() => {
+    setActiveSlide((prev) => (prev - 1 + EDITORIAL_SLIDES.length) % EDITORIAL_SLIDES.length);
+  }, []);
+
+  const handleNextSlide = useCallback(() => {
+    setActiveSlide((prev) => (prev + 1) % EDITORIAL_SLIDES.length);
+  }, []);
+
+  useEffect(() => {
+    if (isCarouselPaused || prefersReducedMotion) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+    const mq = window.matchMedia('(min-width: 1024px)');
+    let timerId: number | null = null;
+
+    const startTimer = () => {
+      if (timerId !== null || !mq.matches) return;
+      timerId = window.setInterval(() => {
+        setActiveSlide((prev) => (prev + 1) % EDITORIAL_SLIDES.length);
+      }, CAROUSEL_INTERVAL_MS);
+    };
+
+    const stopTimer = () => {
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        startTimer();
+      } else {
+        stopTimer();
+      }
+    };
+
+    startTimer();
+    mq.addEventListener('change', handleMediaChange);
+
+    return () => {
+      stopTimer();
+      mq.removeEventListener('change', handleMediaChange);
+    };
+  }, [isCarouselPaused, prefersReducedMotion]);
+
+  const currentSlide = EDITORIAL_SLIDES[activeSlide] ?? EDITORIAL_SLIDES[0];
   const hasMinLength = newPassword.length >= 6;
   const passwordsMatch = confirmNewPassword.length > 0 && newPassword === confirmNewPassword;
 
   return (
     <div className="min-h-dvh w-full lg:grid lg:grid-cols-12 bg-[var(--bg-main)] text-[var(--text-primary)] transition-[background-color,color] duration-200">
       {/* Left Editorial Showcase Column (Desktop) */}
-      <aside className="hidden lg:flex lg:col-span-7 relative overflow-hidden bg-[#141312] text-[#F6F4EE] flex-col justify-between p-12 xl:p-16">
-        {/* Full-bleed gala photograph */}
-        <motion.img
-          src={HERO_EDITORIAL_IMAGE}
-          alt="Colección de alta costura IGAV"
-          initial={{ scale: 1.04, opacity: 0.75 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.7, ease: [0.23, 1, 0.32, 1] }}
-          className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
-        />
+      <aside
+        aria-roledescription="carousel"
+        aria-label="Galería editorial IGAV"
+        onMouseEnter={() => setIsCarouselPaused(true)}
+        onMouseLeave={() => setIsCarouselPaused(false)}
+        className="hidden lg:flex lg:col-span-7 relative overflow-hidden bg-[#141312] text-[#F6F4EE] flex-col justify-between p-12 xl:p-16"
+      >
+        {/* Full-bleed gala photograph carousel */}
+        <AnimatePresence mode="sync" initial={false}>
+          <motion.div
+            key={currentSlide.image}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 1.05 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{
+              duration: prefersReducedMotion ? 0.25 : 0.85,
+              ease: [0.23, 1, 0.32, 1]
+            }}
+            className="absolute inset-0"
+          >
+            <Image
+              src={currentSlide.image}
+              alt={currentSlide.alt}
+              fill
+              sizes="60vw"
+              priority={activeSlide === 0}
+              className="object-cover object-center select-none pointer-events-none"
+            />
+          </motion.div>
+        </AnimatePresence>
 
         {/* Layered gradient overlays for crisp legibility */}
         <div className="absolute inset-0 bg-gradient-to-t from-[#121110]/95 via-[#121110]/45 to-[#121110]/70 pointer-events-none" />
@@ -220,28 +344,89 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 border border-[#F6F4EE]/20 bg-[#121110]/60 backdrop-blur-sm text-[10px] font-mono tracking-[0.2em] uppercase text-[#F6F4EE]/90">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#C4A47C]" />
-            <span>Temporada 2026 / 2027</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 border border-[#F6F4EE]/20 bg-[#121110]/60 backdrop-blur-sm text-[10px] font-mono tracking-[0.2em] uppercase text-[#F6F4EE]/90 min-w-[180px] justify-center">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#C4A47C] shrink-0" />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={currentSlide.seasonLabel}
+                initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
+                transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+              >
+                {currentSlide.seasonLabel}
+              </motion.span>
+            </AnimatePresence>
           </div>
         </div>
 
         {/* Bottom Editorial Manifesto */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.1, ease: [0.23, 1, 0.32, 1] }}
-          className="relative z-10 max-w-xl space-y-6"
-        >
-          <div className="space-y-3">
-            <h2 className="font-serif-editorial text-4xl xl:text-[46px] font-light leading-[1.08] tracking-tight text-[#F6F4EE]">
-              Alta costura y etiqueta,
-              <br />
-              <span className="italic text-[#E5C9A4]">bajo control preciso.</span>
-            </h2>
-            <p className="text-sm text-[#EDE9E1]/80 font-light leading-relaxed max-w-lg">
-              Plataforma operativa para alquiler de vestidos de gala y ternos, contratos con garantía, lavandería trazable y sastrería a medida.
-            </p>
+        <div className="relative z-10 max-w-xl space-y-6">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={currentSlide.image}
+              initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -6 }}
+              transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1] }}
+              className="space-y-3"
+            >
+              <h2 className="font-serif-editorial text-4xl xl:text-[46px] font-light leading-[1.08] tracking-tight text-[#F6F4EE]">
+                {currentSlide.titleLine1}
+                <br />
+                <span className="italic text-[#E5C9A4]">{currentSlide.titleAccent}</span>
+              </h2>
+              <p className="text-sm text-[#EDE9E1]/80 font-light leading-relaxed max-w-lg min-h-[46px]">
+                {currentSlide.description}
+              </p>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Editorial Carousel Controls */}
+          <div className="flex items-center justify-between gap-4 pt-1">
+            <div className="flex items-center gap-3">
+              <span className="text-[11px] font-mono tracking-[0.18em] text-[#E5C9A4] tabular-nums">
+                {String(activeSlide + 1).padStart(2, '0')} / {String(EDITORIAL_SLIDES.length).padStart(2, '0')}
+              </span>
+              <div className="flex items-center gap-2" role="tablist" aria-label="Seleccionar diapositiva">
+                {EDITORIAL_SLIDES.map((slide, idx) => {
+                  const isActive = idx === activeSlide;
+                  return (
+                    <button
+                      key={slide.image}
+                      type="button"
+                      onClick={() => setActiveSlide(idx)}
+                      aria-label={`Ver diapositiva ${idx + 1}: ${slide.seasonLabel}`}
+                      aria-current={isActive ? 'true' : undefined}
+                      className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${
+                        isActive
+                          ? 'w-10 bg-[#E5C9A4]'
+                          : 'w-5 bg-[#F6F4EE]/30 hover:bg-[#F6F4EE]/55'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handlePrevSlide}
+                aria-label="Imagen anterior"
+                className="w-8 h-8 flex items-center justify-center border border-[#F6F4EE]/20 bg-[#121110]/55 text-[#F6F4EE]/85 hover:border-[#E5C9A4]/70 hover:text-[#E5C9A4] active:scale-[0.95] transition-[border-color,color,transform] duration-150"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleNextSlide}
+                aria-label="Siguiente imagen"
+                className="w-8 h-8 flex items-center justify-center border border-[#F6F4EE]/20 bg-[#121110]/55 text-[#F6F4EE]/85 hover:border-[#E5C9A4]/70 hover:text-[#E5C9A4] active:scale-[0.95] transition-[border-color,color,transform] duration-150"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-5 pt-6 border-t border-white/15">
@@ -270,7 +455,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               </span>
             </div>
           </div>
-        </motion.div>
+        </div>
       </aside>
 
       {/* Right Authentication Panel */}
