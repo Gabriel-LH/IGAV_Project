@@ -17,6 +17,7 @@ import {
   Crown,
   MessageSquare,
   Menu,
+  Search,
   KeyRound,
   LogOut,
   Store
@@ -46,6 +47,7 @@ interface SidebarProps {
   } | null;
   onOpenChangePassword?: () => void;
   onLogout?: () => void;
+  onOpenGlobalSearch?: () => void;
 }
 
 export const roleAccessMap: Record<string, TabType[]> = {
@@ -72,7 +74,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentStore,
   userSession,
   onOpenChangePassword,
-  onLogout
+  onLogout,
+  onOpenGlobalSearch
 }) => {
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -399,8 +402,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         aria-label="Navegación rápida móvil"
         className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--glass-bg)] backdrop-blur-md border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-4 h-16">
-          {menuItems.slice(0, 3).map((item) => {
+        <div className={`grid h-16 ${onOpenGlobalSearch ? 'grid-cols-5' : 'grid-cols-4'}`}>
+          {menuItems.slice(0, 2).map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
@@ -413,7 +416,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }`}
               >
                 {isActive && (
-                  <span className="absolute top-0 inset-x-4 h-0.5 bg-[var(--accent-gold)]" aria-hidden="true" />
+                  <span className="absolute top-0 inset-x-3 h-0.5 bg-[var(--accent-gold)]" aria-hidden="true" />
                 )}
                 <div className="relative">
                   <Icon className="w-4 h-4" />
@@ -429,6 +432,53 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             );
           })}
+
+          {onOpenGlobalSearch && (
+            <button
+              type="button"
+              onClick={onOpenGlobalSearch}
+              className="relative flex flex-col items-center justify-center gap-1 px-1 text-[var(--accent-gold-text)] active:scale-[0.96] transition-transform"
+              aria-label="Buscar prenda, cliente o contrato"
+            >
+              <div className="w-7 h-7 border border-[var(--accent-gold)]/50 bg-[var(--accent-gold-light)]/70 flex items-center justify-center">
+                <Search className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-[9px] font-mono uppercase tracking-wider font-semibold">
+                Buscar
+              </span>
+            </button>
+          )}
+
+          {menuItems.slice(2, 3).map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`relative flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
+                  isActive ? 'text-[var(--accent-gold-text)]' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 inset-x-3 h-0.5 bg-[var(--accent-gold)]" aria-hidden="true" />
+                )}
+                <div className="relative">
+                  <Icon className="w-4 h-4" />
+                  {item.badge !== null && (
+                    <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-1 flex items-center justify-center text-[8px] font-mono font-bold bg-[var(--accent-gold)] text-[var(--ink-on-gold)]">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[9px] font-mono uppercase tracking-wider truncate max-w-full">
+                  {item.label.split(' ')[0]}
+                </span>
+              </button>
+            );
+          })}
+
           <button
             type="button"
             onClick={() => onOpenMobile?.()}

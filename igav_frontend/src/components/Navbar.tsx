@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useSyncExternalStore } from 'react';
-import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, Menu, X, KeyRound, Search, QrCode } from 'lucide-react';
+import { Store, RefreshCw, Sun, Moon, ShoppingBag, LogOut, KeyRound, Search, QrCode } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { formatRole } from '../lib/formatters';
 
@@ -24,8 +24,6 @@ interface NavbarProps {
   onOpenLogin?: () => void;
   onLogout?: () => void;
   onOpenChangePassword?: () => void;
-  isMobileMenuOpen?: boolean;
-  onToggleMobileMenu?: () => void;
   onOpenGlobalSearch?: () => void;
   onOpenQrScanner?: () => void;
 }
@@ -40,8 +38,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenLogin,
   onLogout,
   onOpenChangePassword,
-  isMobileMenuOpen,
-  onToggleMobileMenu,
   onOpenGlobalSearch,
   onOpenQrScanner
 }) => {
@@ -57,22 +53,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Brand / Logo */}
         <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 sm:flex-initial">
-          {/* Mobile Navigation Toggle Button */}
-          {onToggleMobileMenu && (
-            <button
-              type="button"
-              onClick={onToggleMobileMenu}
-              className="md:hidden h-10 w-10 shrink-0 flex items-center justify-center border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--accent-gold)]"
-              aria-label="Abrir menú"
-              title="Abrir menú"
-            >
-              {isMobileMenuOpen ? (
-                <X className="w-4 h-4 text-[var(--accent-gold-text)]" />
-              ) : (
-                <Menu className="w-4 h-4 text-[var(--accent-gold-text)]" />
-              )}
-            </button>
-          )}
           <div className="w-9 h-9 border border-[var(--accent-gold)] bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--accent-gold-text)] font-cinzel text-base tracking-widest shrink-0 font-bold">
             IG
           </div>
@@ -93,12 +73,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right: Controls & Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {/* Global Quick Search (Ctrl+K) */}
+          {/* Global Quick Search (Ctrl+K — Desktop/Tablet; móvil en barra inferior) */}
           {userSession && onOpenGlobalSearch && (
             <button
               type="button"
               onClick={onOpenGlobalSearch}
-              className="h-9 sm:h-8 px-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center gap-1.5 text-[11px] font-mono shrink-0"
+              className="hidden md:flex h-8 px-2.5 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] items-center gap-1.5 text-[11px] font-mono shrink-0"
               title="Búsqueda Global (Ctrl+K)"
               aria-label="Búsqueda Global"
             >

@@ -803,8 +803,6 @@ export default function AppHome() {
         userSession={userSession}
         onLogout={handleLogout}
         onOpenChangePassword={() => setIsChangePasswordOpen(true)}
-        isMobileMenuOpen={isMobileMenuOpen}
-        onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
         onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
         onOpenQrScanner={() => setIsQrScannerOpen(true)}
       />
@@ -825,6 +823,7 @@ export default function AppHome() {
           isMobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
           onOpenMobile={() => setIsMobileMenuOpen(true)}
+          onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
           currentStore={currentStore.nombre}
           userSession={userSession}
           onOpenChangePassword={() => {

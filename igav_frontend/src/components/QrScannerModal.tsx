@@ -2,13 +2,36 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import jsQR from 'jsqr';
-import { QrCode, Camera, CameraOff, X, ShoppingBag, RotateCcw, CheckCircle2, Eye, Search } from 'lucide-react';
+import { QrCode, Camera, CameraOff, ImagePlus, X, ShoppingBag, RotateCcw, CheckCircle2, Eye, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order, QrLookupResult } from '../lib/types';
 import { lookupGarmentByQrApi } from '../lib/api';
 import { GarmentImage } from './ui/GarmentImage';
 import { formatSize, isActiveRentalOrder } from '../lib/formatters';
 import { toast } from 'sonner';
+
+interface NativeBarcodeResult {
+  rawValue?: string;
+}
+
+interface NativeBarcodeDetector {
+  detect(source: ImageBitmapSource): Promise<NativeBarcodeResult[]>;
+}
+
+interface BarcodeDetectorCtor {
+  new (options?: { formats?: string[] }): NativeBarcodeDetector;
+}
+
+function getBarcodeDetector(): NativeBarcodeDetector | null {
+  if (typeof window === 'undefined') return null;
+  const ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
+  if (!ctor) return null;
+  try {
+    return new ctor({ formats: ['qr_code'] });
+  } catch {
+    return null;
+  }
+}
 
 interface QrScannerModalProps {
   isOpen: boolean;
@@ -35,11 +58,13 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const hitLockRef = useRef<boolean>(false);
 
   const [manualCode, setManualCode] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
+  const [isDecodingPhoto, setIsDecodingPhoto] = useState(false);
   const [lookupResult, setLookupResult] = useState<QrLookupResult | null>(null);
 
   const stopCamera = useCallback(() => {
@@ -50,6 +75,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
     setCameraActive(false);
   }, []);
@@ -99,49 +127,190 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
   const startCamera = useCallback(async () => {
     setCameraError(null);
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Este navegador no permite acceso directo a la cámara. Usa el campo de código manual o lector USB.');
+    hitLockRef.current = false;
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setCameraError('La cámara en vivo requiere conexión segura HTTPS. Usa "Foto QR" o ingresa el SKU manualmente.');
       return;
     }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Este navegador no expone getUserMedia para cámara en vivo. Usa "Foto QR" o lector USB.');
+      return;
+    }
+
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
         audio: false
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+    } catch {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } catch (err: unknown) {
+        const errName = err instanceof DOMException ? err.name : '';
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          setCameraError('Permiso de cámara denegado en el navegador. Habilítalo en el candado de la URL o usa "Foto QR".');
+        } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+          setCameraError('No se detectó ninguna cámara disponible en este equipo. Usa "Foto QR" o ingresa el SKU.');
+        } else {
+          setCameraError('No se pudo iniciar la cámara (puede estar ocupada por otra app). Usa "Foto QR" o lector USB.');
+        }
+        stopCamera();
+        return;
       }
-      setCameraActive(true);
+    }
 
-      const scanFrame = () => {
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        if (!video || !canvas || !streamRef.current) return;
-        if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const decoded = jsQR(imgData.data, imgData.width, imgData.height);
-            if (decoded?.data) {
-              setManualCode(decoded.data);
-              void performLookup(decoded.data);
+    const video = videoRef.current;
+    if (!video) {
+      stream.getTracks().forEach((t) => t.stop());
+      setCameraError('No se pudo inicializar el visor de video.');
+      return;
+    }
+
+    streamRef.current = stream;
+    video.srcObject = stream;
+    video.setAttribute('playsinline', 'true');
+    video.muted = true;
+
+    try {
+      await video.play();
+    } catch {
+      setCameraError('Toca nuevamente "Activar Cámara" o usa "Foto QR" para escanear.');
+      stopCamera();
+      return;
+    }
+
+    setCameraActive(true);
+
+    const detector = getBarcodeDetector();
+    let busyDetecting = false;
+
+    const handleDetected = (code: string) => {
+      if (hitLockRef.current || !code.trim()) return;
+      hitLockRef.current = true;
+      setManualCode(code);
+      void performLookup(code);
+    };
+
+    const scanFrame = async () => {
+      const vid = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!vid || !canvas || !streamRef.current || hitLockRef.current) return;
+
+      if (vid.readyState >= 2 && vid.videoWidth > 0 && !busyDetecting) {
+        busyDetecting = true;
+        try {
+          if (detector) {
+            const barcodes = await detector.detect(vid);
+            const raw = barcodes.find((b) => Boolean(b.rawValue))?.rawValue;
+            if (raw) {
+              handleDetected(raw);
               return;
             }
           }
+
+          const maxW = 720;
+          const scale = vid.videoWidth > maxW ? maxW / vid.videoWidth : 1;
+          canvas.width = Math.max(1, Math.round(vid.videoWidth * scale));
+          canvas.height = Math.max(1, Math.round(vid.videoHeight * scale));
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
+              inversionAttempts: 'attemptBoth'
+            });
+            if (decoded?.data) {
+              handleDetected(decoded.data);
+              return;
+            }
+          }
+        } catch {
+          // Ignorar errores transitorios de frame
+        } finally {
+          busyDetecting = false;
         }
-        rafRef.current = requestAnimationFrame(scanFrame);
-      };
-      rafRef.current = requestAnimationFrame(scanFrame);
-    } catch {
-      setCameraError('No se pudo abrir la cámara (permiso denegado o cámara ocupada). Ingresa el SKU manualmente.');
-      stopCamera();
-    }
+      }
+
+      if (streamRef.current && !hitLockRef.current) {
+        rafRef.current = requestAnimationFrame(() => {
+          void scanFrame();
+        });
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(() => {
+      void scanFrame();
+    });
   }, [performLookup, stopCamera]);
+
+  const handlePhotoQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setCameraError(null);
+    setIsDecodingPhoto(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Error leyendo imagen'));
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsDataURL(file);
+      });
+
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new window.Image();
+        el.onerror = () => reject(new Error('Imagen inválida'));
+        el.onload = () => resolve(el);
+        el.src = dataUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      const maxDim = 1024;
+      const scale = Math.max(img.width, img.height) > maxDim ? maxDim / Math.max(img.width, img.height) : 1;
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas no disponible');
+
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      let foundCode: string | undefined;
+      const detector = getBarcodeDetector();
+      if (detector) {
+        try {
+          const detected = await detector.detect(canvas);
+          foundCode = detected.find((b) => Boolean(b.rawValue))?.rawValue;
+        } catch {
+          // Continuar con jsQR
+        }
+      }
+
+      if (!foundCode) {
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        foundCode = jsQR(imgData.data, imgData.width, imgData.height, {
+          inversionAttempts: 'attemptBoth'
+        })?.data;
+      }
+
+      if (foundCode) {
+        setManualCode(foundCode);
+        await performLookup(foundCode);
+      } else {
+        toast.warning('No se detectó un código QR claro en la foto. Intenta acercar un poco más o escribe el SKU.');
+      }
+    } catch {
+      toast.error('No se pudo analizar la foto para leer el código QR.');
+    } finally {
+      setIsDecodingPhoto(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -204,37 +373,51 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
               {/* Camera Viewport */}
               <div className="border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)]">
                     Cámara del dispositivo
                   </span>
-                  {!cameraActive ? (
-                    <button
-                      type="button"
-                      onClick={() => void startCamera()}
-                      className="min-h-[36px] px-3 py-1.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-[10px] font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>Activar Cámara</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={stopCamera}
-                      className="min-h-[36px] px-3 py-1.5 border border-[var(--accent-burgundy)] text-[var(--accent-burgundy)] text-[10px] font-mono uppercase tracking-wider flex items-center gap-1.5"
-                    >
-                      <CameraOff className="w-3.5 h-3.5" />
-                      <span>Detener</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <label className="min-h-[36px] px-3 py-1.5 bg-[var(--surface-card)] border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] text-[10px] font-mono uppercase tracking-wider flex items-center gap-1.5 cursor-pointer">
+                      <ImagePlus className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
+                      <span>{isDecodingPhoto ? 'Leyendo...' : 'Foto QR'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={isDecodingPhoto}
+                        onChange={(e) => void handlePhotoQrUpload(e)}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {!cameraActive ? (
+                      <button
+                        type="button"
+                        onClick={() => void startCamera()}
+                        className="min-h-[36px] px-3 py-1.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-[10px] font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>Activar Cámara</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={stopCamera}
+                        className="min-h-[36px] px-3 py-1.5 border border-[var(--accent-burgundy)] text-[var(--accent-burgundy)] text-[10px] font-mono uppercase tracking-wider flex items-center gap-1.5"
+                      >
+                        <CameraOff className="w-3.5 h-3.5" />
+                        <span>Detener</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {cameraActive && (
-                  <div className="relative aspect-video bg-black overflow-hidden border border-[var(--accent-gold)]/40">
-                    <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-                    <div className="absolute inset-6 border-2 border-[var(--accent-gold)]/70 pointer-events-none" />
-                  </div>
-                )}
+                {/* Video siempre montado mientras el modal está abierto para evitar ref nulo al pulsar Activar Cámara */}
+                <div className={cameraActive ? 'relative aspect-video bg-black overflow-hidden border border-[var(--accent-gold)]/40' : 'hidden'}>
+                  <video ref={videoRef} playsInline muted autoPlay className="w-full h-full object-cover" />
+                  <div className="absolute inset-6 border-2 border-[var(--accent-gold)]/70 pointer-events-none" />
+                </div>
                 <canvas ref={canvasRef} className="hidden" />
 
                 {cameraError && (
