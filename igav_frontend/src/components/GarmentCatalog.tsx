@@ -14,10 +14,11 @@ import {
   Trash2,
   QrCode,
   Eye,
-  Loader2
+  Loader2,
+  PackagePlus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Garment, Order } from '../lib/types';
+import { Garment, GarmentSize, Order, SizeStockEntry } from '../lib/types';
 import { fetchNextGarmentCodeApi } from '../lib/api';
 import { getComplementCount, isComplementGarment } from '../lib/recommendations';
 import { formatSize } from '../lib/formatters';
@@ -40,6 +41,45 @@ function computeNextLocalSku(garments: Garment[]): string {
     }
   }
   return `SKU-GAL-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+const SIZE_MATRIX_ORDER: { id: GarmentSize; label: string; shortLabel: string }[] = [
+  { id: 'XS', label: 'XS (Extra Chica)', shortLabel: 'XS' },
+  { id: 'S', label: 'S (Chica)', shortLabel: 'S' },
+  { id: 'M', label: 'M (Mediana)', shortLabel: 'M' },
+  { id: 'L', label: 'L (Grande)', shortLabel: 'L' },
+  { id: 'XL', label: 'XL (Extra Grande)', shortLabel: 'XL' },
+  { id: 'XXL', label: 'XXL (2XL)', shortLabel: 'XXL' },
+  { id: 'MEDIDA_CUSTOM', label: 'Talla Única / A medida', shortLabel: 'Única' }
+];
+
+function createEmptySizeMatrix(defaultMedium = 0): Record<GarmentSize, number> {
+  return {
+    XS: 0,
+    S: 0,
+    M: defaultMedium,
+    L: 0,
+    XL: 0,
+    XXL: 0,
+    MEDIDA_CUSTOM: 0
+  };
+}
+
+function computeSkuRangePreview(startCode: string, totalUnits: number): string {
+  const clean = (startCode || 'SKU-GAL-001').trim();
+  if (totalUnits <= 1) return clean;
+  const m = /^([A-Za-z-]+?)(\d+)$/.exec(clean);
+  if (!m) return `${clean} (${totalUnits} uds.)`;
+  const prefix = m[1];
+  const startNum = Number.parseInt(m[2], 10);
+  const pad = m[2].length;
+  const endNum = startNum + totalUnits - 1;
+  return `${clean} → ${prefix}${String(endNum).padStart(pad, '0')}`;
+}
+
+function getModelKey(g: Garment): string {
+  if (g.productId) return `p:${g.productId}`;
+  return `n:${(g.nombre || '').trim().toLowerCase()}|${(g.color || '').trim().toLowerCase()}`;
 }
 
 function formatGarmentStatusLabel(estado: Garment['estado']): string {
@@ -69,6 +109,24 @@ interface GarmentCatalogProps {
   storeId?: number;
   canManageGarments?: boolean;
   onAddGarment: (garment: Omit<Garment, 'id' | 'usosAcumulados'>) => Promise<void>;
+  onAddGarmentBatch?: (payload: {
+    nombre: string;
+    descripcion: string;
+    color: string;
+    precioAlquiler: number;
+    precioVenta?: number;
+    depositoGarantia: number;
+    maxUsosRecomendados: number;
+    horasTintoreriaBloqueo: number;
+    categoryName?: string;
+    imageUrl?: string;
+    tallasStock: SizeStockEntry[];
+  }) => Promise<void>;
+  onAddGarmentUnits?: (
+    baseGarmentId: number,
+    tallasStock: SizeStockEntry[],
+    color?: string
+  ) => Promise<void>;
   onUpdateGarment?: (garmentId: number, data: Partial<Garment>) => Promise<void>;
   onDeleteGarment?: (garment: Garment) => Promise<void>;
   onBookGarment?: (garment: Garment) => void;
@@ -85,6 +143,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   storeId,
   canManageGarments = false,
   onAddGarment,
+  onAddGarmentBatch,
+  onAddGarmentUnits,
   onUpdateGarment,
   onDeleteGarment,
   onBookGarment,
@@ -108,6 +168,10 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   const [deleteCandidate, setDeleteCandidate] = useState<Garment | null>(null);
   const [isSavingGarment, setIsSavingGarment] = useState(false);
   const [isDeletingGarment, setIsDeletingGarment] = useState(false);
+  const [stockTargetGarment, setStockTargetGarment] = useState<Garment | null>(null);
+  const [addUnitsMatrix, setAddUnitsMatrix] = useState<Record<GarmentSize, number>>(() => createEmptySizeMatrix(1));
+  const [addUnitsStartCode, setAddUnitsStartCode] = useState('');
+  const [isAddingUnits, setIsAddingUnits] = useState(false);
   const modalSessionRef = useRef(0);
 
   // Form State
@@ -115,6 +179,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   const [codigoUnico, setCodigoUnico] = useState('');
   const [color, setColor] = useState('');
   const [talla, setTalla] = useState<Garment['talla']>('M');
+  const [tallasStock, setTallasStock] = useState<Record<GarmentSize, number>>(() => createEmptySizeMatrix(1));
   const [precioAlquiler, setPrecioAlquiler] = useState(280);
   const [precioVenta, setPrecioVenta] = useState(1800);
   const [depositoGarantia, setDepositoGarantia] = useState(120);
@@ -126,9 +191,12 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
   const [estado, setEstado] = useState<Garment['estado']>('DISPONIBLE');
 
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!isModalOpen && !stockTargetGarment) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsModalOpen(false);
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+        setStockTargetGarment(null);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     document.body.style.overflow = 'hidden';
@@ -136,7 +204,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = '';
     };
-  }, [isModalOpen]);
+  }, [isModalOpen, stockTargetGarment]);
 
   const occasions = [
     { id: 'TODAS', label: 'Todas las Prendas', note: 'Todas las prendas disponibles para esta temporada.' },
@@ -208,6 +276,44 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
     return matchesSearch && matchesStatus && matchesSize && matchesColor && matchesOccasion;
   });
 
+  const groupedModels = useMemo(() => {
+    const groups = new Map<string, { key: string; primary: Garment; units: Garment[] }>();
+    for (const g of filteredGarments) {
+      const key = getModelKey(g);
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, { key, primary: g, units: [g] });
+      } else {
+        existing.units.push(g);
+        if (existing.primary.estado !== 'DISPONIBLE' && g.estado === 'DISPONIBLE') {
+          existing.primary = g;
+        }
+      }
+    }
+    return Array.from(groups.values());
+  }, [filteredGarments]);
+
+  const detailModelVariants = useMemo(() => {
+    if (!detailGarment) return [];
+    const targetKey = getModelKey(detailGarment);
+    return garments.filter((g) => getModelKey(g) === targetKey);
+  }, [detailGarment, garments]);
+
+  const totalSelectedUnits = useMemo(
+    () => SIZE_MATRIX_ORDER.reduce((sum, sz) => sum + Math.max(0, Number(tallasStock[sz.id] || 0)), 0),
+    [tallasStock]
+  );
+
+  const skuPreviewRange = useMemo(
+    () => computeSkuRangePreview(codigoUnico, totalSelectedUnits),
+    [codigoUnico, totalSelectedUnits]
+  );
+
+  const totalAddUnitsCount = useMemo(
+    () => SIZE_MATRIX_ORDER.reduce((sum, sz) => sum + Math.max(0, Number(addUnitsMatrix[sz.id] || 0)), 0),
+    [addUnitsMatrix]
+  );
+
   const resetAllFilters = () => {
     setSearch('');
     setOccasionFilter('TODAS');
@@ -224,6 +330,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
     setNombre('');
     setColor('');
     setTalla('M');
+    setTallasStock(createEmptySizeMatrix(1));
     setPrecioAlquiler(280);
     setPrecioVenta(1800);
     setDepositoGarantia(120);
@@ -266,20 +373,51 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
     setIsModalOpen(true);
   };
 
+  const openAddUnitsModal = (garment: Garment) => {
+    if (!canManageGarments) return;
+    const token = ++modalSessionRef.current;
+    const nextMatrix = createEmptySizeMatrix(0);
+    nextMatrix[garment.talla] = 1;
+    setAddUnitsMatrix(nextMatrix);
+    setAddUnitsStartCode(computeNextLocalSku(garments));
+    setStockTargetGarment(garment);
+
+    void fetchNextGarmentCodeApi()
+      .then((serverNext) => {
+        if (modalSessionRef.current === token) {
+          setAddUnitsStartCode(serverNext);
+        }
+      })
+      .catch(() => {
+        // Conserva correlativo local
+      });
+  };
+
   const handleSubmitGarment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre.trim() || !codigoUnico.trim()) {
-      toast.error('Por favor completa el nombre y el código de la prenda.');
+    if (!nombre.trim()) {
+      toast.error('Por favor completa el nombre de la prenda.');
       return;
     }
 
-    setIsSavingGarment(true);
-    try {
-      if (editingGarment && onUpdateGarment) {
+    const defaultDesc =
+      descripcion.trim() ||
+      'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.';
+    const defaultImg =
+      imageUrl.trim() ||
+      'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800';
+
+    if (editingGarment && onUpdateGarment) {
+      if (!codigoUnico.trim()) {
+        toast.error('El código SKU es obligatorio.');
+        return;
+      }
+      setIsSavingGarment(true);
+      try {
         await onUpdateGarment(editingGarment.id, {
           codigoUnico: codigoUnico.trim(),
           nombre: nombre.trim(),
-          descripcion: descripcion.trim(),
+          descripcion: defaultDesc,
           color: color.trim() || 'Negro',
           talla,
           precioAlquiler: Number(precioAlquiler),
@@ -288,15 +426,51 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
           imageUrl: imageUrl.trim(),
           estado
         });
+        setIsModalOpen(false);
+        setEditingGarment(null);
+        setNombre('');
+        setCodigoUnico('');
+        setImageUrl('');
+      } catch {
+        // El error ya es notificado por el componente padre
+      } finally {
+        setIsSavingGarment(false);
+      }
+      return;
+    }
+
+    const selectedEntries: SizeStockEntry[] = SIZE_MATRIX_ORDER
+      .map((sz) => ({ talla: sz.id, cantidad: Math.max(0, Math.floor(Number(tallasStock[sz.id] || 0))) }))
+      .filter((entry) => entry.cantidad > 0);
+
+    if (selectedEntries.length === 0) {
+      toast.error('Indica al menos 1 unidad en alguna talla para registrar la prenda.');
+      return;
+    }
+
+    setIsSavingGarment(true);
+    try {
+      if (onAddGarmentBatch) {
+        await onAddGarmentBatch({
+          nombre: nombre.trim(),
+          descripcion: defaultDesc,
+          color: color.trim() || 'Negro',
+          precioAlquiler: Number(precioAlquiler),
+          precioVenta: Number(precioVenta),
+          depositoGarantia: Number(depositoGarantia),
+          maxUsosRecomendados: Number(maxUsosRecomendados),
+          horasTintoreriaBloqueo: Number(horasTintoreriaBloqueo),
+          categoryName,
+          imageUrl: defaultImg,
+          tallasStock: selectedEntries
+        });
       } else {
         await onAddGarment({
-          codigoUnico: codigoUnico.trim(),
+          codigoUnico: codigoUnico.trim() || computeNextLocalSku(garments),
           nombre: nombre.trim(),
-          descripcion:
-            descripcion.trim() ||
-            'Prenda de gala confeccionada con telas seleccionadas y acabados de sastrería.',
+          descripcion: defaultDesc,
           color: color.trim() || 'Negro',
-          talla,
+          talla: selectedEntries[0].talla,
           precioAlquiler: Number(precioAlquiler),
           precioVenta: Number(precioVenta),
           depositoGarantia: Number(depositoGarantia),
@@ -304,9 +478,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
           maxUsosRecomendados: Number(maxUsosRecomendados),
           horasTintoreriaBloqueo: Number(horasTintoreriaBloqueo),
           categoryName,
-          imageUrl:
-            imageUrl.trim() ||
-            'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=800'
+          imageUrl: defaultImg
         });
       }
 
@@ -319,6 +491,30 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
       // El error ya es notificado por el componente padre
     } finally {
       setIsSavingGarment(false);
+    }
+  };
+
+  const handleSubmitAddUnits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stockTargetGarment || !onAddGarmentUnits) return;
+
+    const entries: SizeStockEntry[] = SIZE_MATRIX_ORDER
+      .map((sz) => ({ talla: sz.id, cantidad: Math.max(0, Math.floor(Number(addUnitsMatrix[sz.id] || 0))) }))
+      .filter((entry) => entry.cantidad > 0);
+
+    if (entries.length === 0) {
+      toast.error('Agrega al menos 1 unidad en alguna talla.');
+      return;
+    }
+
+    setIsAddingUnits(true);
+    try {
+      await onAddGarmentUnits(stockTargetGarment.id, entries);
+      setStockTargetGarment(null);
+    } catch {
+      // Notificado por el padre
+    } finally {
+      setIsAddingUnits(false);
     }
   };
 
@@ -519,7 +715,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
       {/* Garments Display */}
       {viewMode === 'ASYMMETRIC' ? (
         <div className="space-y-10">
-          {filteredGarments.length === 0 ? (
+          {groupedModels.length === 0 ? (
             <div className="p-16 text-center editorial-card space-y-3">
               <p className="font-serif-editorial text-xl italic text-[var(--text-secondary)]">
                 No se encontraron prendas que coincidan con la búsqueda.
@@ -538,13 +734,15 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6 items-start">
               {/* Highlight Hero Card (Span 7 cols) */}
-              {filteredGarments[0] && (
+              {groupedModels[0] && (
                 <div className="lg:col-span-7">
                   <div className="text-[10px] uppercase tracking-[0.2em] font-mono text-[var(--accent-gold-text)] mb-2 flex items-center gap-1.5 font-medium">
                     <Sparkles className="w-3 h-3" /> Prenda Destacada de Temporada
                   </div>
                   <DressRentalCard
-                    item={filteredGarments[0]}
+                    item={groupedModels[0].primary}
+                    variants={groupedModels[0].units}
+                    cartGarmentIds={cartGarmentIds}
                     onBookNow={onBookGarment}
                     onBuyNow={onBuyGarment}
                     onAddToCart={onAddToCart}
@@ -553,8 +751,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     onShowQr={setQrLabelGarment}
                     onEditGarment={openEditModal}
                     canEdit={canManageGarments}
-                    complementCount={complementCounts.get(filteredGarments[0].id) ?? 0}
-                    isInCart={cartGarmentIds?.includes(filteredGarments[0].id)}
+                    complementCount={complementCounts.get(groupedModels[0].primary.id) ?? 0}
+                    isInCart={groupedModels[0].units.some((u) => cartGarmentIds?.includes(u.id))}
                   />
                 </div>
               )}
@@ -573,10 +771,12 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                   </p>
                 </div>
 
-                {filteredGarments[1] && (
+                {groupedModels[1] && (
                   <div>
                     <DressRentalCard
-                      item={filteredGarments[1]}
+                      item={groupedModels[1].primary}
+                      variants={groupedModels[1].units}
+                      cartGarmentIds={cartGarmentIds}
                       onBookNow={onBookGarment}
                       onBuyNow={onBuyGarment}
                       onAddToCart={onAddToCart}
@@ -585,18 +785,20 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                       onShowQr={setQrLabelGarment}
                       onEditGarment={openEditModal}
                       canEdit={canManageGarments}
-                      complementCount={complementCounts.get(filteredGarments[1].id) ?? 0}
-                      isInCart={cartGarmentIds?.includes(filteredGarments[1].id)}
+                      complementCount={complementCounts.get(groupedModels[1].primary.id) ?? 0}
+                      isInCart={groupedModels[1].units.some((u) => cartGarmentIds?.includes(u.id))}
                     />
                   </div>
                 )}
               </div>
 
               {/* Remaining garments in balanced 3-column flow */}
-              {filteredGarments.slice(2).map((garment) => (
-                <div key={garment.id} className="lg:col-span-4">
+              {groupedModels.slice(2).map((group) => (
+                <div key={group.key} className="lg:col-span-4">
                   <DressRentalCard
-                    item={garment}
+                    item={group.primary}
+                    variants={group.units}
+                    cartGarmentIds={cartGarmentIds}
                     onBookNow={onBookGarment}
                     onBuyNow={onBuyGarment}
                     onAddToCart={onAddToCart}
@@ -605,8 +807,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     onShowQr={setQrLabelGarment}
                     onEditGarment={openEditModal}
                     canEdit={canManageGarments}
-                    complementCount={complementCounts.get(garment.id) ?? 0}
-                    isInCart={cartGarmentIds?.includes(garment.id)}
+                    complementCount={complementCounts.get(group.primary.id) ?? 0}
+                    isInCart={group.units.some((u) => cartGarmentIds?.includes(u.id))}
                   />
                 </div>
               ))}
@@ -615,10 +817,12 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
         </div>
       ) : viewMode === 'GRID' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {filteredGarments.map((garment) => (
+          {groupedModels.map((group) => (
             <DressRentalCard
-              key={garment.id}
-              item={garment}
+              key={group.key}
+              item={group.primary}
+              variants={group.units}
+              cartGarmentIds={cartGarmentIds}
               onBookNow={onBookGarment}
               onBuyNow={onBuyGarment}
               onAddToCart={onAddToCart}
@@ -627,8 +831,8 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
               onShowQr={setQrLabelGarment}
               onEditGarment={openEditModal}
               canEdit={canManageGarments}
-              complementCount={complementCounts.get(garment.id) ?? 0}
-              isInCart={cartGarmentIds?.includes(garment.id)}
+              complementCount={complementCounts.get(group.primary.id) ?? 0}
+              isInCart={group.units.some((u) => cartGarmentIds?.includes(u.id))}
             />
           ))}
         </div>
@@ -642,7 +846,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
               </h3>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-mono text-[var(--text-secondary)]">
-              <span>{filteredGarments.length} prendas</span>
+              <span>{groupedModels.length} modelos · {filteredGarments.length} unidades</span>
               {!canManageGarments && (
                 <span className="px-2 py-0.5 border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[10px]">
                   Solo lectura (edición exclusiva Admin)
@@ -701,6 +905,17 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     </button>
                     {canManageGarments && (
                       <>
+                        {onAddGarmentUnits && (
+                          <button
+                            type="button"
+                            onClick={() => openAddUnitsModal(g)}
+                            className="px-2.5 py-1.5 border border-[var(--accent-sage)]/50 bg-[var(--accent-sage-light)]/60 text-[var(--accent-sage)] text-[10px] font-mono font-semibold uppercase flex items-center gap-1"
+                            title="Agregar más tallas o unidades al modelo"
+                          >
+                            <PackagePlus className="w-3.5 h-3.5" />
+                            <span>+ Stock</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(g)}
@@ -817,6 +1032,17 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                           </button>
                           {canManageGarments && (
                             <>
+                              {onAddGarmentUnits && (
+                                <button
+                                  type="button"
+                                  onClick={() => openAddUnitsModal(g)}
+                                  className="p-1.5 border border-[var(--accent-sage)]/45 hover:border-[var(--accent-sage)] text-[var(--accent-sage)] bg-[var(--accent-sage-light)]/50"
+                                  title="Agregar tallas o más unidades a este modelo"
+                                  aria-label={`Agregar stock a ${g.nombre}`}
+                                >
+                                  <PackagePlus className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => openEditModal(g)}
@@ -885,14 +1111,14 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      {editingGarment ? 'Código SKU *' : 'Código SKU (Correlativo automático)'}
+                      {editingGarment ? 'Código SKU *' : 'Códigos SKU (Correlativo automático)'}
                     </label>
                     <input
                       type="text"
-                      required
+                      required={Boolean(editingGarment)}
                       readOnly={!editingGarment}
                       placeholder="SKU-GAL-027"
-                      value={codigoUnico}
+                      value={editingGarment ? codigoUnico : skuPreviewRange}
                       onChange={(e) => setCodigoUnico(e.target.value)}
                       className={`w-full px-3 py-2 border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)] font-mono ${
                         editingGarment ? 'bg-[var(--surface-elevated)]' : 'bg-[var(--surface-elevated)]/70 opacity-90 cursor-default'
@@ -931,7 +1157,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
+                  <div className={editingGarment ? '' : 'sm:col-span-2'}>
                     <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
                       Color
                     </label>
@@ -943,24 +1169,108 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                       className="w-full px-3 py-2 bg-[var(--surface-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
-                      Talla
-                    </label>
-                    <select
-                      value={talla}
-                      onChange={(e) => setTalla(e.target.value as Garment['talla'])}
-                      className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-gold)]"
-                    >
-                      <option value="XS">XS (Extra Chica)</option>
-                      <option value="S">S (Chica)</option>
-                      <option value="M">M (Mediana)</option>
-                      <option value="L">L (Grande)</option>
-                      <option value="XL">XL (Extra Grande)</option>
-                      <option value="MEDIDA_CUSTOM">A medida</option>
-                    </select>
-                  </div>
+                  {editingGarment && (
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--text-secondary)] mb-1">
+                        Talla
+                      </label>
+                      <select
+                        value={talla}
+                        onChange={(e) => setTalla(e.target.value as Garment['talla'])}
+                        className="w-full px-3 py-2 bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent-gold)]"
+                      >
+                        <option value="XS">XS (Extra Chica)</option>
+                        <option value="S">S (Chica)</option>
+                        <option value="M">M (Mediana)</option>
+                        <option value="L">L (Grande)</option>
+                        <option value="XL">XL (Extra Grande)</option>
+                        <option value="XXL">XXL (2XL)</option>
+                        <option value="MEDIDA_CUSTOM">A medida / Talla Única</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
+
+                {!editingGarment && (
+                  <div className="border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/65 p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-[0.16em] text-[var(--accent-gold-text)] font-semibold">
+                          Curva de Tallas y Stock Inicial *
+                        </span>
+                        <span className="text-[10px] text-[var(--text-tertiary)]">
+                          Crea el modelo una vez y genera cada unidad con su código QR único.
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTallasStock({
+                              ...createEmptySizeMatrix(0),
+                              S: 1,
+                              M: 1,
+                              L: 1
+                            })
+                          }
+                          className="px-2 py-1 text-[9px] uppercase tracking-wider border border-[var(--border-subtle)] bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)]"
+                        >
+                          Curva S-M-L
+                        </button>
+                        <span className="px-2 py-1 text-[10px] font-bold bg-[var(--accent-gold-light)] border border-[var(--accent-gold)]/45 text-[var(--accent-gold-text)]">
+                          {totalSelectedUnits} {totalSelectedUnits === 1 ? 'unidad' : 'unidades'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {SIZE_MATRIX_ORDER.map((sz) => {
+                        const qty = tallasStock[sz.id] || 0;
+                        return (
+                          <div
+                            key={sz.id}
+                            className={`flex items-center justify-between px-2.5 py-1.5 border ${
+                              qty > 0
+                                ? 'border-[var(--accent-gold)] bg-[var(--accent-gold-light)]/55 text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            <span className="text-[11px] font-bold">{sz.shortLabel}</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTallasStock((prev) => ({
+                                    ...prev,
+                                    [sz.id]: Math.max(0, (prev[sz.id] || 0) - 1)
+                                  }))
+                                }
+                                className="w-5 h-5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-center leading-none"
+                                aria-label={`Disminuir cantidad talla ${sz.shortLabel}`}
+                              >
+                                -
+                              </button>
+                              <span className="w-5 text-center text-[11px] font-bold">{qty}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTallasStock((prev) => ({
+                                    ...prev,
+                                    [sz.id]: Math.min(25, (prev[sz.id] || 0) + 1)
+                                  }))
+                                }
+                                className="w-5 h-5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-center leading-none"
+                                aria-label={`Aumentar cantidad talla ${sz.shortLabel}`}
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
@@ -1088,7 +1398,13 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
                     className="px-5 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] hover:bg-[var(--accent-gold-hover)] text-xs font-mono font-semibold tracking-wider uppercase flex items-center gap-1.5 disabled:opacity-55"
                   >
                     {isSavingGarment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>{editingGarment ? 'Guardar Cambios' : 'Guardar Prenda'}</span>
+                    <span>
+                      {editingGarment
+                        ? 'Guardar Cambios'
+                        : totalSelectedUnits > 1
+                        ? `Guardar ${totalSelectedUnits} Unidades`
+                        : 'Guardar Prenda'}
+                    </span>
                   </button>
                 </div>
               </form>
@@ -1117,6 +1433,7 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
 
       <GarmentDetailModal
         garment={detailGarment}
+        modelVariants={detailModelVariants}
         orders={orders}
         isInCart={detailGarment ? cartGarmentIds?.includes(detailGarment.id) : false}
         canEdit={canManageGarments}
@@ -1124,10 +1441,120 @@ export const GarmentCatalog: React.FC<GarmentCatalogProps> = ({
         onBookNow={(g) => onBookGarment?.(g)}
         onBuyNow={(g) => onBuyGarment?.(g)}
         onEditGarment={openEditModal}
+        onAddMoreUnits={canManageGarments && onAddGarmentUnits ? openAddUnitsModal : undefined}
         onAddToCart={(g) => onAddToCart?.(g)}
         onSuggestLook={(g) => setLookModalGarment(g)}
         onShowQr={(g) => setQrLabelGarment(g)}
       />
+
+      {/* Add Size / Stock Units to Existing Model Modal (Admin Only) */}
+      <AnimatePresence>
+        {stockTargetGarment && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
+            <motion.div
+              initial={{ transform: 'scale(0.96)', opacity: 0 }}
+              animate={{ transform: 'scale(1)', opacity: 1 }}
+              exit={{ transform: 'scale(0.96)', opacity: 0 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="bg-[var(--surface-card)] border border-[var(--border-subtle)] w-full max-w-lg p-5 sm:p-6 shadow-[var(--shadow-lg)] space-y-4"
+            >
+              <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--accent-sage)] block">
+                    Modelo Existente · Ampliar Tallas / Stock
+                  </span>
+                  <h3 className="font-serif-editorial text-xl italic text-[var(--text-primary)] mt-0.5">
+                    {stockTargetGarment.nombre}
+                  </h3>
+                  <p className="text-[11px] font-mono text-[var(--text-secondary)] mt-0.5">
+                    Color {stockTargetGarment.color} · Próximos SKU: {computeSkuRangePreview(addUnitsStartCode, totalAddUnitsCount)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStockTargetGarment(null)}
+                  className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  aria-label="Cerrar modal de stock"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmitAddUnits} className="space-y-4 text-xs font-mono">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {SIZE_MATRIX_ORDER.map((sz) => {
+                    const qty = addUnitsMatrix[sz.id] || 0;
+                    return (
+                      <div
+                        key={sz.id}
+                        className={`flex items-center justify-between px-2.5 py-2 border ${
+                          qty > 0
+                            ? 'border-[var(--accent-gold)] bg-[var(--accent-gold-light)]/55 text-[var(--text-primary)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        <span className="text-[11px] font-bold">{sz.shortLabel}</span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAddUnitsMatrix((prev) => ({
+                                ...prev,
+                                [sz.id]: Math.max(0, (prev[sz.id] || 0) - 1)
+                              }))
+                            }
+                            className="w-5 h-5 border border-[var(--border-subtle)] bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-center leading-none"
+                          >
+                            -
+                          </button>
+                          <span className="w-5 text-center text-[11px] font-bold">{qty}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAddUnitsMatrix((prev) => ({
+                                ...prev,
+                                [sz.id]: Math.min(25, (prev[sz.id] || 0) + 1)
+                              }))
+                            }
+                            className="w-5 h-5 border border-[var(--border-subtle)] bg-[var(--surface-card)] hover:border-[var(--accent-gold)] text-center leading-none"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    Total a generar: <strong className="text-[var(--text-primary)]">{totalAddUnitsCount}</strong> {totalAddUnitsCount === 1 ? 'unidad' : 'unidades'}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={isAddingUnits}
+                      onClick={() => setStockTargetGarment(null)}
+                      className="px-4 py-2 border border-[var(--border-subtle)] text-[var(--text-secondary)] uppercase"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isAddingUnits || totalAddUnitsCount === 0}
+                      className="px-4 py-2 bg-[var(--accent-gold)] text-[var(--ink-on-gold)] font-semibold uppercase flex items-center gap-1.5 disabled:opacity-55"
+                    >
+                      {isAddingUnits && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <PackagePlus className="w-3.5 h-3.5" />
+                      <span>Generar Unidades</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       <QrLabelModal
         garment={qrLabelGarment}

@@ -1085,4 +1085,68 @@ class FrontendCompatibilityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.garment.estado", is("DISPONIBLE")));
     }
+
+    @Test
+    @DisplayName("Debe registrar un modelo maestro por matriz de tallas y agregar unidades al mismo producto")
+    void createsBatchGarmentsBySizeMatrixAndAddsMoreUnitsToSameProduct() throws Exception {
+        String batchPayload = """
+                {
+                  "nombre": "Smoking Imperial Terciopelo",
+                  "categoryName": "Ternos de Gala",
+                  "color": "Negro",
+                  "precioAlquiler": 320,
+                  "precioVenta": 1750,
+                  "descripcion": "Modelo maestro con matriz de tallas",
+                  "storeId": 1,
+                  "tallasStock": [
+                    { "talla": "S", "cantidad": 1 },
+                    { "talla": "M", "cantidad": 2 }
+                  ]
+                }
+                """;
+
+        MvcResult batchRes = mockMvc.perform(post("/api/v1/garments/batch")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batchPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.createdCount", is(3)))
+                .andExpect(jsonPath("$.items", hasSize(3)))
+                .andExpect(jsonPath("$.productId", notNullValue()))
+                .andReturn();
+
+        JsonNode batchJson = objectMapper.readTree(batchRes.getResponse().getContentAsString());
+        long productId = batchJson.get("productId").asLong();
+        long firstItemId = batchJson.get("items").get(0).get("id").asLong();
+
+        for (JsonNode it : batchJson.get("items")) {
+            org.assertj.core.api.Assertions.assertThat(it.get("productId").asLong()).isEqualTo(productId);
+            org.assertj.core.api.Assertions.assertThat(it.get("codigoUnico").asText()).matches("^SKU-GAL-\\d{3,}$");
+        }
+
+        String addUnitsPayload = """
+                {
+                  "tallasStock": [
+                    { "talla": "L", "cantidad": 1 },
+                    { "talla": "M", "cantidad": 1 }
+                  ]
+                }
+                """;
+
+        MvcResult addRes = mockMvc.perform(post("/api/v1/garments/" + firstItemId + "/add-units")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(addUnitsPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.productId", is((int) productId)))
+                .andExpect(jsonPath("$.createdCount", is(2)))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andReturn();
+
+        JsonNode addJson = objectMapper.readTree(addRes.getResponse().getContentAsString());
+        for (JsonNode it : addJson.get("items")) {
+            org.assertj.core.api.Assertions.assertThat(it.get("productId").asLong()).isEqualTo(productId);
+            org.assertj.core.api.Assertions.assertThat(it.get("codigoUnico").asText()).matches("^SKU-GAL-\\d{3,}$");
+        }
+    }
 }

@@ -35,10 +35,10 @@ import {
   createCustomerApi, updateCustomerApi, deleteCustomerApi, saveCustomerMeasurementsApi,
   createStoreApi, updateStoreApi, deleteStoreApi,
   createOrderApi, updateOrderApi, cancelOrderApi, registerOrderPaymentApi, convertOrderToSaleApi,
-  createGarmentApi, updateGarmentApi, deleteGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
+  createGarmentApi, createGarmentBatchApi, addGarmentUnitsApi, updateGarmentApi, deleteGarmentApi, releaseGarmentApi, resetGarmentWearApi, retireGarmentApi,
   createTailoringApi, updateTailoringStatusApi, updateTailoringApi, deleteTailoringApi
 } from '@/lib/api';
-import { CartItemMode, UserRole } from '@/lib/types';
+import { CartItemMode, SizeStockEntry, UserRole } from '@/lib/types';
 import { formatSize } from '@/lib/formatters';
 import { getComplementCount } from '@/lib/recommendations';
 import { toast } from 'sonner';
@@ -402,6 +402,54 @@ export default function AppHome() {
       toast.success(`La prenda "${saved.nombre}" (${saved.codigoUnico}) se guardó correctamente.`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'No se pudo guardar la prenda en el servidor.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleAddGarmentBatch = async (payload: {
+    nombre: string;
+    descripcion: string;
+    color: string;
+    precioAlquiler: number;
+    precioVenta?: number;
+    depositoGarantia: number;
+    maxUsosRecomendados: number;
+    horasTintoreriaBloqueo: number;
+    categoryName?: string;
+    imageUrl?: string;
+    tallasStock: SizeStockEntry[];
+  }) => {
+    try {
+      const created = await createGarmentBatchApi(payload, activeStoreId);
+      setGarments((prev) => [...created, ...prev]);
+      const firstCode = created[0]?.codigoUnico || '';
+      const lastCode = created[created.length - 1]?.codigoUnico || '';
+      toast.success(
+        created.length > 1
+          ? `Se registraron ${created.length} unidades de "${payload.nombre}" (${firstCode} - ${lastCode}).`
+          : `La prenda "${created[0]?.nombre || payload.nombre}" (${firstCode}) se guardó correctamente.`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudo guardar el lote de tallas.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleAddGarmentUnits = async (
+    baseGarmentId: number,
+    tallasStock: SizeStockEntry[],
+    color?: string
+  ) => {
+    try {
+      const created = await addGarmentUnitsApi(baseGarmentId, tallasStock, color);
+      setGarments((prev) => [...created, ...prev]);
+      toast.success(
+        `Se agregaron ${created.length} ${created.length === 1 ? 'unidad' : 'unidades'} con código correlativo al modelo.`
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'No se pudieron agregar unidades al modelo.';
       toast.error(message);
       throw err;
     }
@@ -1092,6 +1140,8 @@ export default function AppHome() {
               storeId={activeStoreId}
               canManageGarments={canManageGarments}
               onAddGarment={handleAddGarment}
+              onAddGarmentBatch={handleAddGarmentBatch}
+              onAddGarmentUnits={handleAddGarmentUnits}
               onUpdateGarment={handleUpdateGarment}
               onDeleteGarment={handleDeleteGarment}
               onBookGarment={(garment) => {
@@ -1311,8 +1361,19 @@ export default function AppHome() {
 
       <GarmentDetailModal
         garment={inspectedGarment}
+        modelVariants={
+          inspectedGarment
+            ? garments.filter((g) =>
+                inspectedGarment.productId && g.productId
+                  ? g.productId === inspectedGarment.productId
+                  : g.nombre.trim().toLowerCase() === inspectedGarment.nombre.trim().toLowerCase() &&
+                    (g.color || '').trim().toLowerCase() === (inspectedGarment.color || '').trim().toLowerCase()
+              )
+            : []
+        }
         orders={orders}
         isInCart={inspectedGarment ? cart.some((g) => g.id === inspectedGarment.id) : false}
+        canEdit={canManageGarments}
         onClose={() => setInspectedGarment(null)}
         onBookNow={(garment) => {
           handleAddToCart(garment, 'ALQUILAR');

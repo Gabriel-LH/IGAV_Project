@@ -1,5 +1,5 @@
-import { Garment, GarmentRecommendation, Order, Customer, CustomerMeasurements, QrLookupResult, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, OrderItem } from './types';
-export type { Garment, GarmentRecommendation, Order, Customer, CustomerMeasurements, QrLookupResult, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, GarmentStatus } from './types';
+import { Garment, GarmentRecommendation, Order, Customer, CustomerMeasurements, QrLookupResult, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, OrderItem, SizeStockEntry } from './types';
+export type { Garment, GarmentRecommendation, Order, Customer, CustomerMeasurements, QrLookupResult, Store, User, CreateUserInput, TailoringRecord, TailoringStatus, ReturnOrderRequest, GarmentStatus, SizeStockEntry } from './types';
 
 export const API_BASE = (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) 
   ? `${process.env.NEXT_PUBLIC_API_URL}/api/v1` 
@@ -588,6 +588,51 @@ export async function createGarmentApi(
     return await res.json();
   }
   throw new Error(await extractErrorMessage(res, 'No se pudo registrar la prenda en la base de datos'));
+}
+
+export async function createGarmentBatchApi(
+  payload: {
+    nombre: string;
+    descripcion: string;
+    color: string;
+    precioAlquiler: number;
+    precioVenta?: number;
+    depositoGarantia: number;
+    maxUsosRecomendados: number;
+    horasTintoreriaBloqueo: number;
+    categoryName?: string;
+    imageUrl?: string;
+    tallasStock: SizeStockEntry[];
+  },
+  storeId: number = 1
+): Promise<Garment[]> {
+  const res = await fetch(`${API_BASE}/garments/batch`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ ...payload, storeId })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return Array.isArray(data?.items) ? (data.items as Garment[]) : [];
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudo registrar el lote de tallas'));
+}
+
+export async function addGarmentUnitsApi(
+  baseGarmentId: number,
+  tallasStock: SizeStockEntry[],
+  color?: string
+): Promise<Garment[]> {
+  const res = await fetch(`${API_BASE}/garments/${baseGarmentId}/add-units`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ tallasStock, color })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return Array.isArray(data?.items) ? (data.items as Garment[]) : [];
+  }
+  throw new Error(await extractErrorMessage(res, 'No se pudieron agregar las unidades al modelo'));
 }
 
 export async function fetchNextGarmentCodeApi(): Promise<string> {

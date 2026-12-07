@@ -11,8 +11,14 @@ export type CartItemMode = 'ALQUILAR' | 'VENTA';
 
 export type GarmentSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | 'MEDIDA_CUSTOM';
 
+export interface SizeStockEntry {
+  talla: GarmentSize;
+  cantidad: number;
+}
+
 export interface Garment {
   id: number;
+  productId?: number;
   codigoUnico: string;
   nombre: string;
   descripcion: string;

@@ -509,6 +509,256 @@ public class FrontendApiCompatibilityController {
         return new ResponseEntity<>(toFrontendGarment(item), HttpStatus.CREATED);
     }
 
+    @PostMapping("/garments/batch")
+    @Transactional
+    @Operation(summary = "Registrar modelo maestro con matriz de tallas", description = "Crea 1 Product maestro, 1 ProductVariant por talla y N unidades InventoryItem con SKU correlativos")
+    public ResponseEntity<Map<String, Object>> createGarmentBatch(@RequestBody Map<String, Object> body) {
+        String nombre = asString(body.get("nombre"));
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la prenda es obligatorio.");
+        }
+        Map<String, Integer> sizeQuantities = extractSizeQuantities(body.get("tallasStock"));
+        int totalUnits = sizeQuantities.values().stream().mapToInt(Integer::intValue).sum();
+        if (totalUnits <= 0) {
+            throw new IllegalArgumentException("Debes especificar al menos 1 unidad en alguna talla.");
+        }
+        if (totalUnits > 50) {
+            throw new IllegalArgumentException("Máximo 50 unidades por registro en lote.");
+        }
+
+        String cleanNombre = nombre.length() > 500 ? nombre.substring(0, 500) : nombre;
+        List<String> allocatedSkus = allocateNextGarmentSkus(totalUnits);
+        String baseSku = allocatedSkus.get(0);
+
+        Tenant tenant = tenantRepository.findAll().stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No existe un Tenant configurado en la plataforma."));
+        Branch branch = branchRepository.findById(resolveBranchId(asLong(body.get("storeId"))))
+                .orElseThrow(() -> new ResourceNotFoundException("Sucursal no encontrada."));
+
+        String requestedCategory = firstNonBlank(asString(body.get("categoryName")), "Vestidos de Gala");
+        Category category = categoryRepository.findAll().stream()
+                .filter(c -> c.getNombre() != null && c.getNombre().equalsIgnoreCase(requestedCategory))
+                .findFirst()
+                .orElseGet(() -> categoryRepository.findAll().stream().findFirst()
+                        .orElseThrow(() -> new ResourceNotFoundException("No existen categorías configuradas en el catálogo.")));
+
+        Model model = modelRepository.findAll().stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("No existen modelos configurados en el catálogo."));
+
+        String descripcion = firstNonBlank(asString(body.get("descripcion")), "Prenda de gala disponible para alquiler");
+        String imageUrl = asString(body.get("imageUrl"));
+        List<String> images = (imageUrl != null && !imageUrl.isBlank())
+                ? new ArrayList<>(List.of(imageUrl))
+                : new ArrayList<>();
+
+        Product product = Product.builder()
+                .nombre(cleanNombre)
+                .baseSku(baseSku)
+                .model(model)
+                .category(category)
+                .description(descripcion)
+                .isSerial(true)
+                .isRent(true)
+                .isSellable(true)
+                .isDeleted(false)
+                .image(images)
+                .build();
+        product = productRepository.save(product);
+
+        String color = firstNonBlank(asString(body.get("color")), "Negro");
+        BigDecimal priceRent = asBigDecimal(body.get("precioAlquiler"), new BigDecimal("250.00"));
+        BigDecimal priceSell = asBigDecimal(body.get("precioVenta"), priceRent.multiply(new BigDecimal("4")));
+
+        List<Map<String, Object>> createdItems = new ArrayList<>();
+        int skuCursor = 0;
+        for (Map.Entry<String, Integer> entry : sizeQuantities.entrySet()) {
+            String talla = entry.getKey();
+            int qty = entry.getValue();
+            String firstVariantSku = allocatedSkus.get(skuCursor);
+
+            Map<String, String> attrs = new HashMap<>();
+            attrs.put("talla", talla);
+            attrs.put("color", color);
+
+            ProductVariant variant = ProductVariant.builder()
+                    .tenantId(tenant.getId())
+                    .product(product)
+                    .variantCode(baseSku + "-" + talla)
+                    .barcode(firstVariantSku)
+                    .attributes(attrs)
+                    .priceRent(priceRent)
+                    .priceSell(priceSell)
+                    .rentUnit("DIA")
+                    .isActive(true)
+                    .auditMetadata(AuditMetadata.create("SYSTEM"))
+                    .build();
+            variant = productVariantRepository.save(variant);
+
+            for (int u = 0; u < qty; u++) {
+                String unitSku = allocatedSkus.get(skuCursor++);
+                InventoryItem item = InventoryItem.builder()
+                        .tenant(tenant)
+                        .serialCode(unitSku)
+                        .productVariant(variant)
+                        .branch(branch)
+                        .isForRent(true)
+                        .isForSale(priceSell.signum() > 0)
+                        .usageCount(0)
+                        .lastMaintance(LocalDate.now())
+                        .inventoryCondition(InventoryCondition.Nuevo)
+                        .inventoryStatus(InventoryStatus.Disponible)
+                        .build();
+                item = inventoryRepository.save(item);
+                createdItems.add(toFrontendGarment(item));
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("productId", product.getId());
+        response.put("createdCount", createdItems.size());
+        response.put("items", createdItems);
+        return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/garments/{id}/add-units")
+    @Transactional
+    @Operation(summary = "Agregar tallas o unidades adicionales a un modelo existente", description = "Reutiliza el Product y variantes existentes creando nuevas unidades InventoryItem correlativas")
+    public ResponseEntity<Map<String, Object>> addGarmentUnits(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body
+    ) {
+        InventoryItem baseItem = inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prenda base no encontrada con ID: " + id));
+        ProductVariant baseVariant = baseItem.getProductVariant();
+        Product product = baseVariant != null ? baseVariant.getProduct() : null;
+        if (baseVariant == null || product == null) {
+            throw new IllegalStateException("La prenda base no tiene variante o producto asociado.");
+        }
+
+        Map<String, Integer> sizeQuantities = extractSizeQuantities(body.get("tallasStock"));
+        int totalUnits = sizeQuantities.values().stream().mapToInt(Integer::intValue).sum();
+        if (totalUnits <= 0) {
+            throw new IllegalArgumentException("Debes indicar al menos 1 unidad nueva para agregar.");
+        }
+        if (totalUnits > 50) {
+            throw new IllegalArgumentException("Máximo 50 unidades nuevas por operación.");
+        }
+
+        String defaultColor = baseVariant.getAttributes() != null
+                ? baseVariant.getAttributes().getOrDefault("color", "Negro")
+                : "Negro";
+        String color = firstNonBlank(asString(body.get("color")), defaultColor);
+        BigDecimal priceRent = baseVariant.getPriceRent() != null ? baseVariant.getPriceRent() : new BigDecimal("250.00");
+        BigDecimal priceSell = baseVariant.getPriceSell() != null ? baseVariant.getPriceSell() : priceRent.multiply(new BigDecimal("4"));
+
+        List<ProductVariant> existingVariants = productVariantRepository.findByProductId(product.getId());
+        List<String> allocatedSkus = allocateNextGarmentSkus(totalUnits);
+        List<Map<String, Object>> createdItems = new ArrayList<>();
+        int skuCursor = 0;
+
+        for (Map.Entry<String, Integer> entry : sizeQuantities.entrySet()) {
+            String talla = entry.getKey();
+            int qty = entry.getValue();
+
+            ProductVariant targetVariant = existingVariants.stream()
+                    .filter(v -> v.getAttributes() != null
+                            && talla.equalsIgnoreCase(v.getAttributes().getOrDefault("talla", ""))
+                            && color.equalsIgnoreCase(v.getAttributes().getOrDefault("color", color)))
+                    .findFirst()
+                    .orElse(null);
+
+            if (targetVariant == null) {
+                Map<String, String> attrs = new HashMap<>();
+                attrs.put("talla", talla);
+                attrs.put("color", color);
+                String firstSku = allocatedSkus.get(skuCursor);
+                targetVariant = ProductVariant.builder()
+                        .tenantId(baseItem.getTenant().getId())
+                        .product(product)
+                        .variantCode(product.getBaseSku() + "-" + talla + "-" + (existingVariants.size() + 1))
+                        .barcode(firstSku)
+                        .attributes(attrs)
+                        .priceRent(priceRent)
+                        .priceSell(priceSell)
+                        .rentUnit("DIA")
+                        .isActive(true)
+                        .auditMetadata(AuditMetadata.create("SYSTEM"))
+                        .build();
+                targetVariant = productVariantRepository.save(targetVariant);
+                existingVariants.add(targetVariant);
+            }
+
+            for (int u = 0; u < qty; u++) {
+                String unitSku = allocatedSkus.get(skuCursor++);
+                InventoryItem newItem = InventoryItem.builder()
+                        .tenant(baseItem.getTenant())
+                        .serialCode(unitSku)
+                        .productVariant(targetVariant)
+                        .branch(baseItem.getBranch())
+                        .isForRent(true)
+                        .isForSale(priceSell.signum() > 0)
+                        .usageCount(0)
+                        .lastMaintance(LocalDate.now())
+                        .inventoryCondition(InventoryCondition.Nuevo)
+                        .inventoryStatus(InventoryStatus.Disponible)
+                        .build();
+                newItem = inventoryRepository.save(newItem);
+                createdItems.add(toFrontendGarment(newItem));
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("productId", product.getId());
+        response.put("createdCount", createdItems.size());
+        response.put("items", createdItems);
+        return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    private Map<String, Integer> extractSizeQuantities(Object rawVal) {
+        Map<String, Integer> quantities = new LinkedHashMap<>();
+        for (Map<String, Object> entry : asListOfMaps(rawVal)) {
+            String rawTalla = firstNonBlank(asString(entry.get("talla")), "M").toUpperCase(Locale.ROOT);
+            String normalizedTalla = VALID_GARMENT_SIZES.contains(rawTalla) ? rawTalla : "MEDIDA_CUSTOM";
+            Long qtyLong = asLong(entry.get("cantidad"));
+            int qty = qtyLong != null ? qtyLong.intValue() : 0;
+            if (qty > 0) {
+                quantities.merge(normalizedTalla, qty, Integer::sum);
+            }
+        }
+        return quantities;
+    }
+
+    private List<String> allocateNextGarmentSkus(int count) {
+        int maxNum = 0;
+        Set<String> existingCodes = new HashSet<>();
+        for (InventoryItem existing : inventoryRepository.findAll()) {
+            String code = existing.getSerialCode();
+            if (code == null) continue;
+            existingCodes.add(code.trim().toUpperCase(Locale.ROOT));
+            java.util.regex.Matcher matcher = SKU_GAL_PATTERN.matcher(code.trim());
+            if (matcher.matches()) {
+                try {
+                    int n = Integer.parseInt(matcher.group(1));
+                    if (n > maxNum) {
+                        maxNum = n;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        List<String> result = new ArrayList<>(count);
+        int nextNum = maxNum + 1;
+        while (result.size() < count) {
+            String candidate = String.format("SKU-GAL-%03d", nextNum++);
+            String key = candidate.toUpperCase(Locale.ROOT);
+            if (!existingCodes.contains(key) && inventoryRepository.findBySerialCode(candidate).isEmpty()) {
+                existingCodes.add(key);
+                result.add(candidate);
+            }
+        }
+        return result;
+    }
+
     @PutMapping("/garments/{id}")
     @Transactional
     @Operation(summary = "Actualizar prenda del maestro (Solo Administradores)", description = "Modifica datos, precios, imagen o estado de una prenda")
@@ -1372,6 +1622,7 @@ public class FrontendApiCompatibilityController {
 
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", item.getId());
+        map.put("productId", product != null ? product.getId() : null);
         map.put("codigoUnico", item.getSerialCode());
         map.put("nombre", product != null ? product.getNombre() : "Prenda de Gala " + item.getSerialCode());
         map.put("descripcion", product != null ? product.getDescription() : "Prenda exclusiva disponible para alquiler");

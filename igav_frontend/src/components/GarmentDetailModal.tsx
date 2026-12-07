@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
-import { X, Calendar, ShoppingBag, Sparkles, QrCode, Ruler, CheckCircle2, Clock, Tag, Pencil } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, Calendar, ShoppingBag, Sparkles, QrCode, Ruler, CheckCircle2, Clock, Tag, Pencil, PackagePlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Garment, Order } from '../lib/types';
 import { GarmentImage } from './ui/GarmentImage';
@@ -10,6 +10,7 @@ import { formatSize, isActiveRentalOrder } from '../lib/formatters';
 
 interface GarmentDetailModalProps {
   garment: Garment | null;
+  modelVariants?: Garment[];
   orders: Order[];
   isInCart?: boolean;
   canEdit?: boolean;
@@ -17,6 +18,7 @@ interface GarmentDetailModalProps {
   onBookNow: (garment: Garment) => void;
   onBuyNow?: (garment: Garment) => void;
   onEditGarment?: (garment: Garment) => void;
+  onAddMoreUnits?: (garment: Garment) => void;
   onAddToCart: (garment: Garment) => void;
   onSuggestLook: (garment: Garment) => void;
   onShowQr: (garment: Garment) => void;
@@ -24,6 +26,7 @@ interface GarmentDetailModalProps {
 
 export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
   garment,
+  modelVariants,
   orders,
   isInCart = false,
   canEdit = false,
@@ -31,10 +34,20 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
   onBookNow,
   onBuyNow,
   onEditGarment,
+  onAddMoreUnits,
   onAddToCart,
   onSuggestLook,
   onShowQr
 }) => {
+  const [unitOverride, setUnitOverride] = useState<{ baseId: number; unitId: number } | null>(null);
+
+  const displayedGarment = useMemo(() => {
+    if (!garment) return null;
+    if (modelVariants && unitOverride && unitOverride.baseId === garment.id) {
+      return modelVariants.find((u) => u.id === unitOverride.unitId) ?? garment;
+    }
+    return garment;
+  }, [garment, modelVariants, unitOverride]);
   useEffect(() => {
     if (!garment) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -48,36 +61,37 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
     };
   }, [garment, onClose]);
 
+  const activeGarment = displayedGarment ?? garment;
+
   const fitGuidance = useMemo(() => {
-    if (!garment) return '';
-    const archetype = classifyGarmentArchetype(garment);
+    if (!activeGarment) return '';
+    const archetype = classifyGarmentArchetype(activeGarment);
     switch (archetype) {
       case 'DRESS':
-        return `Corte estilizado talla ${formatSize(garment.talla)}. Permite ajuste temporal de bastas y busto en sastrería IGAV sin alterar costuras originales.`;
+        return `Corte estilizado talla ${formatSize(activeGarment.talla)}. Permite ajuste temporal de bastas y busto en sastrería IGAV sin alterar costuras originales.`;
       case 'SUIT':
-        return `Sastrería de etiqueta talla ${formatSize(garment.talla)}. Incluye entalle temporal de cintura, mangas y largo de pantalón según altura del cliente.`;
+        return `Sastrería de etiqueta talla ${formatSize(activeGarment.talla)}. Incluye entalle temporal de cintura, mangas y largo de pantalón según altura del cliente.`;
       case 'WOMENS_HEELS':
       case 'MENS_SHOES':
         return 'Calzado acondicionado con plantillas higiénicas y suela verificada antes de cada entrega.';
       default:
         return 'Accesorio verificado e higienizado bajo protocolo de gala IGAV antes de cada evento.';
     }
-  }, [garment]);
+  }, [activeGarment]);
 
   const upcomingBookings = useMemo(() => {
-    if (!garment) return [];
+    if (!activeGarment) return [];
     return orders.filter(
       (o) =>
         isActiveRentalOrder(o.estado) &&
-        o.items?.some((it) => it.garmentId === garment.id)
+        o.items?.some((it) => it.garmentId === activeGarment.id)
     );
-  }, [garment, orders]);
-
-  const isAvailable = garment?.estado === 'DISPONIBLE';
+  }, [activeGarment, orders]);
+  const isAvailable = activeGarment?.estado === 'DISPONIBLE';
 
   return (
     <AnimatePresence>
-      {garment && (
+      {activeGarment && garment && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65 backdrop-blur-md">
           <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
           <motion.div
@@ -93,14 +107,14 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
               {/* Photo Stage */}
               <div className="md:col-span-5 relative aspect-[4/3] md:aspect-auto md:min-h-[380px] bg-[var(--surface-elevated)] border-b md:border-b-0 md:border-r border-[var(--border-subtle)]">
                 <GarmentImage
-                  src={garment.imageUrl}
-                  alt={garment.nombre}
+                  src={activeGarment.imageUrl}
+                  alt={activeGarment.nombre}
                   sizes="(max-width: 768px) 100vw, 320px"
                   priority
                 />
                 <div className="absolute top-3 left-3 flex items-center gap-1.5">
                   <span className="px-2 py-0.5 text-[9px] font-mono uppercase tracking-[0.18em] bg-[var(--photo-overlay-dark)] text-[var(--photo-overlay-text)] border border-white/15 backdrop-blur-md">
-                    {garment.codigoUnico}
+                    {activeGarment.codigoUnico}
                   </span>
                 </div>
                 <button
@@ -142,15 +156,45 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                   {/* Spec Chips */}
                   <div className="flex flex-wrap gap-2 text-[11px] font-mono">
                     <span className="px-2.5 py-1 border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
-                      Talla: <strong>{formatSize(garment.talla)}</strong>
+                      Talla: <strong>{formatSize(activeGarment.talla)}</strong>
                     </span>
                     <span className="px-2.5 py-1 border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
-                      Color: <strong>{garment.color}</strong>
+                      Color: <strong>{activeGarment.color}</strong>
                     </span>
                     <span className="px-2.5 py-1 border border-[var(--border-subtle)] bg-[var(--surface-elevated)]">
-                      Usos: <strong>{garment.usosAcumulados}/{garment.maxUsosRecomendados}</strong>
+                      Usos: <strong>{activeGarment.usosAcumulados}/{activeGarment.maxUsosRecomendados}</strong>
                     </span>
                   </div>
+
+                  {/* Variants selector if model has multiple units */}
+                  {modelVariants && modelVariants.length > 1 && (
+                    <div className="p-2.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] space-y-1.5">
+                      <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--text-secondary)] block">
+                        Unidades disponibles de este modelo ({modelVariants.length}):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {modelVariants.map((unit) => {
+                          const selected = unit.id === activeGarment.id;
+                          return (
+                            <button
+                              key={unit.id}
+                              type="button"
+                              onClick={() => setUnitOverride({ baseId: garment.id, unitId: unit.id })}
+                              className={`px-2 py-1 text-[10px] font-mono border ${
+                                selected
+                                  ? 'bg-[var(--accent-gold)] text-[var(--ink-on-gold)] border-[var(--accent-gold)] font-semibold'
+                                  : unit.estado === 'DISPONIBLE'
+                                  ? 'bg-[var(--surface-card)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--accent-gold)]'
+                                  : 'bg-transparent text-[var(--text-tertiary)] border-[var(--border-subtle)] opacity-60'
+                              }`}
+                            >
+                              {formatSize(unit.talla)} · {unit.codigoUnico}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Stylist Fit Note */}
                   <div className="p-3 border border-[var(--accent-gold)]/35 bg-[var(--accent-gold-light)]/40 space-y-1">
@@ -218,18 +262,18 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                       disabled={!isAvailable}
                       onClick={() => {
                         onClose();
-                        onBookNow(garment);
+                        onBookNow(activeGarment);
                       }}
                       className="sm:col-span-2 min-h-[40px] px-3 py-2 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-[11px] font-mono font-semibold uppercase tracking-wider flex items-center justify-center gap-1.5 disabled:opacity-45"
                     >
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>{isAvailable ? 'Alquilar Ahora' : garment.estado === 'VENDIDO' ? 'Vendido' : 'No Disponible'}</span>
+                      <span>{isAvailable ? 'Alquilar Ahora' : activeGarment.estado === 'VENDIDO' ? 'Vendido' : 'No Disponible'}</span>
                     </button>
 
                     <button
                       type="button"
                       disabled={!isAvailable || isInCart}
-                      onClick={() => onAddToCart(garment)}
+                      onClick={() => onAddToCart(activeGarment)}
                       className="min-h-[40px] px-2.5 py-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] text-[10px] font-mono uppercase tracking-wider flex items-center justify-center gap-1 disabled:opacity-50"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
@@ -238,7 +282,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => onShowQr(garment)}
+                      onClick={() => onShowQr(activeGarment)}
                       className="min-h-[40px] px-2.5 py-2 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-wider flex items-center justify-center gap-1"
                     >
                       <QrCode className="w-3.5 h-3.5" />
@@ -246,32 +290,49 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                     </button>
                   </div>
 
-                  {isAvailable && onBuyNow && typeof garment.precioVenta === 'number' && garment.precioVenta > 0 && (
+                  {isAvailable && onBuyNow && typeof activeGarment.precioVenta === 'number' && activeGarment.precioVenta > 0 && (
                     <button
                       type="button"
                       onClick={() => {
                         onClose();
-                        onBuyNow(garment);
+                        onBuyNow(activeGarment);
                       }}
                       className="w-full min-h-[38px] px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:border-[var(--accent-gold)] text-[var(--text-primary)] hover:text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-1.5"
                     >
                       <Tag className="w-3.5 h-3.5 text-[var(--accent-gold-text)]" />
-                      <span>Comprar Prenda (S/ {garment.precioVenta.toFixed(2)} — Sin garantía)</span>
+                      <span>Comprar Prenda (S/ {activeGarment.precioVenta.toFixed(2)} — Sin garantía)</span>
                     </button>
                   )}
 
-                  {canEdit && onEditGarment && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onEditGarment(garment);
-                      }}
-                      className="w-full min-h-[36px] px-3 py-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-1.5"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Editar en Maestro de Prendas</span>
-                    </button>
+                  {canEdit && (onEditGarment || onAddMoreUnits) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {onEditGarment && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onEditGarment(activeGarment);
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 border border-[var(--border-subtle)] hover:border-[var(--accent-gold)] text-[var(--text-secondary)] hover:text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-[0.14em] flex items-center justify-center gap-1.5"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar Prenda</span>
+                        </button>
+                      )}
+                      {onAddMoreUnits && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onAddMoreUnits(activeGarment);
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)]/50 hover:border-[var(--accent-gold)] text-[var(--accent-gold-text)] text-[10px] font-mono font-semibold uppercase tracking-[0.14em] flex items-center justify-center gap-1.5"
+                        >
+                          <PackagePlus className="w-3.5 h-3.5" />
+                          <span>+ Talla / Stock</span>
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   {isAvailable && (
@@ -279,7 +340,7 @@ export const GarmentDetailModal: React.FC<GarmentDetailModalProps> = ({
                       type="button"
                       onClick={() => {
                         onClose();
-                        onSuggestLook(garment);
+                        onSuggestLook(activeGarment);
                       }}
                       className="w-full min-h-[38px] px-3 py-1.5 border border-[var(--accent-gold)]/40 bg-[var(--accent-gold-light)]/50 text-[var(--accent-gold-text)] text-[10px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-1.5"
                     >
