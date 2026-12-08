@@ -10,6 +10,7 @@ import {
     useMultiFileAuthState,
     DisconnectReason,
     fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     Browsers
 } from '@whiskeysockets/baileys';
 import { generateReceiptPdfBuffer } from './pdfReceipt.js';
@@ -170,6 +171,26 @@ function buildMessageText({ type, clientName, contractCode, date, garmentName, d
     }
 }
 
+async function resolveWhatsAppVersion() {
+    try {
+        const waWeb = await fetchLatestWaWebVersion({});
+        if (Array.isArray(waWeb?.version) && waWeb.version.length === 3) {
+            return waWeb.version;
+        }
+    } catch {
+        // Fallback a fetchLatestBaileysVersion
+    }
+    try {
+        const latest = await fetchLatestBaileysVersion();
+        if (Array.isArray(latest?.version) && latest.version.length === 3) {
+            return latest.version;
+        }
+    } catch {
+        // Usar version incluida por defecto en Baileys
+    }
+    return undefined;
+}
+
 async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceReset = false } = {}) {
     if (forceReset) {
         closeActiveSocket();
@@ -187,6 +208,9 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
     lastError = null;
     if (mode === 'qr') {
         lastPairingCode = null;
+    } else {
+        lastQrRaw = null;
+        lastQrDataUrl = null;
     }
     connectionStatus = 'CONNECTING';
 
@@ -194,25 +218,43 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
         closeActiveSocket();
         fs.mkdirSync(AUTH_DIR, { recursive: true });
         const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-
-        let version;
-        try {
-            const latest = await fetchLatestBaileysVersion();
-            version = latest.version;
-        } catch {
-            version = undefined;
-        }
+        const version = await resolveWhatsAppVersion();
 
         const socket = makeWASocket({
             ...(version ? { version } : {}),
             auth: state,
             logger,
-            browser: Browsers.ubuntu('IGAV Atelier'),
+            browser: Browsers.ubuntu('Chrome'),
+            connectTimeoutMs: 30000,
+            defaultQueryTimeoutMs: 30000,
             printQRInTerminal: false,
             syncFullHistory: false,
             markOnlineOnConnect: false
         });
         sock = socket;
+
+        let resolvePairingReady;
+        let rejectPairingReady;
+        let pairingSettled = false;
+        const pairingReadyPromise = new Promise((resolve, reject) => {
+            resolvePairingReady = () => {
+                if (!pairingSettled) {
+                    pairingSettled = true;
+                    resolve();
+                }
+            };
+            rejectPairingReady = (err) => {
+                if (!pairingSettled) {
+                    pairingSettled = true;
+                    reject(err);
+                }
+            };
+        });
+        const pairingSafetyTimer = mode === 'pairing'
+            ? setTimeout(() => {
+                rejectPairingReady(new Error('Tiempo de espera agotado conectando con WhatsApp para generar el código.'));
+            }, 12000)
+            : null;
 
         socket.ev.on('creds.update', saveCreds);
 
@@ -220,24 +262,29 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
             if (sock !== socket) return;
             const { connection, lastDisconnect, qr } = update;
 
-            if (qr && mode !== 'pairing') {
-                lastQrRaw = qr;
-                connectionStatus = 'WAITING_QR';
-                lastPairingCode = null;
-                try {
-                    lastQrDataUrl = await QRCode.toDataURL(qr, {
-                        width: 280,
-                        margin: 2,
-                        color: { dark: '#141312', light: '#FFFFFF' }
-                    });
-                } catch (qrErr) {
-                    lastError = 'Error al renderizar imagen QR: ' + qrErr.message;
+            if (qr) {
+                if (mode === 'pairing') {
+                    resolvePairingReady();
+                } else {
+                    lastQrRaw = qr;
+                    connectionStatus = 'WAITING_QR';
+                    lastPairingCode = null;
+                    try {
+                        lastQrDataUrl = await QRCode.toDataURL(qr, {
+                            width: 280,
+                            margin: 2,
+                            color: { dark: '#141312', light: '#FFFFFF' }
+                        });
+                    } catch (qrErr) {
+                        lastError = 'Error al renderizar imagen QR: ' + qrErr.message;
+                    }
+                    console.log('>>> [BAILEYS] Nuevo QR generado para vinculacion.');
+                    qrcodeTerminal.generate(qr, { small: true });
                 }
-                console.log('>>> [BAILEYS] Nuevo QR generado para vinculacion.');
-                qrcodeTerminal.generate(qr, { small: true });
             }
 
             if (connection === 'open') {
+                resolvePairingReady();
                 connectionStatus = 'CONNECTED';
                 lastQrRaw = null;
                 lastQrDataUrl = null;
@@ -249,12 +296,16 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
             } else if (connection === 'close') {
                 const statusCode = lastDisconnect?.error?.output?.statusCode;
                 const reasonMsg = lastDisconnect?.error?.message || 'Conexión cerrada';
-                const shouldClear = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+                const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+                const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
+                const hasCredentials = Boolean(state.creds?.registered || state.creds?.me?.id);
+
+                rejectPairingReady(new Error(`Conexión cerrada antes de generar código (código ${statusCode ?? 'N/A'}: ${reasonMsg})`));
 
                 connectedPhone = null;
                 connectedName = null;
 
-                if (shouldClear) {
+                if (isLoggedOut) {
                     clearAuthDir();
                     connectionStatus = 'DISCONNECTED';
                     lastQrRaw = null;
@@ -262,23 +313,33 @@ async function startBaileysSession({ mode = 'qr', pairingPhone = null, forceRese
                     lastPairingCode = null;
                     lastError = 'La sesión fue cerrada desde el dispositivo.';
                     console.warn(`>>> [BAILEYS] Sesión cerrada (LoggedOut, status=${statusCode}): ${reasonMsg}`);
-                } else if (state.creds?.registered) {
+                } else if (isRestartRequired || hasCredentials) {
                     connectionStatus = 'CONNECTING';
-                    lastError = `Reconectando (código ${statusCode ?? 'N/A'}: ${reasonMsg})...`;
-                    console.warn(`>>> [BAILEYS] Reconectando sesión (${statusCode}): ${reasonMsg}`);
+                    lastQrRaw = null;
+                    lastQrDataUrl = null;
+                    lastPairingCode = null;
+                    lastError = isRestartRequired
+                        ? 'Finalizando vinculación con WhatsApp (reinicio 515)...'
+                        : `Reconectando (código ${statusCode ?? 'N/A'}: ${reasonMsg})...`;
+                    console.warn(`>>> [BAILEYS] ${isRestartRequired ? 'Reinicio requerido tras vinculación (515)' : `Reconectando sesión (${statusCode})`}: ${reasonMsg}`);
                     reconnectTimer = setTimeout(() => {
-                        startBaileysSession({ mode: 'qr' }).catch(() => {});
-                    }, 3500);
+                        startBaileysSession({ mode: 'qr', forceReset: false }).catch(() => {});
+                    }, isRestartRequired ? 1200 : 3500);
                 } else {
                     connectionStatus = 'DISCONNECTED';
                     lastError = `Vinculación no completada (código ${statusCode ?? 'N/A'}: ${reasonMsg}). Intenta generar un nuevo QR o código.`;
+                    console.warn(`>>> [BAILEYS] Cierre sin sesión registrada (status=${statusCode}): ${reasonMsg}`);
                 }
             }
         });
 
         if (mode === 'pairing' && pairingPhone && !state.creds?.registered) {
-            await new Promise((resolve) => setTimeout(resolve, 1800));
-            if (sock === socket) {
+            try {
+                await pairingReadyPromise;
+            } finally {
+                if (pairingSafetyTimer) clearTimeout(pairingSafetyTimer);
+            }
+            if (sock === socket && !state.creds?.registered) {
                 const rawCode = await socket.requestPairingCode(pairingPhone);
                 lastPairingCode = formatPairingCode(rawCode);
                 lastQrRaw = null;
@@ -340,7 +401,7 @@ app.post('/api/wsp/connect', async (req, res) => {
         startBaileysSession({ mode: 'qr', forceReset }).catch((err) => {
             lastError = err.message;
         });
-        await waitForQrOrConnected(5500);
+        await waitForQrOrConnected(8000);
         res.json(buildStatusSnapshot());
     } catch (err) {
         res.status(500).json({

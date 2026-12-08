@@ -395,7 +395,7 @@ export const WhatsAppSettings: React.FC = () => {
                     <button
                       type="button"
                       disabled={isActionLoading || isOffline}
-                      onClick={() => void handleGenerateQr(Boolean(status?.qrDataUrl))}
+                      onClick={() => void handleGenerateQr(true)}
                       className="px-5 py-2.5 bg-[var(--accent-gold)] hover:bg-[var(--accent-gold-hover)] text-[var(--ink-on-gold)] text-xs font-mono font-semibold uppercase tracking-wider flex items-center gap-2 disabled:opacity-50"
                     >
                       {isActionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
